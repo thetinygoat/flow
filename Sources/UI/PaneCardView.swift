@@ -59,6 +59,12 @@ final class PaneCardView: NSView {
         set { header.title = newValue }
     }
 
+    /// Where the window's own buttons end, in window coordinates, while they
+    /// sit over the panes. A header in the top row starts after them.
+    var titlebarInset: CGFloat = 0 {
+        didSet { if titlebarInset != oldValue { needsLayout = true } }
+    }
+
     init(surface: TerminalSurfaceView) {
         self.surface = surface
         super.init(frame: .zero)
@@ -79,11 +85,19 @@ final class PaneCardView: NSView {
         super.layout()
         let headerHeight = min(Self.headerHeight, bounds.height)
         header.frame = NSRect(x: 0, y: bounds.height - headerHeight, width: bounds.width, height: headerHeight)
+        header.leadingInset = headerLeadingInset
         let insets = Self.terminalInsets
         surface.frame = NSRect(x: insets.left, y: insets.bottom,
                                width: max(0, bounds.width - insets.left - insets.right),
                                height: max(0, bounds.height - headerHeight - insets.top - insets.bottom))
         needsDisplay = true
+    }
+
+    private var headerLeadingInset: CGFloat {
+        guard titlebarInset > 0, let windowHeight = window?.contentView?.bounds.height else { return 0 }
+        let frame = convert(bounds, to: nil)
+        guard windowHeight - frame.maxY < WindowChrome.rowHeight else { return 0 }
+        return max(0, titlebarInset - frame.minX)
     }
 
     /// Fills around the terminal rather than under it, so a translucent
@@ -177,6 +191,14 @@ private final class PaneHeaderView: NSView {
         set { if newValue != label.stringValue { label.stringValue = newValue } }
     }
 
+    var leadingInset: CGFloat {
+        get { iconLeading.constant - Self.padding }
+        set { iconLeading.constant = Self.padding + newValue }
+    }
+
+    private static let padding: CGFloat = 8
+    private lazy var iconLeading = icon.leadingAnchor.constraint(equalTo: leadingAnchor, constant: Self.padding)
+
     init() {
         super.init(frame: .zero)
         icon.symbolConfiguration = .init(pointSize: 11, weight: .regular)
@@ -190,7 +212,7 @@ private final class PaneHeaderView: NSView {
             addSubview(view)
         }
         NSLayoutConstraint.activate([
-            icon.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 8),
+            iconLeading,
             icon.centerYAnchor.constraint(equalTo: centerYAnchor),
             label.leadingAnchor.constraint(equalTo: icon.trailingAnchor, constant: 5),
             label.centerYAnchor.constraint(equalTo: centerYAnchor),
@@ -237,22 +259,6 @@ private final class PaneHeaderView: NSView {
 
     override func mouseDown(with event: NSEvent) {
         onAction?(.focus)
-        guard let window else { return }
-        if event.clickCount == 2 {
-            window.performTitlebarDoubleClick()
-        } else {
-            window.performDrag(with: event)
-        }
-    }
-}
-
-extension NSWindow {
-    /// What a double-click on a title bar does, as chosen in System Settings.
-    func performTitlebarDoubleClick() {
-        switch UserDefaults.standard.string(forKey: "AppleActionOnDoubleClick") {
-        case "Minimize": performMiniaturize(nil)
-        case "None": break
-        default: performZoom(nil)
-        }
+        window?.titlebarMouseDown(event)
     }
 }

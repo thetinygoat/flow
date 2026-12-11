@@ -18,6 +18,8 @@ final class SidebarViewController: NSViewController, NSTableViewDataSource, NSTa
     private let tableView = WorkspaceTableView()
     private let scrollView = NSScrollView()
     private let container = NSView()
+    /// The sidebar's part of the window's top row, under the window buttons.
+    private let titlebarRow = TitlebarView()
     private static let workspacePasteboardType = NSPasteboard.PasteboardType("dev.thetinygoat.flow.workspace")
     private var draggingWorkspace: Workspace?
     private var isReloading = false
@@ -76,14 +78,33 @@ final class SidebarViewController: NSViewController, NSTableViewDataSource, NSTa
         NotificationCenter.default.addObserver(self, selector: #selector(updateHoveredRow), name: NSView.boundsDidChangeNotification, object: scrollView.contentView)
         tableView.onPointerMove = { [weak self] in self?.updateHoveredRow() }
 
+        titlebarRow.translatesAutoresizingMaskIntoConstraints = false
+        container.addSubview(titlebarRow)
         container.addSubview(scrollView)
         NSLayoutConstraint.activate([
+            titlebarRow.leadingAnchor.constraint(equalTo: container.leadingAnchor),
+            titlebarRow.trailingAnchor.constraint(equalTo: container.trailingAnchor),
+            titlebarRow.topAnchor.constraint(equalTo: container.topAnchor),
+            titlebarRow.heightAnchor.constraint(equalToConstant: WindowChrome.rowHeight),
             scrollView.leadingAnchor.constraint(equalTo: container.leadingAnchor),
             scrollView.trailingAnchor.constraint(equalTo: container.trailingAnchor),
-            scrollView.topAnchor.constraint(equalTo: container.topAnchor),
+            scrollView.topAnchor.constraint(equalTo: titlebarRow.bottomAnchor),
             scrollView.bottomAnchor.constraint(equalTo: container.bottomAnchor),
         ])
         view = container
+    }
+
+    /// At the end of the top row, on the right edge the rows end on.
+    func setTitlebarButtons(_ buttons: [NSButton]) {
+        loadViewIfNeeded()
+        let stack = NSStackView(views: buttons)
+        stack.spacing = 12
+        stack.translatesAutoresizingMaskIntoConstraints = false
+        titlebarRow.addSubview(stack)
+        NSLayoutConstraint.activate([
+            stack.trailingAnchor.constraint(equalTo: titlebarRow.trailingAnchor),
+            stack.centerYAnchor.constraint(equalTo: titlebarRow.centerYAnchor),
+        ])
     }
 
     /// A preview keeps watching the repositories it moved away from, as the

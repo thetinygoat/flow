@@ -25,6 +25,7 @@ final class WindowContentViewController: NSViewController {
     private var widthAtDragStart: CGFloat = 0
     private var hasPendingWidth = false
     private let defaults: UserDefaults
+    var onSidebarHiddenChange: ((Bool) -> Void)?
 
     init(sidebar: NSViewController, content: NSViewController, defaults: UserDefaults = .standard) {
         self.sidebar = sidebar
@@ -51,6 +52,7 @@ final class WindowContentViewController: NSViewController {
             // never squeezed; the terminal moves to the window's edge instead.
             contentAfterSidebar.isActive = !newValue
             contentAtEdge.isActive = newValue
+            onSidebarHiddenChange?(newValue)
         }
     }
 

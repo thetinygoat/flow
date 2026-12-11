@@ -7,13 +7,22 @@ protocol TabBarViewDelegate: AnyObject {
 
 /// A row of closable tabs. Hidden by its owner when there is only one tab.
 final class TabBarView: NSView {
-    static let height: CGFloat = 26
+    /// As tall as a pane's header, so the tabs line up with the headers in
+    /// the window's top row.
+    static let height = PaneCardView.headerHeight
     weak var delegate: TabBarViewDelegate?
     var backgroundColor: NSColor = .clear {
         didSet { needsDisplay = true }
     }
     private let stack = NSStackView()
     private var items: [TabItemView] = []
+    private lazy var stackLeading = stack.leadingAnchor.constraint(equalTo: leadingAnchor)
+
+    /// Keeps the tabs clear of the window buttons while they sit over the bar.
+    var leadingInset: CGFloat {
+        get { stackLeading.constant }
+        set { stackLeading.constant = newValue }
+    }
 
     override init(frame: NSRect) {
         super.init(frame: frame)
@@ -24,7 +33,7 @@ final class TabBarView: NSView {
         addSubview(stack)
         NSLayoutConstraint.activate([
             heightAnchor.constraint(equalToConstant: Self.height),
-            stack.leadingAnchor.constraint(equalTo: leadingAnchor),
+            stackLeading,
             stack.topAnchor.constraint(equalTo: topAnchor),
             stack.bottomAnchor.constraint(equalTo: bottomAnchor),
             stack.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor),
@@ -38,6 +47,11 @@ final class TabBarView: NSView {
     override func draw(_ dirtyRect: NSRect) {
         backgroundColor.setFill()
         bounds.fill()
+    }
+
+    override func mouseDown(with event: NSEvent) {
+        guard let window else { return super.mouseDown(with: event) }
+        window.titlebarMouseDown(event)
     }
 
     func updateIndicator(_ indicator: AgentIndicator?, at index: Int) {

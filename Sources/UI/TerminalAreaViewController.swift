@@ -5,8 +5,8 @@ protocol TerminalAreaViewControllerDelegate: AnyObject {
     func terminalArea(_ area: TerminalAreaViewController, didClose tab: TerminalTab, in workspace: Workspace)
 }
 
-/// The right side of the window: a tab bar for the current workspace and the
-/// selected tab's terminal surface below it.
+/// The right side of the window: a tab bar for the current workspace, shown
+/// once it has more than one tab, and the selected tab's panes below it.
 final class TerminalAreaViewController: NSViewController, TabBarViewDelegate {
     weak var delegate: TerminalAreaViewControllerDelegate?
     var agentIndicator: @MainActor (TerminalTab) -> AgentIndicator? = { _ in nil }
@@ -21,21 +21,40 @@ final class TerminalAreaViewController: NSViewController, TabBarViewDelegate {
     let paneTreeView = PaneTreeView()
     private var workspace: Workspace?
 
+    private var paneTreeBelowTabs: NSLayoutConstraint!
+    private var paneTreeAtTop: NSLayoutConstraint!
+
+    /// Where the window's own buttons end, in window coordinates, while they
+    /// sit over the terminal area. Its top row starts after them.
+    var titlebarInset: CGFloat = 0 {
+        didSet {
+            tabBar.leadingInset = max(0, titlebarInset - PaneTreeView.gap)
+            paneTreeView.titlebarInset = titlebarInset
+        }
+    }
+
+    /// The tabs share the window's top row with the window buttons, centred
+    /// on it, and the panes go up into that row when there are no tabs.
     override func loadView() {
         tabBar.delegate = self
-
-        let stack = NSStackView(views: [tabBar, paneTreeView])
-        stack.orientation = .vertical
-        stack.alignment = .leading
-        stack.spacing = 0
-        paneTreeView.translatesAutoresizingMaskIntoConstraints = false
+        let view = NSView()
+        for child in [paneTreeView, tabBar] {
+            child.translatesAutoresizingMaskIntoConstraints = false
+            view.addSubview(child)
+        }
+        let tabBarTop = (WindowChrome.rowHeight - TabBarView.height) / 2
+        paneTreeBelowTabs = paneTreeView.topAnchor.constraint(equalTo: view.topAnchor, constant: WindowChrome.rowHeight - PaneTreeView.gap)
+        paneTreeAtTop = paneTreeView.topAnchor.constraint(equalTo: view.topAnchor)
         NSLayoutConstraint.activate([
-            paneTreeView.widthAnchor.constraint(equalTo: stack.widthAnchor),
-            tabBar.widthAnchor.constraint(equalTo: stack.widthAnchor),
+            tabBar.topAnchor.constraint(equalTo: view.topAnchor, constant: tabBarTop),
+            tabBar.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: PaneTreeView.gap),
+            tabBar.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -PaneTreeView.gap),
+            paneTreeView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            paneTreeView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            paneTreeView.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+            paneTreeAtTop,
         ])
-        paneTreeView.setContentHuggingPriority(.defaultLow, for: .vertical)
-        tabBar.setContentHuggingPriority(.required, for: .vertical)
-        view = stack
+        self.view = view
     }
 
     func show(_ workspace: Workspace?) {
@@ -50,6 +69,9 @@ final class TerminalAreaViewController: NSViewController, TabBarViewDelegate {
         let selectedIndex = workspace?.selectedTab.flatMap { selected in tabs.firstIndex { $0 === selected } }
         tabBar.reload(titles: tabs.map(\.title), indicators: tabs.map(agentIndicator), selectedIndex: selectedIndex)
         tabBar.isHidden = tabs.count < 2
+        let (inactive, active) = tabBar.isHidden ? (paneTreeBelowTabs, paneTreeAtTop) : (paneTreeAtTop, paneTreeBelowTabs)
+        inactive?.isActive = false
+        active?.isActive = true
         paneTreeView.updateTitles()
     }
 

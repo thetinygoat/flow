@@ -16,6 +16,9 @@ final class PaneTreeView: NSView {
     var colors: WindowColors? {
         didSet { cards.values.forEach { $0.colors = colors } }
     }
+    var titlebarInset: CGFloat = 0 {
+        didSet { cards.values.forEach { $0.titlebarInset = titlebarInset } }
+    }
     /// Color laid over unfocused panes, nil when dimming is disabled.
     var unfocusedFill: NSColor?
     private var tree: PaneTree?
@@ -70,6 +73,7 @@ final class PaneTreeView: NSView {
         }
         let card = PaneCardView(surface: surface)
         card.colors = colors
+        card.titlebarInset = titlebarInset
         card.title = surface.displayTitle
         card.onAction = { [weak self, unowned card] action in
             self?.perform(action, on: card.surface)

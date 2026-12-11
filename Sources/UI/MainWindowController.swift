@@ -10,7 +10,6 @@ final class MainWindowController: NSWindowController {
     private(set) var commandPalette: CommandPaletteView?
     var agentIndicator: @MainActor ([UUID]) -> AgentIndicator? = { _ in nil }
     var onNewWorkspace: (() -> Void)?
-    private let sidebarAccessory = NSTitlebarAccessoryViewController()
 
     /// Without a saved frame the window opens offset from the frontmost one.
     init(store: WorkspaceStore, frame: CGRect?) {
@@ -21,12 +20,13 @@ final class MainWindowController: NSWindowController {
 
         let window = NSWindow(
             contentRect: NSRect(x: 0, y: 0, width: 1100, height: 700),
-            styleMask: [.titled, .closable, .miniaturizable, .resizable],
+            styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
             backing: .buffered,
             defer: false)
-        window.toolbarStyle = .unified
         window.isOpaque = false
         window.backgroundColor = .clear
+        window.titlebarAppearsTransparent = true
+        window.titleVisibility = .hidden
         window.contentViewController = content
         window.setContentSize(NSSize(width: 1100, height: 700))
         window.minSize = NSSize(width: 600, height: 400)
@@ -39,41 +39,49 @@ final class MainWindowController: NSWindowController {
             window.center()
         }
 
+        window.placeWindowButtons()
+
         super.init(window: window)
 
-        // In the title bar rather than the sidebar, so the toggle is still
-        // there to bring the sidebar back once it is collapsed.
-        sidebarAccessory.view = Self.accessoryRow([
-            titlebarButton(symbol: "sidebar.left", description: "Toggle sidebar", action: #selector(toggleWorkspaceSidebar)),
-            titlebarButton(symbol: "plus", description: "New workspace", action: #selector(newWorkspaceTapped)),
-            titlebarButton(symbol: "questionmark.circle", description: "Help", action: #selector(showHelpMenu(_:))),
+        sidebar.setTitlebarButtons([
+            titlebarButton(symbol: "plus", description: "New workspace", action: #selector(newWorkspaceTapped), fitsSymbol: true),
+            titlebarButton(symbol: "questionmark.circle", description: "Help", action: #selector(showHelpMenu(_:)), fitsSymbol: true),
         ])
-        sidebarAccessory.layoutAttribute = .leading
-        window.addTitlebarAccessoryViewController(sidebarAccessory)
+        // Over the sidebar rather than in it, so the toggle is still there
+        // to bring the sidebar back once it is collapsed.
+        let toggle = titlebarButton(symbol: "sidebar.left", description: "Toggle sidebar", action: #selector(toggleWorkspaceSidebar))
+        let toggleLeading = window.windowButtonsMaxX + 8
+        content.view.addSubview(toggle)
+        NSLayoutConstraint.activate([
+            toggle.leadingAnchor.constraint(equalTo: content.view.leadingAnchor, constant: toggleLeading),
+            toggle.centerYAnchor.constraint(equalTo: content.view.topAnchor, constant: WindowChrome.rowHeight / 2),
+        ])
+        // With the sidebar hidden, the window buttons and the toggle sit
+        // over the terminal area's top row, which starts after them.
+        let titlebarInset = toggleLeading + Self.titlebarButtonSize + 4
+        content.onSidebarHiddenChange = { [weak self] hidden in
+            self?.terminalArea.titlebarInset = hidden ? titlebarInset : 0
+        }
+        content.onSidebarHiddenChange?(content.isSidebarHidden)
     }
 
-    private func titlebarButton(symbol: String, description: String, action: Selector) -> NSButton {
-        let button = NSButton(image: NSImage(systemSymbolName: symbol, accessibilityDescription: description)!, target: self, action: action)
+    /// A button that fits its symbol lets the symbol itself line up with
+    /// the edge the button is placed on.
+    private func titlebarButton(symbol: String, description: String, action: Selector, fitsSymbol: Bool = false) -> NSButton {
+        let image = NSImage(systemSymbolName: symbol, accessibilityDescription: description)!
+        let button = NSButton(image: image, target: self, action: action)
         button.isBordered = false
         button.toolTip = description
         button.contentTintColor = .secondaryLabelColor
+        button.translatesAutoresizingMaskIntoConstraints = false
+        NSLayoutConstraint.activate([
+            button.widthAnchor.constraint(equalToConstant: fitsSymbol ? image.size.width : Self.titlebarButtonSize),
+            button.heightAnchor.constraint(equalToConstant: Self.titlebarButtonSize),
+        ])
         return button
     }
 
-    /// A titlebar accessory view must keep a zero origin: AppKit raises when
-    /// a screen change re-lays out the titlebar and Auto Layout re-centres the
-    /// view from its fitting size. A plain frame-based row has no fitting size
-    /// of its own, so only the buttons inside it move.
-    private static func accessoryRow(_ buttons: [NSButton]) -> NSView {
-        let buttonSize = NSSize(width: 32, height: 28)
-        let row = NSView(frame: NSRect(x: 0, y: 0, width: buttonSize.width * CGFloat(buttons.count), height: buttonSize.height))
-        for (index, button) in buttons.enumerated() {
-            button.frame = NSRect(x: buttonSize.width * CGFloat(index), y: 0, width: buttonSize.width, height: buttonSize.height)
-            button.autoresizingMask = [.minYMargin, .maxYMargin]
-            row.addSubview(button)
-        }
-        return row
-    }
+    private static let titlebarButtonSize: CGFloat = 24
 
     required init?(coder: NSCoder) {
         fatalError("init(coder:) is not supported")

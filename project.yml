@@ -196,6 +196,7 @@ targets:
       - path: Sources/UI/SearchBarView.swift
       - path: Sources/UI/PaneTreeView.swift
       - path: Sources/UI/PaneCardView.swift
+      - path: Sources/UI/WindowChrome.swift
       - path: Sources/UI/TerminalScrollbar.swift
       - path: Sources/UI/WindowContentViewController.swift
       - path: Sources/UI/WorkspaceMenu.swift

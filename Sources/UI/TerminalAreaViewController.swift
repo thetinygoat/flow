@@ -26,10 +26,17 @@ final class TerminalAreaViewController: NSViewController, TabBarViewDelegate {
     /// sit over the terminal area. Its top row starts after them.
     var titlebarInset: CGFloat = 0 {
         didSet {
-            tabBar.leadingInset = max(0, titlebarInset - PaneTreeView.gap)
             paneTreeView.titlebarInset = titlebarInset
+            updateInsets()
         }
     }
+
+    /// False while the sidebar is hidden and the area runs to the window's edge.
+    var isBesideSidebar = true {
+        didSet { updateInsets() }
+    }
+
+    private var tabBarLeading: NSLayoutConstraint?
 
     /// The tabs share the window's top row with the window buttons, centred
     /// on it, and the panes go up into that row when there are no tabs.
@@ -40,17 +47,27 @@ final class TerminalAreaViewController: NSViewController, TabBarViewDelegate {
             child.translatesAutoresizingMaskIntoConstraints = false
             view.addSubview(child)
         }
-        let tabBarTop = (WindowChrome.rowHeight - TabBarView.height) / 2
+        let tabBarLeading = tabBar.leadingAnchor.constraint(equalTo: view.leadingAnchor)
+        self.tabBarLeading = tabBarLeading
         NSLayoutConstraint.activate([
-            tabBar.topAnchor.constraint(equalTo: view.topAnchor, constant: tabBarTop),
-            tabBar.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: PaneTreeView.gap),
-            tabBar.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -PaneTreeView.gap),
+            tabBar.topAnchor.constraint(equalTo: view.topAnchor, constant: WindowChrome.margin),
+            tabBarLeading,
+            tabBar.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -WindowChrome.margin),
             paneTreeView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             paneTreeView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
             paneTreeView.topAnchor.constraint(equalTo: view.topAnchor),
             paneTreeView.bottomAnchor.constraint(equalTo: view.bottomAnchor),
         ])
         self.view = view
+        updateInsets()
+    }
+
+    private func updateInsets() {
+        let leading = isBesideSidebar ? PaneTreeView.gap : WindowChrome.margin
+        tabBarLeading?.constant = leading
+        tabBar.leadingInset = max(0, titlebarInset - leading)
+        let top = tabBar.isHidden ? WindowChrome.margin : WindowChrome.margin + TabBarView.height + PaneTreeView.gap
+        paneTreeView.insets = NSEdgeInsets(top: top, left: leading, bottom: WindowChrome.margin, right: WindowChrome.margin)
     }
 
     func show(_ workspace: Workspace?) {
@@ -65,7 +82,7 @@ final class TerminalAreaViewController: NSViewController, TabBarViewDelegate {
         let selectedIndex = workspace?.selectedTab.flatMap { selected in tabs.firstIndex { $0 === selected } }
         tabBar.reload(titles: tabs.map(\.title), indicators: tabs.map(agentIndicator), selectedIndex: selectedIndex)
         tabBar.isHidden = tabs.count < 2
-        paneTreeView.topInset = tabBar.isHidden ? PaneTreeView.gap : WindowChrome.rowHeight
+        updateInsets()
         paneTreeView.updateTitles()
     }
 

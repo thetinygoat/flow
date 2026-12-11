@@ -9,8 +9,8 @@ final class PaneCardView: NSView {
     }
 
     static let headerHeight: CGFloat = 28
-    /// Concentric with the window's own corners, a gap further in.
-    static let cornerRadius: CGFloat = 16 - PaneTreeView.gap
+    /// Concentric with the window's own corners, a margin further in.
+    static let cornerRadius: CGFloat = 16 - WindowChrome.margin
     /// With the terminal's own padding, keeps the text off the rounded
     /// corners and in line with the header's.
     static let terminalInsets = NSEdgeInsets(top: 0, left: 6, bottom: 4, right: 6)
@@ -96,7 +96,7 @@ final class PaneCardView: NSView {
     private var headerLeadingInset: CGFloat {
         guard titlebarInset > 0, let windowHeight = window?.contentView?.bounds.height else { return 0 }
         let frame = convert(bounds, to: nil)
-        guard windowHeight - frame.maxY < WindowChrome.rowHeight else { return 0 }
+        guard windowHeight - frame.maxY <= WindowChrome.margin else { return 0 }
         return max(0, titlebarInset - frame.minX)
     }
 

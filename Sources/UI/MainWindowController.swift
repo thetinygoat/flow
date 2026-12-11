@@ -60,6 +60,7 @@ final class MainWindowController: NSWindowController {
         // over the terminal area's top row, which starts after them.
         let titlebarInset = toggleLeading + Self.titlebarButtonSize + 4
         content.onSidebarHiddenChange = { [weak self] hidden in
+            self?.terminalArea.isBesideSidebar = !hidden
             self?.terminalArea.titlebarInset = hidden ? titlebarInset : 0
         }
         content.onSidebarHiddenChange?(content.isSidebarHidden)

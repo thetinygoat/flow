@@ -391,10 +391,10 @@ private final class WorkspaceTableView: NSTableView {
 }
 
 /// The selected row is raised off the canvas. It is as far from the
-/// window's edge as the panes are from it and from each other, and runs to
-/// the sidebar's edge so the gap to the panes is that same distance.
+/// window's edge as the panes are from it, and runs to the sidebar's edge so
+/// the gap to the panes is the gap between panes.
 private final class WorkspaceRowView: NSTableRowView {
-    static let leadingInset = PaneTreeView.gap
+    static let leadingInset = WindowChrome.margin
     /// Between the selection's edges and what the row shows.
     static let padding: CGFloat = 9
 
@@ -404,13 +404,16 @@ private final class WorkspaceRowView: NSTableRowView {
 
     override func drawSelection(in dirtyRect: NSRect) {
         guard let colors else { return }
-        let scale = window?.backingScaleFactor ?? 2
+        let lineWidth = 1 / (window?.backingScaleFactor ?? 2)
+        // Inside the row's edges, as a pane's border is, so it is one sharp
+        // device pixel rather than two blurred ones straddling the edge.
         let rect = NSRect(x: Self.leadingInset, y: bounds.minY + 1, width: bounds.width - Self.leadingInset, height: bounds.height - 2)
+            .insetBy(dx: lineWidth / 2, dy: lineWidth / 2)
         let shape = NSBezierPath(roundedRect: rect, xRadius: 6, yRadius: 6)
         colors.raised.setFill()
         shape.fill()
         colors.border.setStroke()
-        shape.lineWidth = 1 / scale
+        shape.lineWidth = lineWidth
         shape.stroke()
     }
 }

@@ -112,6 +112,15 @@ final class PaneTreeView: NSView {
         return split
     }
 
+    /// How a split of the given length is shared by its two panes once the
+    /// gap is taken out, in whole points so every card edge and hairline lands
+    /// on a device pixel. The first pane takes the rounding.
+    static func splitSizes(length: CGFloat, ratio: CGFloat) -> (first: CGFloat, second: CGFloat) {
+        let available = max(0, length.rounded(.down) - gap)
+        let first = min(available, max(0, (ratio * available).rounded()))
+        return (first, available - first)
+    }
+
     /// Moves the divider that borders the pane in the given direction.
     func resize(_ surface: TerminalSurfaceView, direction: ResizeDirection, amount: CGFloat) {
         guard let tree, var child = tree.node(for: surface) else { return }
@@ -120,7 +129,7 @@ final class PaneTreeView: NSView {
         while let parent = child.parent {
             if (parent.axis == .horizontal) == horizontal, (child === parent.first) == towardSecond,
                let split = splitViews[ObjectIdentifier(parent)] {
-                split.setPosition(split.dividerPosition + (towardSecond ? amount : -amount), ofDividerAt: 0)
+                split.setPosition((split.dividerPosition + (towardSecond ? amount : -amount)).rounded(), ofDividerAt: 0)
                 return
             }
             child = parent
@@ -129,9 +138,13 @@ final class PaneTreeView: NSView {
 }
 
 /// The divider is the gap between two cards, left for the backdrop to show.
+/// The panes are laid out from the tree's ratio rather than resized in
+/// proportion, which would leave them on fractions of a point.
 private final class PaneSplitView: NSSplitView {
     private let pane: Pane
-    private var appliedRatio = false
+    /// Set while the panes are laid out from the ratio, which then stays as
+    /// it was rather than taking on the rounding.
+    private var isApplyingRatio = false
     /// A split view that is its own delegate sends AppKit into endless
     /// recursion when it checks the responder chain for toggleSidebar.
     private lazy var events = Events(owner: self)
@@ -151,9 +164,13 @@ private final class PaneSplitView: NSSplitView {
 
     override func drawDivider(in rect: NSRect) {}
 
-    /// What the two panes share, without the divider.
     private var length: CGFloat {
-        (isVertical ? bounds.width : bounds.height) - dividerThickness
+        isVertical ? bounds.width : bounds.height
+    }
+
+    /// What the two panes share, without the divider.
+    private var available: CGFloat {
+        PaneTreeView.splitSizes(length: length, ratio: 0).second
     }
 
     var dividerPosition: CGFloat {
@@ -161,12 +178,19 @@ private final class PaneSplitView: NSSplitView {
         return isVertical ? first.frame.width : first.frame.height
     }
 
-    override func layout() {
-        super.layout()
-        guard !appliedRatio, length > 0 else { return }
-        // Whole points keep the cards' hairline borders on device pixels.
-        setPosition((pane.ratio * length).rounded(), ofDividerAt: 0)
-        appliedRatio = true
+    private func applyRatio() {
+        guard arrangedSubviews.count == 2 else { return }
+        let sizes = PaneTreeView.splitSizes(length: length, ratio: pane.ratio)
+        isApplyingRatio = true
+        defer { isApplyingRatio = false }
+        let (first, second) = (arrangedSubviews[0], arrangedSubviews[1])
+        if isVertical {
+            first.frame = NSRect(x: 0, y: 0, width: sizes.first, height: bounds.height)
+            second.frame = NSRect(x: sizes.first + dividerThickness, y: 0, width: sizes.second, height: bounds.height)
+        } else {
+            first.frame = NSRect(x: 0, y: 0, width: bounds.width, height: sizes.first)
+            second.frame = NSRect(x: 0, y: sizes.first + dividerThickness, width: bounds.width, height: sizes.second)
+        }
     }
 
     private final class Events: NSObject, NSSplitViewDelegate {
@@ -176,9 +200,17 @@ private final class PaneSplitView: NSSplitView {
             self.owner = owner
         }
 
+        func splitView(_ splitView: NSSplitView, resizeSubviewsWithOldSize oldSize: NSSize) {
+            owner.applyRatio()
+        }
+
         func splitViewDidResizeSubviews(_ notification: Notification) {
-            guard owner.appliedRatio, owner.length > 0 else { return }
-            owner.pane.ratio = owner.dividerPosition / owner.length
+            guard !owner.isApplyingRatio, owner.available > 0 else { return }
+            owner.pane.ratio = owner.dividerPosition / owner.available
+        }
+
+        func splitView(_ splitView: NSSplitView, constrainSplitPosition proposedPosition: CGFloat, ofSubviewAt dividerIndex: Int) -> CGFloat {
+            proposedPosition.rounded()
         }
 
         func splitView(_ splitView: NSSplitView, constrainMinCoordinate proposedMinimumPosition: CGFloat, ofSubviewAt dividerIndex: Int) -> CGFloat {
@@ -186,7 +218,7 @@ private final class PaneSplitView: NSSplitView {
         }
 
         func splitView(_ splitView: NSSplitView, constrainMaxCoordinate proposedMaximumPosition: CGFloat, ofSubviewAt dividerIndex: Int) -> CGFloat {
-            owner.length - 80
+            owner.available - 80
         }
     }
 }

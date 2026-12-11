@@ -38,8 +38,9 @@ final class WindowContentViewController: NSViewController {
         fatalError("init(coder:) is not supported")
     }
 
+    /// Whole points, so the panes beside the sidebar land on device pixels.
     private static func clampedWidth(_ width: CGFloat) -> CGFloat {
-        min(max(width, widthRange.lowerBound), widthRange.upperBound)
+        min(max(width.rounded(), widthRange.lowerBound), widthRange.upperBound)
     }
 
     var isSidebarHidden: Bool {

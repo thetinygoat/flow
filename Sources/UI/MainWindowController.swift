@@ -31,6 +31,8 @@ final class MainWindowController: NSWindowController {
             backing: .buffered,
             defer: false)
         window.toolbarStyle = .unified
+        window.isOpaque = false
+        window.backgroundColor = .clear
         window.contentViewController = content
         window.setContentSize(NSSize(width: 1100, height: 700))
         window.minSize = NSSize(width: 600, height: 400)
@@ -92,24 +94,18 @@ final class MainWindowController: NSWindowController {
         fatalError("init(coder:) is not supported")
     }
 
-    /// Ghostty renders the terminal background with the configured opacity, but
-    /// only a non-opaque window lets the desktop show through it.
+    /// The window itself is never opaque, for its frosted backdrop. Ghostty
+    /// renders the terminal background with `background-opacity` over it.
     func applyAppearance(config: GhosttyConfig, app: ghostty_app_t) {
         guard let window else { return }
         window.appearance = config.windowAppearance
+        content.backdropColor = WindowColors(config: config).canvas
         terminalArea.backgroundColor = config.backgroundColor
         let dim = config.unfocusedSplitDimming
         terminalArea.paneTreeView.unfocusedFill = dim > 0.001 ? config.unfocusedSplitFill.withAlphaComponent(dim) : nil
         terminalArea.show(store.selected)
-        if config.backgroundOpacity < 1 {
-            window.isOpaque = false
-            window.backgroundColor = .white.withAlphaComponent(0.001)
-            // Applies the configured radius, so a reload with blur off clears it.
-            ghostty_set_window_background_blur(app, Unmanaged.passUnretained(window).toOpaque())
-        } else {
-            window.isOpaque = true
-            window.backgroundColor = config.backgroundColor
-        }
+        // Applies the configured radius, so a reload with blur off clears it.
+        ghostty_set_window_background_blur(app, Unmanaged.passUnretained(window).toOpaque())
     }
 
     /// Re-reads the store and updates the sidebar, tab strip, and window title.

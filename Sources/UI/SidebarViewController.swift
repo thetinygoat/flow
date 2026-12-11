@@ -17,6 +17,7 @@ final class SidebarViewController: NSViewController, NSTableViewDataSource, NSTa
     private let store: WorkspaceStore
     private let tableView = WorkspaceTableView()
     private let scrollView = NSScrollView()
+    private let container = NSView()
     private static let workspacePasteboardType = NSPasteboard.PasteboardType("dev.thetinygoat.flow.workspace")
     private var draggingWorkspace: Workspace?
     private var isReloading = false
@@ -75,20 +76,8 @@ final class SidebarViewController: NSViewController, NSTableViewDataSource, NSTa
         NotificationCenter.default.addObserver(self, selector: #selector(updateHoveredRow), name: NSView.boundsDidChangeNotification, object: scrollView.contentView)
         tableView.onPointerMove = { [weak self] in self?.updateHoveredRow() }
 
-        let container = NSVisualEffectView()
-        container.material = .sidebar
-        container.blendingMode = .behindWindow
-        // The sidebar material lets a bright desktop colour the whole sidebar,
-        // so a wash of the window colour keeps only a hint of it.
-        let tint = SidebarTint()
-        tint.translatesAutoresizingMaskIntoConstraints = false
-        container.addSubview(tint)
         container.addSubview(scrollView)
         NSLayoutConstraint.activate([
-            tint.leadingAnchor.constraint(equalTo: container.leadingAnchor),
-            tint.trailingAnchor.constraint(equalTo: container.trailingAnchor),
-            tint.topAnchor.constraint(equalTo: container.topAnchor),
-            tint.bottomAnchor.constraint(equalTo: container.bottomAnchor),
             scrollView.leadingAnchor.constraint(equalTo: container.leadingAnchor),
             scrollView.trailingAnchor.constraint(equalTo: container.trailingAnchor),
             scrollView.topAnchor.constraint(equalTo: container.topAnchor),
@@ -365,17 +354,6 @@ private final class WorkspaceTableView: NSTableView {
     override func mouseExited(with event: NSEvent) {
         pointer = nil
         onPointerMove?()
-    }
-}
-
-/// A wash of the window colour over the sidebar. It sets the colour again
-/// in each layer update, since an NSBox keeps the one it first drew with
-/// when the window turns light or dark.
-private final class SidebarTint: NSView {
-    override var wantsUpdateLayer: Bool { true }
-
-    override func updateLayer() {
-        layer?.backgroundColor = NSColor.windowBackgroundColor.withAlphaComponent(0.8).cgColor
     }
 }
 

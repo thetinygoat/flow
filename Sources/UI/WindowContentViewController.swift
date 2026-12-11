@@ -12,6 +12,13 @@ final class WindowContentViewController: NSViewController {
     private let sidebar: NSViewController
     private let content: NSViewController
     private let handle = SidebarResizeHandle()
+    private let backdropTint = FillView()
+
+    /// Laid over the frosted backdrop, behind the sidebar and the terminals.
+    var backdropColor: NSColor {
+        get { backdropTint.color }
+        set { backdropTint.color = newValue }
+    }
     private var sidebarWidth: NSLayoutConstraint!
     private var contentAfterSidebar: NSLayoutConstraint!
     private var contentAtEdge: NSLayoutConstraint!
@@ -47,11 +54,17 @@ final class WindowContentViewController: NSViewController {
         }
     }
 
+    /// The sidebar and the terminals sit on one frosted backdrop that blurs
+    /// whatever is behind the window. It stays frosted while the window is
+    /// in the background, as the terminals in it do not change either.
     override func loadView() {
-        let view = NSView()
+        let view = NSVisualEffectView()
+        view.material = .underWindowBackground
+        view.blendingMode = .behindWindow
+        view.state = .active
         addChild(sidebar)
         addChild(content)
-        for child in [sidebar.view, content.view, handle] {
+        for child in [backdropTint, sidebar.view, content.view, handle] {
             child.translatesAutoresizingMaskIntoConstraints = false
             view.addSubview(child)
         }
@@ -61,6 +74,10 @@ final class WindowContentViewController: NSViewController {
         contentAfterSidebar = content.view.leadingAnchor.constraint(equalTo: sidebar.view.trailingAnchor)
         contentAtEdge = content.view.leadingAnchor.constraint(equalTo: view.leadingAnchor)
         NSLayoutConstraint.activate([
+            backdropTint.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            backdropTint.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            backdropTint.topAnchor.constraint(equalTo: view.topAnchor),
+            backdropTint.bottomAnchor.constraint(equalTo: view.bottomAnchor),
             sidebar.view.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             sidebar.view.topAnchor.constraint(equalTo: view.topAnchor),
             sidebar.view.bottomAnchor.constraint(equalTo: view.bottomAnchor),

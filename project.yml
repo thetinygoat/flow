@@ -200,6 +200,7 @@ targets:
       - path: Sources/UI/WorkspaceMenu.swift
       - path: Sources/UI/RowDrop.swift
       - path: Sources/UI/TabBarView.swift
+      - path: Sources/UI/WindowColors.swift
       - path: Sources/UI/AgentDotView.swift
       - path: Sources/UI/KeyboardShortcuts.swift
       - path: Sources/Settings/KeyTrigger.swift

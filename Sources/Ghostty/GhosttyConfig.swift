@@ -38,12 +38,6 @@ final class GhosttyConfig {
         value(for: "background-opacity", default: 1)
     }
 
-    /// Positive values are a blur radius. Ghostty reserves negative values for
-    /// macOS glass styles, which flow does not support yet.
-    var backgroundBlur: Int16 {
-        value(for: "background-blur", default: 0)
-    }
-
     var backgroundColor: NSColor {
         color(for: "background") ?? .windowBackgroundColor
     }

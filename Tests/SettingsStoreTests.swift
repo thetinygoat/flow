@@ -154,12 +154,6 @@ final class SettingsStoreTests: XCTestCase {
         XCTAssertNil(store.saveError)
     }
 
-    func testCannotShowAGlassBlur() throws {
-        let file = directory.appendingPathComponent("config")
-        try "background-blur = macos-glass-regular\n".write(to: file, atomically: true, encoding: .utf8)
-        XCTAssertTrue(SettingsStore(file: file).hasUnknownValue(Option.backgroundBlur))
-    }
-
     func testPromptCursorSwitchKeepsTheOtherSwitches() throws {
         let file = directory.appendingPathComponent("config")
         try "shell-integration-features = sudo\n".write(to: file, atomically: true, encoding: .utf8)

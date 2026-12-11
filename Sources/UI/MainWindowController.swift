@@ -1,5 +1,4 @@
 import AppKit
-import GhosttyKit
 
 /// One window: workspace sidebar on the left, terminal area on the right.
 final class MainWindowController: NSWindowController {
@@ -90,7 +89,7 @@ final class MainWindowController: NSWindowController {
 
     /// The window itself is never opaque, for its frosted backdrop. Ghostty
     /// renders the terminal background with `background-opacity` over it.
-    func applyAppearance(config: GhosttyConfig, app: ghostty_app_t) {
+    func applyAppearance(config: GhosttyConfig) {
         guard let window else { return }
         let colors = WindowColors(config: config)
         window.appearance = config.windowAppearance
@@ -103,8 +102,6 @@ final class MainWindowController: NSWindowController {
         let dim = config.unfocusedSplitDimming
         terminalArea.paneTreeView.unfocusedFill = dim > 0.001 ? config.unfocusedSplitFill.withAlphaComponent(dim) : nil
         terminalArea.show(store.selected)
-        // Applies the configured radius, so a reload with blur off clears it.
-        ghostty_set_window_background_blur(app, Unmanaged.passUnretained(window).toOpaque())
     }
 
     /// Re-reads the store and updates the sidebar, tab strip, and window title.

@@ -57,4 +57,13 @@ final class WindowColorsTests: XCTestCase {
             XCTAssertLessThan(focused / border, 1.15)
         }
     }
+
+    func testTheSelectedRowIsASubtleStepOnEveryBackground() {
+        for theme in Self.themes {
+            let colors = WindowColors(background: theme.background, foreground: theme.foreground, opacity: 1)
+            let step = colors.raised.contrast(with: theme.background)
+            XCTAssertGreaterThanOrEqual(step, 1.2)
+            XCTAssertLessThan(step, 1.35)
+        }
+    }
 }

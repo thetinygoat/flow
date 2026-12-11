@@ -10,6 +10,7 @@ final class MainWindowController: NSWindowController {
     private(set) var commandPalette: CommandPaletteView?
     var agentIndicator: @MainActor ([UUID]) -> AgentIndicator? = { _ in nil }
     var onNewWorkspace: (() -> Void)?
+    private var titlebarButtons: [NSButton] = []
 
     /// Without a saved frame the window opens offset from the frontmost one.
     init(store: WorkspaceStore, frame: CGRect?) {
@@ -72,8 +73,8 @@ final class MainWindowController: NSWindowController {
         let button = NSButton(image: image, target: self, action: action)
         button.isBordered = false
         button.toolTip = description
-        button.contentTintColor = .secondaryLabelColor
         button.translatesAutoresizingMaskIntoConstraints = false
+        titlebarButtons.append(button)
         NSLayoutConstraint.activate([
             button.widthAnchor.constraint(equalToConstant: fitsSymbol ? image.size.width : Self.titlebarButtonSize),
             button.heightAnchor.constraint(equalToConstant: Self.titlebarButtonSize),
@@ -94,8 +95,11 @@ final class MainWindowController: NSWindowController {
         let colors = WindowColors(config: config)
         window.appearance = config.windowAppearance
         content.backdropColor = colors.canvas
-        terminalArea.backgroundColor = config.backgroundColor
-        terminalArea.paneTreeView.colors = colors
+        sidebar.colors = colors
+        terminalArea.colors = colors
+        for button in titlebarButtons {
+            button.contentTintColor = colors.secondaryText
+        }
         let dim = config.unfocusedSplitDimming
         terminalArea.paneTreeView.unfocusedFill = dim > 0.001 ? config.unfocusedSplitFill.withAlphaComponent(dim) : nil
         terminalArea.show(store.selected)

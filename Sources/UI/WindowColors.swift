@@ -11,6 +11,9 @@ struct WindowColors {
     let pane: NSColor
     let border: NSColor
     let focusedBorder: NSColor
+    /// The selected sidebar row and tab, lifted off the canvas.
+    let raised: NSColor
+    let hover: NSColor
     let text: NSColor
     let secondaryText: NSColor
 
@@ -28,6 +31,8 @@ struct WindowColors {
         // wider on one side; the header text and dimming carry focus.
         border = background.reaching(contrast: 1.2, against: background, toward: foreground)
         focusedBorder = background.reaching(contrast: 1.3, against: background, toward: foreground)
+        raised = background.reaching(contrast: 1.25, against: background, toward: foreground).withAlphaComponent(opacity)
+        hover = foreground.withAlphaComponent(0.05)
         // Themes such as Solarized keep their text close to the background,
         // and the backdrop takes a little more contrast away, so both are
         // pushed out until they stay readable over it.

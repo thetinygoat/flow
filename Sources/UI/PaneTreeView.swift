@@ -16,6 +16,10 @@ final class PaneTreeView: NSView {
     var colors: WindowColors? {
         didSet { cards.values.forEach { $0.colors = colors } }
     }
+    /// Room above the panes, for the tab bar laid over this view.
+    var topInset: CGFloat = PaneTreeView.gap {
+        didSet { if topInset != oldValue { needsLayout = true } }
+    }
     var titlebarInset: CGFloat = 0 {
         didSet { cards.values.forEach { $0.titlebarInset = titlebarInset } }
     }
@@ -38,10 +42,15 @@ final class PaneTreeView: NSView {
         cards = cards.filter { _, card in surfaces.contains { $0 === card.surface } }
         needsDisplay = true
         guard let tree else { return }
-        let view = tree.zoomed.map(card(for:)) ?? build(tree.root)
-        view.frame = bounds.insetBy(dx: Self.gap, dy: Self.gap)
-        view.autoresizingMask = [.width, .height]
-        addSubview(view)
+        addSubview(tree.zoomed.map(card(for:)) ?? build(tree.root))
+        needsLayout = true
+    }
+
+    override func layout() {
+        super.layout()
+        subviews.first?.frame = NSRect(x: Self.gap, y: Self.gap,
+                                       width: max(0, bounds.width - 2 * Self.gap),
+                                       height: max(0, bounds.height - Self.gap - topInset))
     }
 
     func updateFocus(_ focused: TerminalSurfaceView?) {

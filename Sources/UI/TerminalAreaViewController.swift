@@ -13,16 +13,14 @@ final class TerminalAreaViewController: NSViewController, TabBarViewDelegate {
 
     private let tabBar = TabBarView()
 
-    /// Stays opaque even when the terminal is translucent, so tab titles stay readable.
-    var backgroundColor: NSColor {
-        get { tabBar.backgroundColor }
-        set { tabBar.backgroundColor = newValue }
+    var colors: WindowColors? {
+        didSet {
+            tabBar.colors = colors
+            paneTreeView.colors = colors
+        }
     }
     let paneTreeView = PaneTreeView()
     private var workspace: Workspace?
-
-    private var paneTreeBelowTabs: NSLayoutConstraint!
-    private var paneTreeAtTop: NSLayoutConstraint!
 
     /// Where the window's own buttons end, in window coordinates, while they
     /// sit over the terminal area. Its top row starts after them.
@@ -43,16 +41,14 @@ final class TerminalAreaViewController: NSViewController, TabBarViewDelegate {
             view.addSubview(child)
         }
         let tabBarTop = (WindowChrome.rowHeight - TabBarView.height) / 2
-        paneTreeBelowTabs = paneTreeView.topAnchor.constraint(equalTo: view.topAnchor, constant: WindowChrome.rowHeight - PaneTreeView.gap)
-        paneTreeAtTop = paneTreeView.topAnchor.constraint(equalTo: view.topAnchor)
         NSLayoutConstraint.activate([
             tabBar.topAnchor.constraint(equalTo: view.topAnchor, constant: tabBarTop),
             tabBar.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: PaneTreeView.gap),
             tabBar.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -PaneTreeView.gap),
             paneTreeView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             paneTreeView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            paneTreeView.topAnchor.constraint(equalTo: view.topAnchor),
             paneTreeView.bottomAnchor.constraint(equalTo: view.bottomAnchor),
-            paneTreeAtTop,
         ])
         self.view = view
     }
@@ -69,9 +65,7 @@ final class TerminalAreaViewController: NSViewController, TabBarViewDelegate {
         let selectedIndex = workspace?.selectedTab.flatMap { selected in tabs.firstIndex { $0 === selected } }
         tabBar.reload(titles: tabs.map(\.title), indicators: tabs.map(agentIndicator), selectedIndex: selectedIndex)
         tabBar.isHidden = tabs.count < 2
-        let (inactive, active) = tabBar.isHidden ? (paneTreeBelowTabs, paneTreeAtTop) : (paneTreeAtTop, paneTreeBelowTabs)
-        inactive?.isActive = false
-        active?.isActive = true
+        paneTreeView.topInset = tabBar.isHidden ? PaneTreeView.gap : WindowChrome.rowHeight
         paneTreeView.updateTitles()
     }
 

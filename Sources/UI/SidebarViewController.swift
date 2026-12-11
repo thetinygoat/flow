@@ -46,7 +46,7 @@ final class SidebarViewController: NSViewController, NSTableViewDataSource, NSTa
         tableView.style = .plain
         tableView.backgroundColor = .clear
         tableView.intercellSpacing = .zero
-        tableView.rowHeight = 52
+        tableView.rowHeight = 44
         tableView.dataSource = self
         tableView.delegate = self
         tableView.allowsEmptySelection = false
@@ -105,6 +105,15 @@ final class SidebarViewController: NSViewController, NSTableViewDataSource, NSTa
             stack.trailingAnchor.constraint(equalTo: titlebarRow.trailingAnchor),
             stack.centerYAnchor.constraint(equalTo: titlebarRow.centerYAnchor),
         ])
+    }
+
+    var colors: WindowColors? {
+        didSet {
+            tableView.enumerateAvailableRowViews { rowView, row in
+                (rowView as? WorkspaceRowView)?.colors = colors
+                (rowView.view(atColumn: 0) as? WorkspaceCellView)?.colors = colors
+            }
+        }
     }
 
     /// A preview keeps watching the repositories it moved away from, as the
@@ -278,11 +287,13 @@ final class SidebarViewController: NSViewController, NSTableViewDataSource, NSTa
     // MARK: NSTableViewDelegate
 
     func tableView(_ tableView: NSTableView, rowViewForRow row: Int) -> NSTableRowView? {
-        WorkspaceRowView()
+        let rowView = WorkspaceRowView()
+        rowView.colors = colors
+        return rowView
     }
 
     func tableView(_ tableView: NSTableView, heightOfRow row: Int) -> CGFloat {
-        gitStatus(forRow: row) == nil ? 52 : 68
+        gitStatus(forRow: row) == nil ? 44 : 58
     }
 
     private func gitStatus(forRow row: Int) -> GitStatus? {
@@ -298,6 +309,7 @@ final class SidebarViewController: NSViewController, NSTableViewDataSource, NSTa
             cell.identifier = identifier
             return cell
         }()
+        cell.colors = colors
         cell.titleLabel.stringValue = workspace.name
         cell.subtitleLabel.stringValue = workspace.selectedTab?.focusedSurface.workingDirectory?.abbreviatingHome ?? ""
         cell.gitStatus = gitStatus(forRow: row)
@@ -378,10 +390,28 @@ private final class WorkspaceTableView: NSTableView {
     }
 }
 
+/// The selected row is raised off the canvas. It is as far from the
+/// window's edge as the panes are from it and from each other, and runs to
+/// the sidebar's edge so the gap to the panes is that same distance.
 private final class WorkspaceRowView: NSTableRowView {
+    static let leadingInset = PaneTreeView.gap
+    /// Between the selection's edges and what the row shows.
+    static let padding: CGFloat = 9
+
+    var colors: WindowColors? {
+        didSet { needsDisplay = true }
+    }
+
     override func drawSelection(in dirtyRect: NSRect) {
-        NSColor.labelColor.withAlphaComponent(0.1).setFill()
-        bounds.fill()
+        guard let colors else { return }
+        let scale = window?.backingScaleFactor ?? 2
+        let rect = NSRect(x: Self.leadingInset, y: bounds.minY + 1, width: bounds.width - Self.leadingInset, height: bounds.height - 2)
+        let shape = NSBezierPath(roundedRect: rect, xRadius: 6, yRadius: 6)
+        colors.raised.setFill()
+        shape.fill()
+        colors.border.setStroke()
+        shape.lineWidth = 1 / scale
+        shape.stroke()
     }
 }
 
@@ -395,6 +425,16 @@ private final class WorkspaceCellView: NSTableCellView, NSTextFieldDelegate {
     private var nameBeforeRenaming = ""
     private var clickMonitor: Any?
     var onClose: (() -> Void)?
+
+    var colors: WindowColors? {
+        didSet {
+            let secondary = colors?.secondaryText ?? .secondaryLabelColor
+            titleLabel.textColor = colors?.text ?? .labelColor
+            subtitleLabel.textColor = secondary
+            gitLabel.textColor = secondary
+            closeButton.contentTintColor = secondary
+        }
+    }
 
     /// The dragged row shows what it is rather than what the pointer happens
     /// to reveal on it, so the agent dot stays visible.
@@ -431,25 +471,22 @@ private final class WorkspaceCellView: NSTableCellView, NSTextFieldDelegate {
         titleLabel.font = .systemFont(ofSize: 13, weight: .semibold)
         titleLabel.lineBreakMode = .byTruncatingTail
         titleLabel.delegate = self
-        subtitleLabel.textColor = .secondaryLabelColor
         subtitleLabel.font = .monospacedSystemFont(ofSize: 11, weight: .regular)
         subtitleLabel.lineBreakMode = .byTruncatingMiddle
 
         gitLabel.font = .monospacedSystemFont(ofSize: 11, weight: .regular)
-        gitLabel.textColor = .secondaryLabelColor
         gitLabel.lineBreakMode = .byTruncatingTail
         gitLabel.isHidden = true
 
         let stack = NSStackView(views: [titleLabel, subtitleLabel, gitLabel])
         stack.orientation = .vertical
         stack.alignment = .leading
-        stack.spacing = 2
+        stack.spacing = 1
         stack.translatesAutoresizingMaskIntoConstraints = false
         addSubview(stack)
         closeButton.isBordered = false
         closeButton.imagePosition = .imageOnly
         closeButton.symbolConfiguration = .init(pointSize: 9, weight: .semibold)
-        closeButton.contentTintColor = .secondaryLabelColor
         closeButton.isHidden = true
         closeButton.target = self
         closeButton.action = #selector(closeTapped)
@@ -457,11 +494,11 @@ private final class WorkspaceCellView: NSTableCellView, NSTextFieldDelegate {
         addSubview(closeButton)
         addSubview(agentDot)
         NSLayoutConstraint.activate([
-            stack.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 12),
+            stack.leadingAnchor.constraint(equalTo: leadingAnchor, constant: WorkspaceRowView.leadingInset + WorkspaceRowView.padding),
             stack.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -36),
             stack.centerYAnchor.constraint(equalTo: centerYAnchor),
             titleLabel.widthAnchor.constraint(equalTo: stack.widthAnchor),
-            closeButton.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -12),
+            closeButton.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -WorkspaceRowView.padding),
             closeButton.centerYAnchor.constraint(equalTo: titleLabel.centerYAnchor),
             agentDot.centerXAnchor.constraint(equalTo: closeButton.centerXAnchor),
             agentDot.centerYAnchor.constraint(equalTo: titleLabel.centerYAnchor),
@@ -568,5 +605,6 @@ private final class WorkspaceCellView: NSTableCellView, NSTextFieldDelegate {
         titleLabel.isEditable = false
         titleLabel.isBezeled = false
         titleLabel.drawsBackground = false
+        titleLabel.textColor = colors?.text ?? .labelColor
     }
 }

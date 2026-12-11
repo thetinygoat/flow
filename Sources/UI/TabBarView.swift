@@ -5,14 +5,15 @@ protocol TabBarViewDelegate: AnyObject {
     func tabBar(_ tabBar: TabBarView, didCloseTabAt index: Int)
 }
 
-/// A row of closable tabs. Hidden by its owner when there is only one tab.
+/// A row of closable tabs on the window's canvas. Hidden by its owner when
+/// there is only one tab.
 final class TabBarView: NSView {
     /// As tall as a pane's header, so the tabs line up with the headers in
     /// the window's top row.
     static let height = PaneCardView.headerHeight
     weak var delegate: TabBarViewDelegate?
-    var backgroundColor: NSColor = .clear {
-        didSet { needsDisplay = true }
+    var colors: WindowColors? {
+        didSet { items.forEach { $0.colors = colors } }
     }
     private let stack = NSStackView()
     private var items: [TabItemView] = []
@@ -27,7 +28,7 @@ final class TabBarView: NSView {
     override init(frame: NSRect) {
         super.init(frame: frame)
         stack.orientation = .horizontal
-        stack.spacing = 0
+        stack.spacing = 4
         stack.edgeInsets = NSEdgeInsets(top: 0, left: 0, bottom: 0, right: 0)
         stack.translatesAutoresizingMaskIntoConstraints = false
         addSubview(stack)
@@ -42,11 +43,6 @@ final class TabBarView: NSView {
 
     required init?(coder: NSCoder) {
         fatalError("init(coder:) is not supported")
-    }
-
-    override func draw(_ dirtyRect: NSRect) {
-        backgroundColor.setFill()
-        bounds.fill()
     }
 
     override func mouseDown(with event: NSEvent) {
@@ -67,6 +63,7 @@ final class TabBarView: NSView {
         }
         while items.count < titles.count {
             let item = TabItemView()
+            item.colors = colors
             item.onSelect = { [weak self, weak item] in
                 guard let self, let item, let index = self.items.firstIndex(of: item) else { return }
                 self.delegate?.tabBar(self, didSelectTabAt: index)
@@ -122,6 +119,13 @@ private final class TabItemView: NSView {
         }
     }
 
+    var colors: WindowColors? {
+        didSet {
+            updateStyle()
+            needsDisplay = true
+        }
+    }
+
     init() {
         self.close = NSButton(image: NSImage(systemSymbolName: "xmark", accessibilityDescription: "Close tab")!,
                               target: nil, action: nil)
@@ -138,7 +142,6 @@ private final class TabItemView: NSView {
         close.isBordered = false
         close.imagePosition = .imageOnly
         close.symbolConfiguration = .init(pointSize: 10, weight: .semibold)
-        close.contentTintColor = .secondaryLabelColor
         close.setContentHuggingPriority(.required, for: .horizontal)
 
         agentDot.isHidden = true
@@ -146,7 +149,7 @@ private final class TabItemView: NSView {
         stack.orientation = .horizontal
         stack.distribution = .fill
         stack.spacing = 8
-        stack.edgeInsets = NSEdgeInsets(top: 5, left: 12, bottom: 5, right: 8)
+        stack.edgeInsets = NSEdgeInsets(top: 5, left: 10, bottom: 5, right: 6)
         stack.translatesAutoresizingMaskIntoConstraints = false
         addSubview(stack)
         NSLayoutConstraint.activate([
@@ -164,19 +167,15 @@ private final class TabItemView: NSView {
     }
 
     override func draw(_ dirtyRect: NSRect) {
-        if isSelected || isHovered {
-            NSColor.white.withAlphaComponent(isSelected ? 0.06 : 0.04).setFill()
-            bounds.fill()
-        }
-        if isSelected {
-            NSColor.controlAccentColor.setFill()
-            NSRect(x: 0, y: bounds.height - 2, width: bounds.width, height: 2).fill()
-        } else {
-            NSColor.white.withAlphaComponent(isHovered ? 0.25 : 0.1).setFill()
-            NSRect(x: 0, y: bounds.height - 1, width: bounds.width, height: 1).fill()
-        }
-        NSColor.white.withAlphaComponent(0.1).setFill()
-        NSRect(x: bounds.width - 1, y: 0, width: 1, height: bounds.height).fill()
+        guard let colors, isSelected || isHovered else { return }
+        let scale = window?.backingScaleFactor ?? 2
+        let shape = NSBezierPath(roundedRect: bounds.insetBy(dx: 0.5 / scale, dy: 0.5 / scale), xRadius: 6, yRadius: 6)
+        (isSelected ? colors.raised : colors.hover).setFill()
+        shape.fill()
+        guard isSelected else { return }
+        colors.border.setStroke()
+        shape.lineWidth = 1 / scale
+        shape.stroke()
     }
 
     override func updateTrackingAreas() {
@@ -196,7 +195,8 @@ private final class TabItemView: NSView {
     }
 
     private func updateStyle() {
-        label.textColor = isSelected ? .labelColor : .secondaryLabelColor
+        label.textColor = isSelected ? colors?.text ?? .labelColor : colors?.secondaryText ?? .secondaryLabelColor
+        close.contentTintColor = colors?.secondaryText ?? .secondaryLabelColor
         updateClose()
     }
 

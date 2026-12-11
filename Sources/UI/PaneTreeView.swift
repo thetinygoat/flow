@@ -53,6 +53,12 @@ final class PaneTreeView: NSView {
                                        height: max(0, bounds.height - Self.gap - topInset))
     }
 
+    /// The space around the panes is the window's chrome.
+    override func mouseDown(with event: NSEvent) {
+        guard let window else { return super.mouseDown(with: event) }
+        window.titlebarMouseDown(event)
+    }
+
     func updateFocus(_ focused: TerminalSurfaceView?) {
         let surfaces = tree?.surfaces ?? []
         let isSplit = surfaces.count > 1

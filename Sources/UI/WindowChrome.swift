@@ -46,7 +46,17 @@ extension NSWindow {
             }
             return
         }
-        performDrag(with: event)
+        // In the title bar of a window whose title is hidden, AppKit moves the
+        // window itself rather than leaving it to the window server, and when
+        // the window crosses onto another display it lands far from the
+        // pointer. There the window follows the pointer from here instead.
+        guard event.locationInWindow.y > contentLayoutRect.maxY else { return performDrag(with: event) }
+        let start = NSEvent.mouseLocation
+        let origin = frame.origin
+        while let next = nextEvent(matching: [.leftMouseDragged, .leftMouseUp]), next.type == .leftMouseDragged {
+            let mouse = NSEvent.mouseLocation
+            setFrameOrigin(NSPoint(x: origin.x + mouse.x - start.x, y: origin.y + mouse.y - start.y))
+        }
     }
 }
 

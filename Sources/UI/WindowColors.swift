@@ -7,6 +7,10 @@ struct WindowColors {
     /// terminals: the terminal's own background, translucent enough to keep
     /// some of the desktop's colour and none of its detail.
     let canvas: NSColor
+    /// The terminal's own background, which a pane's header shares.
+    let pane: NSColor
+    let border: NSColor
+    let focusedBorder: NSColor
     let text: NSColor
     let secondaryText: NSColor
 
@@ -17,6 +21,13 @@ struct WindowColors {
         let background = background.usingColorSpace(.sRGB) ?? background
         let foreground = foreground.usingColorSpace(.sRGB) ?? foreground
         canvas = background.withAlphaComponent(Self.canvasOpacity)
+        pane = background.withAlphaComponent(opacity)
+        // Steps away from the background rather than fixed tints, so a card
+        // stands out by the same amount whatever the theme's contrast.
+        // Only a little apart, so the gap beside a focused pane does not look
+        // wider on one side; the header text and dimming carry focus.
+        border = background.reaching(contrast: 1.2, against: background, toward: foreground)
+        focusedBorder = background.reaching(contrast: 1.3, against: background, toward: foreground)
         // Themes such as Solarized keep their text close to the background,
         // and the backdrop takes a little more contrast away, so both are
         // pushed out until they stay readable over it.

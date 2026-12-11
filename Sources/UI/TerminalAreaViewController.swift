@@ -16,10 +16,7 @@ final class TerminalAreaViewController: NSViewController, TabBarViewDelegate {
     /// Stays opaque even when the terminal is translucent, so tab titles stay readable.
     var backgroundColor: NSColor {
         get { tabBar.backgroundColor }
-        set {
-            tabBar.backgroundColor = newValue
-            paneTreeView.backgroundColor = newValue
-        }
+        set { tabBar.backgroundColor = newValue }
     }
     let paneTreeView = PaneTreeView()
     private var workspace: Workspace?
@@ -45,7 +42,7 @@ final class TerminalAreaViewController: NSViewController, TabBarViewDelegate {
         self.workspace = workspace
         reloadTabs()
         paneTreeView.show(workspace?.selectedTab?.panes)
-        paneTreeView.updateDimming(focused: workspace?.selectedTab?.focusedSurface)
+        paneTreeView.updateFocus(workspace?.selectedTab?.focusedSurface)
     }
 
     func reloadTabs() {
@@ -53,6 +50,7 @@ final class TerminalAreaViewController: NSViewController, TabBarViewDelegate {
         let selectedIndex = workspace?.selectedTab.flatMap { selected in tabs.firstIndex { $0 === selected } }
         tabBar.reload(titles: tabs.map(\.title), indicators: tabs.map(agentIndicator), selectedIndex: selectedIndex)
         tabBar.isHidden = tabs.count < 2
+        paneTreeView.updateTitles()
     }
 
     func updateAgentIndicator(for tab: TerminalTab) {

@@ -1,17 +1,29 @@
 import AppKit
 
-/// Renders a tab's pane tree as nested split views. Rebuilt whenever the tree's
-/// structure changes; divider drags write their ratio back into the tree.
+protocol PaneTreeViewDelegate: AnyObject {
+    func paneTree(_ view: PaneTreeView, split surface: TerminalSurfaceView, direction: SplitDirection)
+    func paneTree(_ view: PaneTreeView, toggleZoomOf surface: TerminalSurfaceView)
+    func paneTree(_ view: PaneTreeView, close surface: TerminalSurfaceView)
+}
+
+/// Renders a tab's pane tree as cards in nested split views, on the backdrop
+/// that shows around and between them. Rebuilt whenever the tree's structure
+/// changes; divider drags write their ratio back into the tree.
 final class PaneTreeView: NSView {
-    /// Dividers are painted opaque in this color so nothing behind the window shows through them.
-    var backgroundColor: NSColor = .black {
-        didSet { splitViews.values.forEach { $0.backgroundColor = backgroundColor } }
+    /// Between neighbouring panes, where the divider is, and around them all.
+    static let gap: CGFloat = 6
+    weak var delegate: PaneTreeViewDelegate?
+    var colors: WindowColors? {
+        didSet { cards.values.forEach { $0.colors = colors } }
     }
     /// Color laid over unfocused panes, nil when dimming is disabled.
     var unfocusedFill: NSColor?
     private var tree: PaneTree?
     private var renderedVersion = -1
     private var splitViews: [ObjectIdentifier: PaneSplitView] = [:]
+    /// Kept while their terminals are in the tree shown, so a header keeps
+    /// its state across rebuilds.
+    private var cards: [ObjectIdentifier: PaneCardView] = [:]
 
     func show(_ tree: PaneTree?) {
         if tree === self.tree, tree?.version == renderedVersion { return }
@@ -19,33 +31,68 @@ final class PaneTreeView: NSView {
         renderedVersion = tree?.version ?? -1
         splitViews.removeAll()
         subviews.forEach { $0.removeFromSuperview() }
+        let surfaces = tree?.surfaces ?? []
+        cards = cards.filter { _, card in surfaces.contains { $0 === card.surface } }
+        needsDisplay = true
         guard let tree else { return }
-        let view = tree.zoomed.map(zoomedView) ?? build(tree.root)
-        view.frame = bounds
+        let view = tree.zoomed.map(card(for:)) ?? build(tree.root)
+        view.frame = bounds.insetBy(dx: Self.gap, dy: Self.gap)
         view.autoresizingMask = [.width, .height]
         addSubview(view)
     }
 
-    func updateDimming(focused: TerminalSurfaceView?) {
+    func updateFocus(_ focused: TerminalSurfaceView?) {
         let surfaces = tree?.surfaces ?? []
-        let dims = surfaces.count > 1 && tree?.zoomed == nil
+        let isSplit = surfaces.count > 1
+        let dims = isSplit && tree?.zoomed == nil
         for surface in surfaces {
-            surface.setDimColor(dims && surface !== focused ? unfocusedFill : nil)
+            let dimColor = dims && surface !== focused ? unfocusedFill : nil
+            surface.setDimColor(dimColor)
+            cards[ObjectIdentifier(surface)]?.dimColor = dimColor
+        }
+        for card in cards.values {
+            card.isFocusedPane = card.surface === focused
+            card.isZoomed = tree?.zoomed === card.surface
+            card.canZoom = isSplit
         }
     }
 
-    private func zoomedView(_ surface: TerminalSurfaceView) -> NSView {
-        surface.removeFromSuperview()
-        return surface
+    func updateTitles() {
+        for card in cards.values {
+            card.title = card.surface.displayTitle
+        }
+    }
+
+    private func card(for surface: TerminalSurfaceView) -> PaneCardView {
+        if let card = cards[ObjectIdentifier(surface)] {
+            card.removeFromSuperview()
+            return card
+        }
+        let card = PaneCardView(surface: surface)
+        card.colors = colors
+        card.title = surface.displayTitle
+        card.onAction = { [weak self, unowned card] action in
+            self?.perform(action, on: card.surface)
+        }
+        cards[ObjectIdentifier(surface)] = card
+        return card
+    }
+
+    private func perform(_ action: PaneCardView.Action, on surface: TerminalSurfaceView) {
+        switch action {
+        case .focus: window?.makeFirstResponder(surface)
+        case .splitRight: delegate?.paneTree(self, split: surface, direction: .right)
+        case .splitDown: delegate?.paneTree(self, split: surface, direction: .down)
+        case .toggleZoom: delegate?.paneTree(self, toggleZoomOf: surface)
+        case .close: delegate?.paneTree(self, close: surface)
+        }
     }
 
     private func build(_ pane: Pane) -> NSView {
         if let surface = pane.surface {
-            surface.removeFromSuperview()
-            return surface
+            return card(for: surface)
         }
         let split = PaneSplitView(pane: pane)
-        split.backgroundColor = backgroundColor
         splitViews[ObjectIdentifier(pane)] = split
         split.addArrangedSubview(build(pane.first!))
         split.addArrangedSubview(build(pane.second!))
@@ -68,21 +115,18 @@ final class PaneTreeView: NSView {
     }
 }
 
+/// The divider is the gap between two cards, left for the backdrop to show.
 private final class PaneSplitView: NSSplitView {
     private let pane: Pane
     private var appliedRatio = false
     /// A split view that is its own delegate sends AppKit into endless
     /// recursion when it checks the responder chain for toggleSidebar.
     private lazy var events = Events(owner: self)
-    var backgroundColor: NSColor = .black {
-        didSet { needsDisplay = true }
-    }
 
     init(pane: Pane) {
         self.pane = pane
         super.init(frame: .zero)
         isVertical = pane.axis == .horizontal
-        dividerStyle = .thin
         delegate = events
     }
 
@@ -90,8 +134,13 @@ private final class PaneSplitView: NSSplitView {
         fatalError("init(coder:) is not supported")
     }
 
+    override var dividerThickness: CGFloat { PaneTreeView.gap }
+
+    override func drawDivider(in rect: NSRect) {}
+
+    /// What the two panes share, without the divider.
     private var length: CGFloat {
-        isVertical ? bounds.width : bounds.height
+        (isVertical ? bounds.width : bounds.height) - dividerThickness
     }
 
     var dividerPosition: CGFloat {
@@ -99,17 +148,11 @@ private final class PaneSplitView: NSSplitView {
         return isVertical ? first.frame.width : first.frame.height
     }
 
-    override func drawDivider(in rect: NSRect) {
-        backgroundColor.setFill()
-        rect.fill()
-        NSColor.white.withAlphaComponent(0.12).setFill()
-        rect.fill(using: .sourceOver)
-    }
-
     override func layout() {
         super.layout()
         guard !appliedRatio, length > 0 else { return }
-        setPosition(pane.ratio * length, ofDividerAt: 0)
+        // Whole points keep the cards' hairline borders on device pixels.
+        setPosition((pane.ratio * length).rounded(), ofDividerAt: 0)
         appliedRatio = true
     }
 

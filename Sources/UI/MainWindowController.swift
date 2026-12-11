@@ -9,14 +9,8 @@ final class MainWindowController: NSWindowController {
     private let content: WindowContentViewController
     private(set) var commandPalette: CommandPaletteView?
     var agentIndicator: @MainActor ([UUID]) -> AgentIndicator? = { _ in nil }
-    var onResetZoom: (() -> Void)?
     var onNewWorkspace: (() -> Void)?
     private let sidebarAccessory = NSTitlebarAccessoryViewController()
-    private let zoomAccessory = NSTitlebarAccessoryViewController()
-    private let resetZoomButton = NSButton(
-        image: NSImage(systemSymbolName: "arrow.down.right.and.arrow.up.left", accessibilityDescription: "Reset zoom")!,
-        target: nil,
-        action: nil)
 
     /// Without a saved frame the window opens offset from the frontmost one.
     init(store: WorkspaceStore, frame: CGRect?) {
@@ -46,15 +40,6 @@ final class MainWindowController: NSWindowController {
         }
 
         super.init(window: window)
-
-        resetZoomButton.target = self
-        resetZoomButton.action = #selector(resetZoomTapped)
-        resetZoomButton.isBordered = false
-        resetZoomButton.toolTip = "Show all panes"
-        resetZoomButton.isHidden = true
-        zoomAccessory.view = Self.accessoryRow([resetZoomButton])
-        zoomAccessory.layoutAttribute = .trailing
-        window.addTitlebarAccessoryViewController(zoomAccessory)
 
         // In the title bar rather than the sidebar, so the toggle is still
         // there to bring the sidebar back once it is collapsed.
@@ -98,9 +83,11 @@ final class MainWindowController: NSWindowController {
     /// renders the terminal background with `background-opacity` over it.
     func applyAppearance(config: GhosttyConfig, app: ghostty_app_t) {
         guard let window else { return }
+        let colors = WindowColors(config: config)
         window.appearance = config.windowAppearance
-        content.backdropColor = WindowColors(config: config).canvas
+        content.backdropColor = colors.canvas
         terminalArea.backgroundColor = config.backgroundColor
+        terminalArea.paneTreeView.colors = colors
         let dim = config.unfocusedSplitDimming
         terminalArea.paneTreeView.unfocusedFill = dim > 0.001 ? config.unfocusedSplitFill.withAlphaComponent(dim) : nil
         terminalArea.show(store.selected)
@@ -113,9 +100,6 @@ final class MainWindowController: NSWindowController {
         sidebar.reload(isPreview: isPreview)
         terminalArea.show(store.selected)
         updateWindowTitle()
-        // The accessory controller's own isHidden is not honored in the
-        // unified titlebar, so the button itself is hidden.
-        resetZoomButton.isHidden = store.selected?.selectedTab?.panes.zoomed == nil
     }
 
     func agentsDidChange(in workspace: Workspace, tab: TerminalTab) {
@@ -179,9 +163,5 @@ final class MainWindowController: NSWindowController {
 
     @objc private func newWorkspaceTapped() {
         onNewWorkspace?()
-    }
-
-    @objc private func resetZoomTapped() {
-        onResetZoom?()
     }
 }

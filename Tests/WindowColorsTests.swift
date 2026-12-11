@@ -45,4 +45,16 @@ final class WindowColorsTests: XCTestCase {
         let text = try XCTUnwrap(colors.text.usingColorSpace(.sRGB))
         XCTAssertEqual(text.redComponent, foreground.redComponent, accuracy: 0.001)
     }
+
+    func testCardBordersStandOutOnEveryBackgroundAndMoreSoWhenFocused() {
+        for theme in Self.themes {
+            let colors = WindowColors(background: theme.background, foreground: theme.foreground, opacity: 1)
+            let border = colors.border.contrast(with: theme.background)
+            let focused = colors.focusedBorder.contrast(with: theme.background)
+            XCTAssertGreaterThanOrEqual(border, 1.15)
+            XCTAssertLessThan(border, 1.3)
+            XCTAssertGreaterThan(focused, border)
+            XCTAssertLessThan(focused / border, 1.15)
+        }
+    }
 }

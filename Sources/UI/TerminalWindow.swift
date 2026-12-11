@@ -26,7 +26,7 @@ final class TerminalWindow: NSObject, NSWindowDelegate {
         controller.window?.delegate = self
         controller.sidebar.delegate = self
         controller.terminalArea.delegate = self
-        controller.onResetZoom = { [weak self] in self?.resetZoom() }
+        controller.terminalArea.paneTreeView.delegate = self
         controller.onNewWorkspace = { [weak self] in self?.newWorkspace() }
         store.onChange = { [weak self] in
             guard let self else { return }
@@ -324,13 +324,6 @@ final class TerminalWindow: NSObject, NSWindowDelegate {
         controller.terminalArea.focusSelectedSurface()
     }
 
-    private func resetZoom() {
-        guard let tab = store.selected?.selectedTab else { return }
-        tab.panes.unzoom()
-        store.notifyChanged()
-        controller.terminalArea.focusSelectedSurface()
-    }
-
     func resizeSplit(_ surface: TerminalSurfaceView, direction: ResizeDirection, amount: Int) {
         controller.terminalArea.paneTreeView.resize(surface, direction: direction, amount: CGFloat(amount))
     }
@@ -457,5 +450,21 @@ extension TerminalWindow: SidebarViewControllerDelegate, TerminalAreaViewControl
 
     func terminalArea(_ area: TerminalAreaViewController, didClose tab: TerminalTab, in workspace: Workspace) {
         close(tab)
+    }
+}
+
+// MARK: - Pane headers
+
+extension TerminalWindow: PaneTreeViewDelegate {
+    func paneTree(_ view: PaneTreeView, split surface: TerminalSurfaceView, direction: SplitDirection) {
+        split(surface, direction: direction)
+    }
+
+    func paneTree(_ view: PaneTreeView, toggleZoomOf surface: TerminalSurfaceView) {
+        toggleZoom(surface)
+    }
+
+    func paneTree(_ view: PaneTreeView, close surface: TerminalSurfaceView) {
+        close(surface)
     }
 }

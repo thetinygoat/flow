@@ -24,7 +24,7 @@ final class SidebarViewController: NSViewController, NSTableViewDataSource, NSTa
 
     private let store: WorkspaceStore
     private let tableView = WorkspaceTableView()
-    private let scrollView = NSScrollView()
+    private let scrollView = OverlayScrollView()
     private let container = NSView()
     /// The sidebar's part of the window's top row, under the window buttons.
     private let titlebarRow = TitlebarView()
@@ -54,7 +54,7 @@ final class SidebarViewController: NSViewController, NSTableViewDataSource, NSTa
         tableView.style = .plain
         tableView.backgroundColor = .clear
         tableView.intercellSpacing = .zero
-        tableView.rowHeight = 44
+        tableView.rowHeight = ChromeMetrics.listRowHeight
         tableView.dataSource = self
         tableView.delegate = self
         tableView.allowsEmptySelection = false
@@ -71,14 +71,6 @@ final class SidebarViewController: NSViewController, NSTableViewDataSource, NSTa
         tableView.menu = menu
 
         scrollView.documentView = tableView
-        scrollView.hasVerticalScroller = true
-        scrollView.autohidesScrollers = true
-        scrollView.drawsBackground = false
-        // A connected mouse switches the system to always-visible scrollers,
-        // which would take width from the rows.
-        scrollView.scrollerStyle = .overlay
-        NotificationCenter.default.addObserver(
-            self, selector: #selector(keepOverlayScroller), name: NSScroller.preferredScrollerStyleDidChangeNotification, object: nil)
         scrollView.automaticallyAdjustsContentInsets = false
         scrollView.translatesAutoresizingMaskIntoConstraints = false
         // Scrolling moves rows under a still pointer, so the hovered row is
@@ -95,7 +87,7 @@ final class SidebarViewController: NSViewController, NSTableViewDataSource, NSTa
             titlebarRow.leadingAnchor.constraint(equalTo: container.leadingAnchor),
             titlebarRow.trailingAnchor.constraint(equalTo: container.trailingAnchor),
             titlebarRow.topAnchor.constraint(equalTo: container.topAnchor),
-            titlebarRow.heightAnchor.constraint(equalToConstant: WindowChrome.rowHeight),
+            titlebarRow.heightAnchor.constraint(equalToConstant: ChromeMetrics.rowHeight),
             scrollView.leadingAnchor.constraint(equalTo: container.leadingAnchor),
             scrollView.trailingAnchor.constraint(equalTo: container.trailingAnchor),
             scrollView.topAnchor.constraint(equalTo: titlebarRow.bottomAnchor),
@@ -238,10 +230,6 @@ final class SidebarViewController: NSViewController, NSTableViewDataSource, NSTa
     }
 
     /// One row at most shows its close button: the row under the pointer.
-    @objc private func keepOverlayScroller() {
-        scrollView.scrollerStyle = .overlay
-    }
-
     @objc private func updateHoveredRow() {
         let row = tableView.hoveredRow
         guard row != hoveredRow else { return }
@@ -320,7 +308,7 @@ final class SidebarViewController: NSViewController, NSTableViewDataSource, NSTa
     }
 
     func tableView(_ tableView: NSTableView, heightOfRow row: Int) -> CGFloat {
-        gitStatus(forRow: row) == nil ? 44 : 58
+        gitStatus(forRow: row) == nil ? ChromeMetrics.listRowHeight : ChromeMetrics.tallListRowHeight
     }
 
     private func gitStatus(forRow row: Int) -> GitStatus? {
@@ -423,34 +411,26 @@ private final class WorkspaceTableView: NSTableView {
 /// The selected row is a pane of glass over the canvas. It is as far from
 /// the window's edge as the panes are from it, and runs to the sidebar's edge
 /// so the gap to the panes is the gap between panes.
-private final class WorkspaceRowView: NSTableRowView {
-    static let leadingInset = WindowChrome.margin
+final class WorkspaceRowView: GlassRowView {
+    static let leadingInset = ChromeMetrics.margin
     /// Between the selection's edges and what the row shows.
     static let padding: CGFloat = 9
 
-    var colors: WindowColors? {
-        didSet { glass.colors = colors }
+    init() {
+        super.init(
+            inset: NSEdgeInsets(top: 1, left: Self.leadingInset, bottom: 1, right: 0), cornerRadius: ChromeMetrics.selectionCornerRadius)
     }
 
-    private let glass = SelectionGlass(cornerRadius: 8)
-
-    override var isSelected: Bool {
-        didSet { glass.show(isSelected, in: self) }
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) is not supported")
     }
-
-    override func layout() {
-        super.layout()
-        glass.frame = NSRect(x: Self.leadingInset, y: bounds.minY + 1, width: bounds.width - Self.leadingInset, height: bounds.height - 2)
-    }
-
-    override func drawSelection(in dirtyRect: NSRect) {}
 }
 
 private final class WorkspaceCellView: NSTableCellView, NSTextFieldDelegate {
     let titleLabel = NSTextField(labelWithString: "")
     let subtitleLabel = NSTextField(labelWithString: "")
     private let gitLabel = NSTextField(labelWithString: "")
-    private let closeButton = NSButton(image: NSImage(systemSymbolName: "xmark", accessibilityDescription: "Close workspace")!, target: nil, action: nil)
+    private let closeButton = NSButton.symbol("xmark", description: "Close workspace", configuration: .init(pointSize: 9, weight: .semibold))
     private let agentMark = AgentMarkView()
     private var onRename: ((RenameOutcome) -> Void)?
     private var nameBeforeRenaming = ""
@@ -516,9 +496,6 @@ private final class WorkspaceCellView: NSTableCellView, NSTextFieldDelegate {
         stack.spacing = 1
         stack.translatesAutoresizingMaskIntoConstraints = false
         addSubview(stack)
-        closeButton.isBordered = false
-        closeButton.imagePosition = .imageOnly
-        closeButton.symbolConfiguration = .init(pointSize: 9, weight: .semibold)
         closeButton.isHidden = true
         closeButton.target = self
         closeButton.action = #selector(closeTapped)

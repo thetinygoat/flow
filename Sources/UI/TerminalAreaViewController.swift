@@ -51,9 +51,9 @@ final class TerminalAreaViewController: NSViewController, TabBarViewDelegate {
         let tabBarLeading = tabBar.leadingAnchor.constraint(equalTo: view.leadingAnchor)
         self.tabBarLeading = tabBarLeading
         NSLayoutConstraint.activate([
-            tabBar.topAnchor.constraint(equalTo: view.topAnchor, constant: WindowChrome.margin),
+            tabBar.topAnchor.constraint(equalTo: view.topAnchor, constant: ChromeMetrics.margin),
             tabBarLeading,
-            tabBar.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -WindowChrome.margin),
+            tabBar.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -ChromeMetrics.margin),
             paneTreeView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             paneTreeView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
             paneTreeView.topAnchor.constraint(equalTo: view.topAnchor),
@@ -64,12 +64,12 @@ final class TerminalAreaViewController: NSViewController, TabBarViewDelegate {
     }
 
     private func updateInsets() {
-        let leading = isBesideSidebar ? PaneTreeView.gap : WindowChrome.margin
+        let leading = isBesideSidebar ? ChromeMetrics.gap : ChromeMetrics.margin
         tabBarLeading?.constant = leading
         tabBar.leadingInset = max(0, titlebarInset - leading)
-        let top = tabBar.isHidden ? WindowChrome.margin : WindowChrome.margin + TabBarView.height + PaneTreeView.gap
+        let top = tabBar.isHidden ? ChromeMetrics.margin : ChromeMetrics.margin + TabBarView.height + ChromeMetrics.gap
         paneTreeView.reachesTitlebarRow = tabBar.isHidden
-        paneTreeView.insets = NSEdgeInsets(top: top, left: leading, bottom: WindowChrome.margin, right: WindowChrome.margin)
+        paneTreeView.insets = NSEdgeInsets(top: top, left: leading, bottom: ChromeMetrics.margin, right: ChromeMetrics.margin)
     }
 
     func show(_ workspace: Workspace?) {

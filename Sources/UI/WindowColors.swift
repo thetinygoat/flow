@@ -11,8 +11,6 @@ struct WindowColors {
     let pane: NSColor
     let border: NSColor
     let focusedBorder: NSColor
-    /// The selected sidebar row and tab, lifted off the canvas.
-    let raised: NSColor
     let hover: NSColor
     let text: NSColor
     let secondaryText: NSColor
@@ -37,7 +35,7 @@ struct WindowColors {
     init(background: NSColor, foreground: NSColor, accents: [NSColor] = [], opacity: Double) {
         let background = background.usingColorSpace(.sRGB) ?? background
         let foreground = foreground.usingColorSpace(.sRGB) ?? foreground
-        let isLight = background.contrast(with: .black) > background.contrast(with: .white)
+        let isLight = background.isLight
         // A light theme has nowhere lighter to go, so its panes and its
         // selection can only stand out from a canvas a step darker than they
         // are. A dark theme's stand out by being lighter than the canvas.
@@ -50,7 +48,7 @@ struct WindowColors {
         // wider on one side; the header text and dimming carry focus.
         border = background.reaching(contrast: 1.2, against: background, toward: foreground)
         focusedBorder = background.reaching(contrast: 1.3, against: background, toward: foreground)
-        raised = background.reaching(contrast: 1.25, against: background, toward: foreground).withAlphaComponent(opacity)
+        let raised = background.reaching(contrast: 1.25, against: background, toward: foreground).withAlphaComponent(opacity)
         hover = foreground.withAlphaComponent(0.05)
         // Untinted glass lightens a dark theme to a mid grey, and fully
         // tinted it sinks into the canvas; half strength leaves a clear step.
@@ -87,7 +85,7 @@ extension NSColor {
     /// to black or white, whichever stands further from `background`, that
     /// stands out from `background` by the given contrast ratio.
     func reaching(contrast ratio: CGFloat, against background: NSColor, toward target: NSColor) -> NSColor {
-        let extreme: NSColor = background.contrast(with: .white) > background.contrast(with: .black) ? .white : .black
+        let extreme: NSColor = background.isLight ? .black : .white
         let steps = 64
         for step in 0...(2 * steps) {
             let t = CGFloat(step) / CGFloat(steps)
@@ -95,6 +93,12 @@ extension NSColor {
             if color.contrast(with: background) >= ratio { return color }
         }
         return extreme
+    }
+
+    /// Whether black text reads better on it than white. The window's
+    /// appearance and its colours both go by this.
+    var isLight: Bool {
+        contrast(with: .black) > contrast(with: .white)
     }
 
     /// The WCAG contrast ratio, from 1 for the same colour to 21.
@@ -143,12 +147,68 @@ final class FillView: NSView {
     var color: NSColor = .clear {
         didSet { needsDisplay = true }
     }
+    /// A hairline is one device pixel tall on any display.
+    private let isHairline: Bool
+
+    init(hairline: Bool = false) {
+        isHairline = hairline
+        super.init(frame: .zero)
+    }
+
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) is not supported")
+    }
 
     override var wantsUpdateLayer: Bool { true }
 
     override func updateLayer() {
         layer?.backgroundColor = color.cgColor
     }
+
+    override var intrinsicContentSize: NSSize {
+        NSSize(width: NSView.noIntrinsicMetric, height: isHairline ? hairlineWidth : NSView.noIntrinsicMetric)
+    }
+
+    override func viewDidChangeBackingProperties() {
+        super.viewDidChangeBackingProperties()
+        if isHairline { invalidateIntrinsicContentSize() }
+    }
+}
+
+/// A list row whose selection is a pane of glass, `inset` in from the row's
+/// edges.
+class GlassRowView: NSTableRowView {
+    var colors: WindowColors? {
+        didSet { glass.colors = colors }
+    }
+
+    private let inset: NSEdgeInsets
+    private let glass: SelectionGlass
+
+    init(inset: NSEdgeInsets, cornerRadius: CGFloat) {
+        self.inset = inset
+        glass = SelectionGlass(cornerRadius: cornerRadius)
+        super.init(frame: .zero)
+    }
+
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) is not supported")
+    }
+
+    override var isSelected: Bool {
+        didSet { glass.show(isSelected, in: self) }
+    }
+
+    override func layout() {
+        super.layout()
+        glass.frame = NSRect(
+            x: bounds.minX + inset.left, y: bounds.minY + inset.top,
+            width: max(0, bounds.width - inset.left - inset.right), height: max(0, bounds.height - inset.top - inset.bottom))
+    }
+
+    override func drawSelection(in dirtyRect: NSRect) {}
+
+    var selectionFrame: NSRect? { glass.superview === self ? glass.frame : nil }
 }
 
 /// The glass behind a selected row or tab. It sits under whatever the row

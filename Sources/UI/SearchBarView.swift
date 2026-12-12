@@ -159,13 +159,12 @@ private final class FieldBackground: NSView {
 /// An icon that brightens and gains a soft backing on hover, and darkens that
 /// backing while pressed.
 private final class SearchButton: NSButton {
-    private var hovering = false {
-        didSet { updateAppearance() }
-    }
+    private let hover = HoverTracker()
 
     init(symbol: String, label: String, target: AnyObject, action: Selector) {
         super.init(frame: .zero)
-        image = NSImage(systemSymbolName: symbol, accessibilityDescription: label)
+        hover.track(self) { [weak self] in self?.updateAppearance() }
+        image = .symbol(symbol, description: label)
         imagePosition = .imageOnly
         isBordered = false
         toolTip = label
@@ -186,15 +185,6 @@ private final class SearchButton: NSButton {
         fatalError("init(coder:) is not supported")
     }
 
-    override func updateTrackingAreas() {
-        super.updateTrackingAreas()
-        trackingAreas.forEach(removeTrackingArea)
-        addTrackingArea(NSTrackingArea(rect: bounds, options: [.mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect], owner: self))
-    }
-
-    override func mouseEntered(with event: NSEvent) { hovering = true }
-    override func mouseExited(with event: NSEvent) { hovering = false }
-
     override var isHighlighted: Bool {
         didSet { updateAppearance() }
     }
@@ -204,8 +194,8 @@ private final class SearchButton: NSButton {
     }
 
     private func updateAppearance() {
-        contentTintColor = hovering || isHighlighted ? .labelColor : .secondaryLabelColor
-        let alpha: CGFloat = isHighlighted ? 0.2 : hovering ? 0.1 : 0
+        contentTintColor = hover.isHovered || isHighlighted ? .labelColor : .secondaryLabelColor
+        let alpha: CGFloat = isHighlighted ? 0.2 : hover.isHovered ? 0.1 : 0
         layer?.backgroundColor = NSColor.labelColor.withAlphaComponent(alpha).cgColor
     }
 }

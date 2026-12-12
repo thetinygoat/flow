@@ -52,10 +52,11 @@ final class GhosttyConfig {
         color(for: "background") ?? .windowBackgroundColor
     }
 
-    /// Light or dark to match the terminal background, as Ghostty does for a
-    /// window whose title bar takes the terminal's colour.
+    /// Light or dark to match the terminal background, judged as the
+    /// window's colours are, so the glass and controls agree with them.
+    /// Ghostty judges by luma above 0.5, which calls #777777 to #bcbcbc dark.
     var windowAppearance: NSAppearance? {
-        NSAppearance(named: backgroundColor.luminance > 0.5 ? .aqua : .darkAqua)
+        NSAppearance(named: backgroundColor.isLight ? .aqua : .darkAqua)
     }
 
     var foregroundColor: NSColor {
@@ -147,10 +148,5 @@ final class GhosttyConfig {
 private extension NSColor {
     convenience init(_ color: ghostty_config_color_s) {
         self.init(srgbRed: CGFloat(color.r) / 255, green: CGFloat(color.g) / 255, blue: CGFloat(color.b) / 255, alpha: 1)
-    }
-
-    var luminance: Double {
-        guard let rgb = usingColorSpace(.sRGB) else { return 0 }
-        return 0.299 * rgb.redComponent + 0.587 * rgb.greenComponent + 0.114 * rgb.blueComponent
     }
 }

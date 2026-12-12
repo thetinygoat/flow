@@ -58,12 +58,25 @@ final class WindowColorsTests: XCTestCase {
         }
     }
 
-    func testTheSelectedRowIsASubtleStepOnEveryBackground() {
-        for theme in Self.themes {
+    func testTheSelectedRowIsASubtleStepOnEveryDarkBackground() {
+        for theme in Self.themes where !theme.background.isLight {
             let colors = WindowColors(background: theme.background, foreground: theme.foreground, opacity: 1)
-            let step = colors.raised.contrast(with: theme.background)
+            let step = colors.selection.withAlphaComponent(1).contrast(with: theme.background)
             XCTAssertGreaterThanOrEqual(step, 1.2)
             XCTAssertLessThan(step, 1.35)
+        }
+    }
+
+    func testTheWindowAndItsColoursAgreeOnAMidGreyBackground() throws {
+        XCTAssertTrue(TestGhostty.initialized)
+        for grey in [0x777777, 0x808080, 0x999999] {
+            let background = Self.rgb(grey)
+            let colors = WindowColors(background: background, foreground: Self.rgb(0x000000), opacity: 1)
+            let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+            try String(format: "background = #%06x\n", grey).write(to: file, atomically: true, encoding: .utf8)
+            defer { try? FileManager.default.removeItem(at: file) }
+            let appearance = try GhosttyConfig(file: file).windowAppearance?.name
+            XCTAssertEqual(appearance == .aqua, colors.selectionCastsShadow, String(format: "#%06x", grey))
         }
     }
 

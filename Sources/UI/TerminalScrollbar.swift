@@ -6,7 +6,7 @@ import AppKit
 /// document sized to the scrollback and only mirrors the terminal's position,
 /// letting AppKit draw, fade and hover the scroller natively. Everything except
 /// the scroller passes through to the terminal underneath.
-final class TerminalScrollbar: NSScrollView {
+final class TerminalScrollbar: OverlayScrollView {
     /// Called with the scrollback row the user dragged to, counted from the top.
     var onScrollToRow: ((Int) -> Void)?
     var cellHeight: CGFloat = 0 {
@@ -22,10 +22,6 @@ final class TerminalScrollbar: NSScrollView {
 
     override init(frame: NSRect) {
         super.init(frame: frame)
-        hasVerticalScroller = true
-        scrollerStyle = .overlay
-        autohidesScrollers = true
-        drawsBackground = false
         documentView = NSView()
 
         let center = NotificationCenter.default
@@ -40,11 +36,6 @@ final class TerminalScrollbar: NSScrollView {
             },
             center.addObserver(forName: NSScrollView.didLiveScrollNotification, object: self, queue: .main) { [weak self] _ in
                 self?.liveScrolled()
-            },
-            // Overlay is forced even when the system prefers always-visible
-            // scrollers, since a legacy scroller would take width from the grid.
-            center.addObserver(forName: NSScroller.preferredScrollerStyleDidChangeNotification, object: nil, queue: .main) { [weak self] _ in
-                self?.scrollerStyle = .overlay
             },
         ]
     }

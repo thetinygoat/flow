@@ -20,12 +20,12 @@ final class CommandPaletteView: NSView, NSTextFieldDelegate, NSTableViewDataSour
     var onCancel: (() -> Void)?
 
     /// As tall as a sidebar row, with the same two lines of text.
-    private static let rowHeight: CGFloat = 44
+    private static let rowHeight = ChromeMetrics.listRowHeight
     private static let fieldHeight: CGFloat = 40
     private static let visibleRows = 9
     /// Lines the search field and the rows' titles up with what a pane's
     /// header shows, measured from a selected row's edge.
-    fileprivate static let contentInset = PalettePanel.inset + PaneCardView.headerPadding
+    fileprivate static let contentInset = PalettePanel.inset + ChromeMetrics.headerPadding
 
     private var items: [CommandPalette.Item]
     private let agentIndicator: @MainActor ([UUID]) -> AgentIndicator?
@@ -38,10 +38,10 @@ final class CommandPaletteView: NSView, NSTextFieldDelegate, NSTableViewDataSour
     var modifierFlags: () -> NSEvent.ModifierFlags = { NSEvent.modifierFlags }
 
     private let field = PaletteField()
-    private let divider = PaletteDivider()
+    private let divider = FillView(hairline: true)
     private let message = NSTextField(labelWithString: "")
     private let tableView = NSTableView()
-    private let scrollView = NSScrollView()
+    private let scrollView = OverlayScrollView()
     private let panel = PalettePanel()
     private var tableHeight: NSLayoutConstraint!
 
@@ -100,10 +100,6 @@ final class CommandPaletteView: NSView, NSTextFieldDelegate, NSTableViewDataSour
         tableView.action = #selector(chooseClicked)
 
         scrollView.documentView = tableView
-        scrollView.hasVerticalScroller = true
-        scrollView.autohidesScrollers = true
-        scrollView.drawsBackground = false
-        scrollView.scrollerStyle = .overlay
         scrollView.automaticallyAdjustsContentInsets = false
 
         message.font = .systemFont(ofSize: 13)
@@ -335,11 +331,11 @@ final class CommandPaletteView: NSView, NSTextFieldDelegate, NSTableViewDataSour
 /// blurs them past reading and is tinted as the window's backdrop is. The
 /// glass has to clip to its rounded corners, which would clip a shadow too,
 /// so the shadow is cast by this view around it.
-private final class PalettePanel: NSView {
+final class PalettePanel: NSView {
     /// As round as the cards the palette lies over.
-    static let cornerRadius = PaneCardView.cornerRadius
+    static let cornerRadius = ChromeMetrics.cornerRadius
     /// Between the panel's edges and a selected row, as between panes.
-    static let inset = PaneTreeView.gap
+    static let inset = ChromeMetrics.gap
     let content = NSView()
     private let glass = FrostedView(blendingMode: .withinWindow)
 
@@ -391,7 +387,7 @@ private final class PalettePanel: NSView {
         guard let colors else { return }
         glass.tintColor = colors.canvas
         content.layer?.borderColor = colors.focusedBorder.cgColor
-        content.layer?.borderWidth = 1 / (window?.backingScaleFactor ?? 2)
+        content.layer?.borderWidth = hairlineWidth
     }
 
     override func viewDidChangeBackingProperties() {
@@ -434,47 +430,18 @@ private final class PaletteFieldCell: NSTextFieldCell {
     }
 }
 
-/// A hairline, one device pixel tall on any display.
-private final class PaletteDivider: NSView {
-    var color: NSColor = .clear {
-        didSet { needsDisplay = true }
-    }
-
-    override var wantsUpdateLayer: Bool { true }
-
-    override func updateLayer() {
-        layer?.backgroundColor = color.cgColor
-    }
-
-    override var intrinsicContentSize: NSSize {
-        NSSize(width: NSView.noIntrinsicMetric, height: 1 / (window?.backingScaleFactor ?? 2))
-    }
-
-    override func viewDidChangeBackingProperties() {
-        super.viewDidChangeBackingProperties()
-        invalidateIntrinsicContentSize()
-    }
-}
-
 /// Selected the way the sidebar's rows are: a pane of glass, a gap in from
 /// the panel's edges and rounded to match its corners.
-private final class PaletteRowView: NSTableRowView {
-    var colors: WindowColors? {
-        didSet { glass.colors = colors }
+final class PaletteRowView: GlassRowView {
+    init() {
+        super.init(
+            inset: NSEdgeInsets(top: 0, left: PalettePanel.inset, bottom: 0, right: PalettePanel.inset),
+            cornerRadius: PalettePanel.cornerRadius - PalettePanel.inset)
     }
 
-    private let glass = SelectionGlass(cornerRadius: PalettePanel.cornerRadius - PalettePanel.inset)
-
-    override var isSelected: Bool {
-        didSet { glass.show(isSelected, in: self) }
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) is not supported")
     }
-
-    override func layout() {
-        super.layout()
-        glass.frame = bounds.insetBy(dx: PalettePanel.inset, dy: 0)
-    }
-
-    override func drawSelection(in dirtyRect: NSRect) {}
 }
 
 private final class PaletteItemView: NSTableCellView {

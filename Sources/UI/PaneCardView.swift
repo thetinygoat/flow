@@ -8,11 +8,6 @@ final class PaneCardView: NSView {
         case focus, splitRight, splitDown, toggleZoom, close
     }
 
-    static let headerHeight: CGFloat = 28
-    /// Between a header's edges and what it shows.
-    static let headerPadding: CGFloat = 8
-    /// Concentric with the window's own corners, a margin further in.
-    static let cornerRadius: CGFloat = 16 - WindowChrome.margin
     /// With the terminal's own padding, keeps the text off the rounded
     /// corners and in line with the header's.
     static let terminalInsets = NSEdgeInsets(top: 0, left: 6, bottom: 4, right: 6)
@@ -20,16 +15,14 @@ final class PaneCardView: NSView {
     let surface: TerminalSurfaceView
     var onAction: ((Action) -> Void)?
     private let header = PaneHeaderView()
-    private var trackingArea: NSTrackingArea?
-    private var isHovered = false {
-        didSet { updateHeader() }
-    }
+    private let hover = HoverTracker()
+    private let fill = CardFill()
 
     var colors: WindowColors? {
         didSet {
             header.colors = colors
             updateBorder()
-            needsDisplay = true
+            updateFill()
         }
     }
 
@@ -44,7 +37,7 @@ final class PaneCardView: NSView {
     /// Laid over the space around the terminal as the terminal lays it over
     /// itself, so an unfocused pane is dimmed as a whole.
     var dimColor: NSColor? {
-        didSet { if dimColor != oldValue { needsDisplay = true } }
+        didSet { if dimColor != oldValue { updateFill() } }
     }
 
     var isZoomed = false {
@@ -76,12 +69,14 @@ final class PaneCardView: NSView {
     init(surface: TerminalSurfaceView) {
         self.surface = surface
         super.init(frame: .zero)
+        hover.track(self) { [weak self] in self?.updateHeader() }
         wantsLayer = true
-        layer?.cornerRadius = Self.cornerRadius
+        layer?.cornerRadius = ChromeMetrics.cornerRadius
         layer?.masksToBounds = true
         header.onAction = { [weak self] action in self?.onAction?(action) }
         header.showsLock = surface.indicatesSecureInput
         surface.onSecureInputIndication = { [weak self] indicates in self?.header.showsLock = indicates }
+        addSubview(fill)
         addSubview(header)
         addSubview(surface)
         updateHeader()
@@ -93,7 +88,7 @@ final class PaneCardView: NSView {
 
     override func layout() {
         super.layout()
-        let headerHeight = min(Self.headerHeight, bounds.height)
+        let headerHeight = min(ChromeMetrics.headerHeight, bounds.height)
         header.frame = NSRect(x: 0, y: bounds.height - headerHeight, width: bounds.width, height: headerHeight)
         header.leadingInset = headerLeadingInset
         let insets = Self.terminalInsets
@@ -101,7 +96,8 @@ final class PaneCardView: NSView {
             x: insets.left, y: insets.bottom,
             width: max(0, bounds.width - insets.left - insets.right),
             height: max(0, bounds.height - headerHeight - insets.top - insets.bottom))
-        needsDisplay = true
+        fill.frame = bounds
+        fill.hole = surface.frame
     }
 
     private var headerLeadingInset: CGFloat {
@@ -109,24 +105,13 @@ final class PaneCardView: NSView {
         return max(0, titlebarInset - convert(bounds, to: nil).minX)
     }
 
-    /// Fills around the terminal rather than under it, so a translucent
-    /// background is not laid over the terminal's own.
-    override func draw(_ dirtyRect: NSRect) {
-        guard let colors else { return }
-        let path = NSBezierPath(rect: bounds)
-        path.append(NSBezierPath(rect: surface.frame))
-        path.windingRule = .evenOdd
-        colors.pane.setFill()
-        path.fill()
-        if let dimColor {
-            dimColor.setFill()
-            path.fill()
-        }
+    private func updateFill() {
+        fill.setColors(pane: colors?.pane, dim: colors == nil ? nil : dimColor)
     }
 
     private func updateBorder() {
         layer?.borderColor = colors.map { isFocusedPane ? $0.focusedBorder : $0.border }?.cgColor
-        layer?.borderWidth = 1 / (window?.backingScaleFactor ?? 2)
+        layer?.borderWidth = hairlineWidth
     }
 
     override func viewDidChangeBackingProperties() {
@@ -134,25 +119,9 @@ final class PaneCardView: NSView {
         updateBorder()
     }
 
-    override func updateTrackingAreas() {
-        super.updateTrackingAreas()
-        if let trackingArea { removeTrackingArea(trackingArea) }
-        let area = NSTrackingArea(rect: bounds, options: [.mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect], owner: self, userInfo: nil)
-        addTrackingArea(area)
-        trackingArea = area
-    }
-
-    override func mouseEntered(with event: NSEvent) {
-        isHovered = true
-    }
-
-    override func mouseExited(with event: NSEvent) {
-        isHovered = false
-    }
-
     private func updateHeader() {
         header.isFocusedPane = isFocusedPane
-        header.showsButtons = isFocusedPane || isHovered
+        header.showsButtons = isFocusedPane || hover.isHovered
     }
 }
 
@@ -160,9 +129,9 @@ final class PaneCardView: NSView {
 /// the pane and a drag moves the window.
 private final class PaneHeaderView: NSView {
     var onAction: ((PaneCardView.Action) -> Void)?
-    private let icon = NSImageView(image: NSImage(systemSymbolName: "terminal", accessibilityDescription: nil)!)
+    private let icon = NSImageView(image: .symbol("terminal", description: nil))
     private let label = NSTextField(labelWithString: "")
-    private let lock = NSImageView(image: NSImage(systemSymbolName: "lock.fill", accessibilityDescription: "Secure keyboard entry is on")!)
+    private let lock = NSImageView(image: .symbol("lock.fill", description: "Secure keyboard entry is on"))
     private var actions: [(button: NSButton, action: PaneCardView.Action)] = []
     private lazy var zoomButton = button(symbol: "arrow.up.left.and.arrow.down.right", description: "Zoom Split", action: .toggleZoom)
     private lazy var buttons = NSStackView(views: [
@@ -190,9 +159,9 @@ private final class PaneHeaderView: NSView {
 
     var isZoomed = false {
         didSet {
-            zoomButton.image = NSImage(
-                systemSymbolName: isZoomed ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right",
-                accessibilityDescription: isZoomed ? "Show All Panes" : "Zoom Split")
+            zoomButton.image = .symbol(
+                isZoomed ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right",
+                description: isZoomed ? "Show All Panes" : "Zoom Split")
             zoomButton.toolTip = isZoomed ? "Show All Panes" : "Zoom Split"
             updateColors()
         }
@@ -208,11 +177,11 @@ private final class PaneHeaderView: NSView {
     }
 
     var leadingInset: CGFloat {
-        get { iconLeading.constant - PaneCardView.headerPadding }
-        set { iconLeading.constant = PaneCardView.headerPadding + newValue }
+        get { iconLeading.constant - ChromeMetrics.headerPadding }
+        set { iconLeading.constant = ChromeMetrics.headerPadding + newValue }
     }
 
-    private lazy var iconLeading = icon.leadingAnchor.constraint(equalTo: leadingAnchor, constant: PaneCardView.headerPadding)
+    private lazy var iconLeading = icon.leadingAnchor.constraint(equalTo: leadingAnchor, constant: ChromeMetrics.headerPadding)
 
     init() {
         super.init(frame: .zero)
@@ -251,11 +220,9 @@ private final class PaneHeaderView: NSView {
     }
 
     private func button(symbol: String, description: String, action: PaneCardView.Action) -> NSButton {
-        let button = NSButton(image: NSImage(systemSymbolName: symbol, accessibilityDescription: description)!, target: self, action: #selector(pressed(_:)))
-        button.isBordered = false
-        button.imagePosition = .imageOnly
-        button.symbolConfiguration = .init(pointSize: 11, weight: .regular)
-        button.toolTip = description
+        let button = NSButton.symbol(
+            symbol, description: description, toolTip: true, configuration: .init(pointSize: 11, weight: .regular), target: self,
+            action: #selector(pressed(_:)))
         actions.append((button, action))
         button.translatesAutoresizingMaskIntoConstraints = false
         NSLayoutConstraint.activate([
@@ -285,5 +252,51 @@ private final class PaneHeaderView: NSView {
     override func mouseDown(with event: NSEvent) {
         onAction?(.focus)
         window?.titlebarMouseDown(event)
+    }
+}
+
+/// Fills a card around its terminal rather than under it, so a translucent
+/// background is not laid over the terminal's own. Shape layers draw it, so
+/// the card needs no bitmap the size of the pane.
+private final class CardFill: NSView {
+    var hole: NSRect = .zero {
+        didSet { if hole != oldValue { needsLayout = true } }
+    }
+    private let pane = CAShapeLayer()
+    private let dim = CAShapeLayer()
+
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        wantsLayer = true
+        for shape in [pane, dim] {
+            shape.fillRule = .evenOdd
+            shape.fillColor = nil
+            shape.actions = ["path": NSNull(), "fillColor": NSNull(), "bounds": NSNull(), "position": NSNull()]
+            layer?.addSublayer(shape)
+        }
+    }
+
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) is not supported")
+    }
+
+    func setColors(pane paneColor: NSColor?, dim dimColor: NSColor?) {
+        pane.fillColor = paneColor?.cgColor
+        dim.fillColor = dimColor?.cgColor
+    }
+
+    override func layout() {
+        super.layout()
+        let path = CGMutablePath()
+        path.addRect(bounds)
+        path.addRect(hole)
+        for shape in [pane, dim] {
+            shape.frame = bounds
+            shape.path = path
+        }
+    }
+
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        nil
     }
 }

@@ -72,13 +72,6 @@ struct SourceRule {
         SourceRule(
             name: "Forced symbols",
             folders: ["Sources", "Tools"],
-            // Until symbol buttons and images come from one factory with a fallback (plan 7.2).
-            allowed: [
-                "Sources/UI/MainWindowController.swift": 1,
-                "Sources/UI/PaneCardView.swift": 3,
-                "Sources/UI/SidebarViewController.swift": 1,
-                "Sources/UI/TabBarView.swift": 1,
-            ],
             violations: matches(#"NSImage\(\s*systemSymbolName:(?:[^()]|\([^()]*\))*\)!"#)
         ),
         SourceRule(

@@ -8,6 +8,7 @@ final class AgentCoordinatorTests: XCTestCase {
         var changed: [UUID] = []
 
         func isOpen(_ terminal: UUID) -> Bool { open.contains(terminal) }
+        func openTerminals() -> Set<UUID> { open }
         func isInView(_ terminal: UUID) -> Bool { inView.contains(terminal) }
         func names(of terminal: UUID) -> AgentCoordinator.TerminalNames? {
             open.contains(terminal) ? .init(workspace: "flow", title: "zsh", directory: nil) : nil
@@ -19,11 +20,17 @@ final class AgentCoordinatorTests: XCTestCase {
     private let terminal = UUID()
     private let terminals = Terminals()
     private var alerts: [(AgentAlert, UUID)] = []
+    private let shims = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).path
+
+    override func tearDown() {
+        try? FileManager.default.removeItem(atPath: shims)
+        super.tearDown()
+    }
 
     private func coordinator() -> AgentCoordinator {
         terminals.open = [terminal]
         return AgentCoordinator(
-            terminals: terminals, options: { FlowOptions(ConfigDocument("")) }, socket: URL(fileURLWithPath: "/nonexistent"),
+            terminals: terminals, options: { FlowOptions(ConfigDocument("")) }, socket: URL(fileURLWithPath: "/nonexistent"), shims: shims,
             present: { [unowned self] in alerts.append(($0, $1)) })
     }
 
@@ -94,5 +101,21 @@ final class AgentCoordinatorTests: XCTestCase {
         agents.apply(event(.turnStarted))
         agents.apply(launched(agent.processIdentifier))
         XCTAssertNil(agents.runningAgent(in: terminal))
+    }
+
+    func testAClosedTerminalsShimsGoAndTheRestStay() throws {
+        let agents = coordinator()
+        let other = UUID()
+        terminals.open = [terminal, other]
+        for id in [terminal, other] {
+            try FileManager.default.createDirectory(atPath: AgentShims.directory(for: id, root: shims), withIntermediateDirectories: true)
+        }
+        agents.forgetClosedTerminals()
+        terminals.open = [other]
+        agents.forgetClosedTerminals()
+        XCTAssertFalse(FileManager.default.fileExists(atPath: AgentShims.directory(for: terminal, root: shims)))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: AgentShims.directory(for: other, root: shims)))
+        agents.stop()
+        XCTAssertFalse(FileManager.default.fileExists(atPath: shims), "quitting removes them all")
     }
 }

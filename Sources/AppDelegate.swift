@@ -546,6 +546,10 @@ extension AppDelegate: AgentTerminalDirectory {
         surface(withID: terminal) != nil
     }
 
+    func openTerminals() -> Set<UUID> {
+        Set(windows.flatMap { $0.store.workspaces.flatMap(\.surfaces).map(\.id) })
+    }
+
     func isInView(_ terminal: UUID) -> Bool {
         guard let (window, surface) = surface(withID: terminal) else { return false }
         return window.isInView(surface)

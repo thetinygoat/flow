@@ -542,6 +542,19 @@ final class AgentLauncherTests: XCTestCase {
         XCTAssertNil(off.launchedEvent(agent: "claude", pid: 42, cwd: "/p", at: at))
     }
 
+    func testRemovingOneTerminalsShimsLeavesAnothers() throws {
+        let shims = root.appendingPathComponent("flow-shims/1").path
+        let (gone, kept) = (UUID(), UUID())
+        for id in [gone, kept] {
+            try AgentShims.install(in: AgentShims.directory(for: id, root: shims), path: path("bin"), flw: "/flw")
+        }
+        AgentShims.remove(surface: gone, root: shims)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: AgentShims.directory(for: gone, root: shims)))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: AgentShims.directory(for: kept, root: shims)))
+        AgentShims.removeAll(root: shims)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: shims))
+    }
+
     func testOtherLaunchKinds() throws {
         let real = try makeExecutable("bin", "agent")
         let translate: (HookPayload) -> AgentEvent? = { _ in nil }

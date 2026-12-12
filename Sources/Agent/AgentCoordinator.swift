@@ -4,6 +4,8 @@ import Foundation
 @MainActor
 protocol AgentTerminalDirectory: AnyObject {
     func isOpen(_ terminal: UUID) -> Bool
+    /// Every open terminal, in any window.
+    func openTerminals() -> Set<UUID>
     func isInView(_ terminal: UUID) -> Bool
     /// The names an alert from an open terminal can go by.
     func names(of terminal: UUID) -> AgentCoordinator.TerminalNames?
@@ -29,6 +31,10 @@ final class AgentCoordinator {
     private let options: () -> FlowOptions
     private let output: Output
     private var listener: AgentSocketListener?
+    /// This Flow's shim directories, one per terminal.
+    private let shims: String
+    /// The open terminals as last seen, to tell which have closed.
+    private var known: Set<UUID> = []
     /// The agents `flw launch` became, by pid, and the terminal each runs in.
     private var launched: [pid_t: (terminal: UUID, exit: DispatchSourceProcess)] = [:]
 
@@ -48,11 +54,12 @@ final class AgentCoordinator {
     /// which are then never made.
     init(
         terminals: AgentTerminalDirectory, options: @escaping () -> FlowOptions, socket: URL = AgentEnvironment.socketURL(),
-        present: ((AgentAlert, UUID) -> Void)? = nil
+        shims: String = AgentShims.root(), present: ((AgentAlert, UUID) -> Void)? = nil
     ) {
         self.terminals = terminals
         self.options = options
         self.socket = socket
+        self.shims = shims
         // Made now, so it is the notification center's delegate before a
         // click on one left from the last run arrives.
         output = present.map(Output.recorder) ?? .desktop(DesktopNotifications(), AgentSounds())
@@ -85,7 +92,9 @@ final class AgentCoordinator {
         AgentShims.removeStale { [weak self] id in self?.terminals?.isOpen(id) == true }
     }
 
+    /// At quit.
     func stop() {
+        AgentShims.removeAll(root: shims)
         if case .desktop(_, let sounds) = output { sounds.silence() }
         listener?.stop()
         launched.values.forEach { $0.exit.cancel() }
@@ -139,16 +148,21 @@ final class AgentCoordinator {
         notifications?.post(title: title, body: body, subtitle: subtitle, from: terminal, evenIfInView: evenIfInView)
     }
 
-    /// Sessions of terminals that have closed would otherwise linger, and
-    /// their ids are never reused.
+    /// Sessions and shims of terminals that have closed would otherwise
+    /// linger, and their ids are never reused.
     func forgetClosedTerminals() {
-        for id in sessions.sessions.keys where terminals?.isOpen(id) != true {
+        let open = terminals?.openTerminals() ?? []
+        for id in sessions.sessions.keys where !open.contains(id) {
             sessions.remove(id)
         }
-        for (pid, agent) in launched where terminals?.isOpen(agent.terminal) != true {
+        for (pid, agent) in launched where !open.contains(agent.terminal) {
             agent.exit.cancel()
             launched[pid] = nil
         }
+        for closed in known.subtracting(open) {
+            AgentShims.remove(surface: closed, root: shims)
+        }
+        known = open
         notifications?.clearClosed()
     }
 

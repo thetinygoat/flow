@@ -82,6 +82,20 @@ enum AgentShims {
         (temporaryDirectory as NSString).appendingPathComponent("flow-shims/\(pid)")
     }
 
+    /// Where the shell integration installs a terminal's shims.
+    static func directory(for surface: UUID, root: String = root()) -> String {
+        (root as NSString).appendingPathComponent(surface.uuidString)
+    }
+
+    static func remove(surface: UUID, root: String = root()) {
+        try? FileManager.default.removeItem(atPath: directory(for: surface, root: root))
+    }
+
+    /// Every terminal's shims, when this Flow quits.
+    static func removeAll(root: String = root()) {
+        try? FileManager.default.removeItem(atPath: root)
+    }
+
     static func script(for adapter: AgentAdapter, directory: String, flw: String) -> String {
         """
         #!/bin/sh

@@ -17,7 +17,7 @@ struct TabBarItem: Equatable {
 final class TabBarView: NSView {
     /// As tall as a pane's header, so the tabs line up with the headers in
     /// the window's top row.
-    static let height = PaneCardView.headerHeight
+    static let height = ChromeMetrics.headerHeight
     weak var delegate: TabBarViewDelegate?
     var colors: WindowColors? {
         didSet { items.forEach { $0.colors = colors } }
@@ -103,7 +103,7 @@ private final class TabItemView: NSView {
     private let label = NSTextField(labelWithString: "")
     private let close: NSButton
     private let agentMark = AgentMarkView()
-    private let glass = SelectionGlass(cornerRadius: 8)
+    private let glass = SelectionGlass(cornerRadius: ChromeMetrics.selectionCornerRadius)
     private var trackingArea: NSTrackingArea?
     private var isHovered = false {
         didSet {

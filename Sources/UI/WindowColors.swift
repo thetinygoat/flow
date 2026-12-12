@@ -11,8 +11,6 @@ struct WindowColors {
     let pane: NSColor
     let border: NSColor
     let focusedBorder: NSColor
-    /// The selected sidebar row and tab, lifted off the canvas.
-    let raised: NSColor
     let hover: NSColor
     let text: NSColor
     let secondaryText: NSColor
@@ -37,7 +35,7 @@ struct WindowColors {
     init(background: NSColor, foreground: NSColor, accents: [NSColor] = [], opacity: Double) {
         let background = background.usingColorSpace(.sRGB) ?? background
         let foreground = foreground.usingColorSpace(.sRGB) ?? foreground
-        let isLight = background.contrast(with: .black) > background.contrast(with: .white)
+        let isLight = background.isLight
         // A light theme has nowhere lighter to go, so its panes and its
         // selection can only stand out from a canvas a step darker than they
         // are. A dark theme's stand out by being lighter than the canvas.
@@ -50,7 +48,7 @@ struct WindowColors {
         // wider on one side; the header text and dimming carry focus.
         border = background.reaching(contrast: 1.2, against: background, toward: foreground)
         focusedBorder = background.reaching(contrast: 1.3, against: background, toward: foreground)
-        raised = background.reaching(contrast: 1.25, against: background, toward: foreground).withAlphaComponent(opacity)
+        let raised = background.reaching(contrast: 1.25, against: background, toward: foreground).withAlphaComponent(opacity)
         hover = foreground.withAlphaComponent(0.05)
         // Untinted glass lightens a dark theme to a mid grey, and fully
         // tinted it sinks into the canvas; half strength leaves a clear step.
@@ -98,6 +96,12 @@ extension NSColor {
     }
 
     /// The WCAG contrast ratio, from 1 for the same colour to 21.
+    /// Whether black text reads better on it than white. The window's
+    /// appearance and its colours both go by this.
+    var isLight: Bool {
+        contrast(with: .black) > contrast(with: .white)
+    }
+
     func contrast(with other: NSColor) -> CGFloat {
         let (a, b) = (relativeLuminance, other.relativeLuminance)
         return (max(a, b) + 0.05) / (min(a, b) + 0.05)

@@ -8,11 +8,6 @@ final class PaneCardView: NSView {
         case focus, splitRight, splitDown, toggleZoom, close
     }
 
-    static let headerHeight: CGFloat = 28
-    /// Between a header's edges and what it shows.
-    static let headerPadding: CGFloat = 8
-    /// Concentric with the window's own corners, a margin further in.
-    static let cornerRadius: CGFloat = 16 - WindowChrome.margin
     /// With the terminal's own padding, keeps the text off the rounded
     /// corners and in line with the header's.
     static let terminalInsets = NSEdgeInsets(top: 0, left: 6, bottom: 4, right: 6)
@@ -77,7 +72,7 @@ final class PaneCardView: NSView {
         self.surface = surface
         super.init(frame: .zero)
         wantsLayer = true
-        layer?.cornerRadius = Self.cornerRadius
+        layer?.cornerRadius = ChromeMetrics.cornerRadius
         layer?.masksToBounds = true
         header.onAction = { [weak self] action in self?.onAction?(action) }
         header.showsLock = surface.indicatesSecureInput
@@ -93,7 +88,7 @@ final class PaneCardView: NSView {
 
     override func layout() {
         super.layout()
-        let headerHeight = min(Self.headerHeight, bounds.height)
+        let headerHeight = min(ChromeMetrics.headerHeight, bounds.height)
         header.frame = NSRect(x: 0, y: bounds.height - headerHeight, width: bounds.width, height: headerHeight)
         header.leadingInset = headerLeadingInset
         let insets = Self.terminalInsets
@@ -126,7 +121,7 @@ final class PaneCardView: NSView {
 
     private func updateBorder() {
         layer?.borderColor = colors.map { isFocusedPane ? $0.focusedBorder : $0.border }?.cgColor
-        layer?.borderWidth = 1 / (window?.backingScaleFactor ?? 2)
+        layer?.borderWidth = hairlineWidth
     }
 
     override func viewDidChangeBackingProperties() {
@@ -208,11 +203,11 @@ private final class PaneHeaderView: NSView {
     }
 
     var leadingInset: CGFloat {
-        get { iconLeading.constant - PaneCardView.headerPadding }
-        set { iconLeading.constant = PaneCardView.headerPadding + newValue }
+        get { iconLeading.constant - ChromeMetrics.headerPadding }
+        set { iconLeading.constant = ChromeMetrics.headerPadding + newValue }
     }
 
-    private lazy var iconLeading = icon.leadingAnchor.constraint(equalTo: leadingAnchor, constant: PaneCardView.headerPadding)
+    private lazy var iconLeading = icon.leadingAnchor.constraint(equalTo: leadingAnchor, constant: ChromeMetrics.headerPadding)
 
     init() {
         super.init(frame: .zero)

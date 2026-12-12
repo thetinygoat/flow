@@ -6,7 +6,7 @@ final class PaneSplitSizesTests: XCTestCase {
         for length in stride(from: CGFloat(171), through: 1501, by: 37) {
             for ratio in [0, 0.1, 0.333, 0.5, 0.618, 0.9, 1] as [CGFloat] {
                 let sizes = PaneTreeView.splitSizes(length: length, ratio: ratio)
-                XCTAssertEqual(sizes.first + PaneTreeView.gap + sizes.second, length, "length \(length) ratio \(ratio)")
+                XCTAssertEqual(sizes.first + ChromeMetrics.gap + sizes.second, length, "length \(length) ratio \(ratio)")
                 XCTAssertEqual(sizes.first, sizes.first.rounded())
                 XCTAssertEqual(sizes.second, sizes.second.rounded())
                 XCTAssertGreaterThanOrEqual(sizes.first, 0)
@@ -19,7 +19,7 @@ final class PaneSplitSizesTests: XCTestCase {
         for length in [CGFloat(1000), 1001, 1002, 1003] {
             let sizes = PaneTreeView.splitSizes(length: length, ratio: 0.5)
             XCTAssertLessThanOrEqual(abs(sizes.first - sizes.second), 1)
-            if (length - PaneTreeView.gap).truncatingRemainder(dividingBy: 2) == 0 {
+            if (length - ChromeMetrics.gap).truncatingRemainder(dividingBy: 2) == 0 {
                 XCTAssertEqual(sizes.first, sizes.second)
             }
         }
@@ -27,7 +27,7 @@ final class PaneSplitSizesTests: XCTestCase {
 
     func testAFractionalLengthGivesUpItsFraction() {
         let sizes = PaneTreeView.splitSizes(length: 1000.75, ratio: 0.5)
-        XCTAssertEqual(sizes.first + PaneTreeView.gap + sizes.second, 1000)
+        XCTAssertEqual(sizes.first + ChromeMetrics.gap + sizes.second, 1000)
     }
 
     func testNestedSplitsStayOnWholePoints() {
@@ -37,7 +37,7 @@ final class PaneSplitSizesTests: XCTestCase {
         for size in [outer.first, outer.second, inner.first, inner.second, innermost.first, innermost.second] {
             XCTAssertEqual(size, size.rounded())
         }
-        XCTAssertEqual(innermost.first + PaneTreeView.gap + innermost.second, inner.first)
+        XCTAssertEqual(innermost.first + ChromeMetrics.gap + innermost.second, inner.first)
     }
 
     func testDividerRangeIsNeverEmptyOrNegative() {

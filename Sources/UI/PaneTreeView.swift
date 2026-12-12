@@ -11,9 +11,6 @@ protocol PaneTreeViewDelegate: AnyObject {
 /// that shows around and between them. Rebuilt whenever the tree's structure
 /// changes; divider drags write their ratio back into the tree.
 final class PaneTreeView: NSView {
-    /// Between neighbouring panes, where the divider is, and between the
-    /// panes and the sidebar. At the window's edges it is a margin instead.
-    static let gap: CGFloat = 5
     weak var delegate: PaneTreeViewDelegate?
     var colors: WindowColors? {
         didSet { cards.values.forEach { $0.colors = colors } }
@@ -21,8 +18,8 @@ final class PaneTreeView: NSView {
     /// Room around the panes, with the tab bar laid over this view above
     /// them when there is one.
     var insets = NSEdgeInsets(
-        top: WindowChrome.margin, left: WindowChrome.margin,
-        bottom: WindowChrome.margin, right: WindowChrome.margin)
+        top: ChromeMetrics.margin, left: ChromeMetrics.margin,
+        bottom: ChromeMetrics.margin, right: ChromeMetrics.margin)
     {
         didSet { if !NSEdgeInsetsEqual(insets, oldValue) { needsLayout = true } }
     }
@@ -162,7 +159,7 @@ final class PaneTreeView: NSView {
     /// gap is taken out, in whole points so every card edge and hairline lands
     /// on a device pixel. The first pane takes the rounding.
     static func splitSizes(length: CGFloat, ratio: CGFloat) -> (first: CGFloat, second: CGFloat) {
-        let available = max(0, length.rounded(.down) - gap)
+        let available = max(0, length.rounded(.down) - ChromeMetrics.gap)
         let first = min(available, max(0, (ratio * available).rounded()))
         return (first, available - first)
     }
@@ -207,7 +204,7 @@ private final class PaneSplitView: NSSplitView {
         fatalError("init(coder:) is not supported")
     }
 
-    override var dividerThickness: CGFloat { PaneTreeView.gap }
+    override var dividerThickness: CGFloat { ChromeMetrics.gap }
 
     override func drawDivider(in rect: NSRect) {}
 

@@ -20,12 +20,12 @@ final class CommandPaletteView: NSView, NSTextFieldDelegate, NSTableViewDataSour
     var onCancel: (() -> Void)?
 
     /// As tall as a sidebar row, with the same two lines of text.
-    private static let rowHeight: CGFloat = 44
+    private static let rowHeight = ChromeMetrics.listRowHeight
     private static let fieldHeight: CGFloat = 40
     private static let visibleRows = 9
     /// Lines the search field and the rows' titles up with what a pane's
     /// header shows, measured from a selected row's edge.
-    fileprivate static let contentInset = PalettePanel.inset + PaneCardView.headerPadding
+    fileprivate static let contentInset = PalettePanel.inset + ChromeMetrics.headerPadding
 
     private var items: [CommandPalette.Item]
     private let agentIndicator: @MainActor ([UUID]) -> AgentIndicator?
@@ -337,9 +337,9 @@ final class CommandPaletteView: NSView, NSTextFieldDelegate, NSTableViewDataSour
 /// so the shadow is cast by this view around it.
 private final class PalettePanel: NSView {
     /// As round as the cards the palette lies over.
-    static let cornerRadius = PaneCardView.cornerRadius
+    static let cornerRadius = ChromeMetrics.cornerRadius
     /// Between the panel's edges and a selected row, as between panes.
-    static let inset = PaneTreeView.gap
+    static let inset = ChromeMetrics.gap
     let content = NSView()
     private let glass = FrostedView(blendingMode: .withinWindow)
 
@@ -391,7 +391,7 @@ private final class PalettePanel: NSView {
         guard let colors else { return }
         glass.tintColor = colors.canvas
         content.layer?.borderColor = colors.focusedBorder.cgColor
-        content.layer?.borderWidth = 1 / (window?.backingScaleFactor ?? 2)
+        content.layer?.borderWidth = hairlineWidth
     }
 
     override func viewDidChangeBackingProperties() {
@@ -447,7 +447,7 @@ private final class PaletteDivider: NSView {
     }
 
     override var intrinsicContentSize: NSSize {
-        NSSize(width: NSView.noIntrinsicMetric, height: 1 / (window?.backingScaleFactor ?? 2))
+        NSSize(width: NSView.noIntrinsicMetric, height: hairlineWidth)
     }
 
     override func viewDidChangeBackingProperties() {

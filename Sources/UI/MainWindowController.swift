@@ -61,7 +61,7 @@ final class MainWindowController: NSWindowController {
         self.toggleLeading = toggleLeading
         NSLayoutConstraint.activate([
             toggleLeading,
-            toggle.centerYAnchor.constraint(equalTo: content.view.topAnchor, constant: WindowChrome.rowHeight / 2),
+            toggle.centerYAnchor.constraint(equalTo: content.view.topAnchor, constant: ChromeMetrics.rowHeight / 2),
         ])
         fullScreenTitlebar = FullScreenTitlebar(window: window)
         content.onSidebarHiddenChange = { [weak self] _ in

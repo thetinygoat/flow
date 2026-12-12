@@ -54,7 +54,7 @@ final class SidebarViewController: NSViewController, NSTableViewDataSource, NSTa
         tableView.style = .plain
         tableView.backgroundColor = .clear
         tableView.intercellSpacing = .zero
-        tableView.rowHeight = 44
+        tableView.rowHeight = ChromeMetrics.listRowHeight
         tableView.dataSource = self
         tableView.delegate = self
         tableView.allowsEmptySelection = false
@@ -95,7 +95,7 @@ final class SidebarViewController: NSViewController, NSTableViewDataSource, NSTa
             titlebarRow.leadingAnchor.constraint(equalTo: container.leadingAnchor),
             titlebarRow.trailingAnchor.constraint(equalTo: container.trailingAnchor),
             titlebarRow.topAnchor.constraint(equalTo: container.topAnchor),
-            titlebarRow.heightAnchor.constraint(equalToConstant: WindowChrome.rowHeight),
+            titlebarRow.heightAnchor.constraint(equalToConstant: ChromeMetrics.rowHeight),
             scrollView.leadingAnchor.constraint(equalTo: container.leadingAnchor),
             scrollView.trailingAnchor.constraint(equalTo: container.trailingAnchor),
             scrollView.topAnchor.constraint(equalTo: titlebarRow.bottomAnchor),
@@ -320,7 +320,7 @@ final class SidebarViewController: NSViewController, NSTableViewDataSource, NSTa
     }
 
     func tableView(_ tableView: NSTableView, heightOfRow row: Int) -> CGFloat {
-        gitStatus(forRow: row) == nil ? 44 : 58
+        gitStatus(forRow: row) == nil ? ChromeMetrics.listRowHeight : ChromeMetrics.tallListRowHeight
     }
 
     private func gitStatus(forRow row: Int) -> GitStatus? {
@@ -424,7 +424,7 @@ private final class WorkspaceTableView: NSTableView {
 /// the window's edge as the panes are from it, and runs to the sidebar's edge
 /// so the gap to the panes is the gap between panes.
 private final class WorkspaceRowView: NSTableRowView {
-    static let leadingInset = WindowChrome.margin
+    static let leadingInset = ChromeMetrics.margin
     /// Between the selection's edges and what the row shows.
     static let padding: CGFloat = 9
 
@@ -432,7 +432,7 @@ private final class WorkspaceRowView: NSTableRowView {
         didSet { glass.colors = colors }
     }
 
-    private let glass = SelectionGlass(cornerRadius: 8)
+    private let glass = SelectionGlass(cornerRadius: ChromeMetrics.selectionCornerRadius)
 
     override var isSelected: Bool {
         didSet { glass.show(isSelected, in: self) }

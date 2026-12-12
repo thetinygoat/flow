@@ -82,7 +82,8 @@ final class WindowContentViewController: NSViewController {
             content.view.bottomAnchor.constraint(equalTo: view.bottomAnchor),
             handle.centerXAnchor.constraint(equalTo: sidebar.view.trailingAnchor),
             handle.widthAnchor.constraint(equalToConstant: 6),
-            handle.topAnchor.constraint(equalTo: view.topAnchor),
+            // Below the top row, where the handle would take the Help button's right edge.
+            handle.topAnchor.constraint(equalTo: view.topAnchor, constant: WindowChrome.rowHeight),
             handle.bottomAnchor.constraint(equalTo: view.bottomAnchor),
         ])
         self.view = view

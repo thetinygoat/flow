@@ -82,4 +82,17 @@ final class WindowContentViewControllerTests: XCTestCase {
         window.close()
         XCTAssertEqual(defaults.double(forKey: "SidebarWidth"), 300)
     }
+
+    func testTheResizeHandleStartsBelowTheTopRow() throws {
+        let window = makeWindow()
+        defer { window.close() }
+        window.setContentSize(NSSize(width: 800, height: 600))
+        window.layoutIfNeeded()
+        let root = try XCTUnwrap(window.contentViewController?.view)
+        let handle = try XCTUnwrap(root.subviews.last)
+        func hit(_ point: NSPoint) -> NSView? { root.hitTest(root.convert(point, to: root.superview)) }
+        let x: CGFloat = 239
+        XCTAssertFalse(hit(NSPoint(x: x, y: root.bounds.height - WindowChrome.rowHeight / 2)) === handle, "the Help button's edge")
+        XCTAssertTrue(hit(NSPoint(x: x, y: root.bounds.height / 2)) === handle)
+    }
 }

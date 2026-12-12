@@ -34,14 +34,16 @@ enum CommandPalette {
         var terminal: UUID
         /// Every terminal the row stands for, whose agents its dot sums up.
         var terminals: [UUID]
-        /// The only thing the row shows. The rest is what a search matches.
         var title: String
-        /// A tab or pane's directory, left out when it is already the title.
-        /// A workspace's selected tab's title, as the sidebar shows.
-        var detail: String
-        /// The workspace, tab and pane, so "tab 1" and "left" find terminals.
-        /// A workspace row has nothing to add to its title.
-        var location: String
+        /// The row's second line: a tab or pane's workspace, or a workspace's
+        /// selected tab's title, as the sidebar shows.
+        var subtitle: String
+        /// A tab or pane's directory, which a search matches though the row
+        /// doesn't show it. Left out when it is already the title.
+        var detail = ""
+        /// The workspace, tab and pane, which a search matches, so "tab 1"
+        /// and "left" find terminals. A workspace row has nothing to add.
+        var location = ""
         /// The agent running in the terminal.
         var agent: String?
     }
@@ -55,12 +57,12 @@ enum CommandPalette {
                 let location = "\(workspace.name) › Tab \(index + 1)"
                 let panes = tab.panes.leaves
                 guard panes.count > 1 else {
-                    return [Item(terminal: tab.focusedLeaf.id, terminals: [tab.focusedLeaf.id], title: tab.title, detail: directory(of: tab.focusedLeaf),
-                                 location: location, agent: agent(tab.focusedLeaf.id))]
+                    return [Item(terminal: tab.focusedLeaf.id, terminals: [tab.focusedLeaf.id], title: tab.title, subtitle: workspace.name,
+                                 detail: directory(of: tab.focusedLeaf), location: location, agent: agent(tab.focusedLeaf.id))]
                 }
                 return zip(panes, positions(in: tab.panes.root)).map { leaf, position in
-                    Item(terminal: leaf.id, terminals: [leaf.id], title: leaf.displayTitle, detail: directory(of: leaf),
-                         location: "\(location) › \(position)", agent: agent(leaf.id))
+                    Item(terminal: leaf.id, terminals: [leaf.id], title: leaf.displayTitle, subtitle: workspace.name,
+                         detail: directory(of: leaf), location: "\(location) › \(position)", agent: agent(leaf.id))
                 }
             }
         }
@@ -71,7 +73,7 @@ enum CommandPalette {
         store.workspaces.compactMap { workspace in
             guard let tab = workspace.selectedTab else { return nil }
             return Item(terminal: tab.focusedLeaf.id, terminals: workspace.tabs.flatMap { $0.panes.leaves.map(\.id) },
-                        title: workspace.name, detail: tab.title, location: "")
+                        title: workspace.name, subtitle: tab.title)
         }
     }
 
@@ -156,7 +158,7 @@ enum CommandPalette {
     /// directory or agent too.
     private static func score(_ words: [String], in item: Item) -> Int? {
         if let score = score(words, in: [item.title]) { return score + 1000 }
-        return score(words, in: [item.location, item.title, item.detail] + [item.agent].compactMap { $0 })
+        return score(words, in: [item.location, item.title, item.subtitle, item.detail] + [item.agent].compactMap { $0 })
     }
 
     /// Nil unless every word of the query is found in one of the texts, in

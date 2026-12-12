@@ -21,7 +21,8 @@ final class CommandPaletteView: NSView, NSTextFieldDelegate, NSTableViewDataSour
     var onChoose: ((CommandPalette.Item) -> Void)?
     var onCancel: (() -> Void)?
 
-    private static let rowHeight: CGFloat = 32
+    /// As tall as a sidebar row, with the same two lines of text.
+    private static let rowHeight: CGFloat = 44
     private static let fieldHeight: CGFloat = 40
     private static let visibleRows = 9
     /// Lines the search field and the rows' titles up with what a pane's
@@ -317,7 +318,7 @@ final class CommandPaletteView: NSView, NSTextFieldDelegate, NSTableViewDataSour
     }
 
     func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
-        let view = PaletteItemView(item: shown[row])
+        let view = PaletteItemView(item: shown[row], showsAgent: mode == .agents)
         view.colors = colors
         showAgent(in: view, row: row)
         return view
@@ -484,7 +485,11 @@ private final class PaletteRowView: NSTableRowView {
 }
 
 private final class PaletteItemView: NSTableCellView {
+    private static let iconSize: CGFloat = 16
+
     private let title = NSTextField(labelWithString: "")
+    private let subtitle = NSTextField(labelWithString: "")
+    private let agentIcon = NSImageView()
     private let agentDot = AgentDotView()
 
     var agentIndicator: AgentIndicator? {
@@ -496,24 +501,50 @@ private final class PaletteItemView: NSTableCellView {
     }
 
     var colors: WindowColors? {
-        didSet { title.textColor = colors?.text }
+        didSet {
+            title.textColor = colors?.text
+            subtitle.textColor = colors?.secondaryText
+            agentIcon.contentTintColor = colors?.secondaryText
+        }
     }
 
-    init(item: CommandPalette.Item) {
+    /// A list of agents keeps the icon's place on every row, so the titles
+    /// line up past an agent Flow has no icon for.
+    init(item: CommandPalette.Item, showsAgent: Bool) {
         super.init(frame: .zero)
         title.stringValue = item.title
         title.font = .systemFont(ofSize: 13, weight: .medium)
-        title.lineBreakMode = .byTruncatingTail
-        title.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        for view in [title, agentDot] {
+        subtitle.stringValue = item.subtitle
+        subtitle.font = .systemFont(ofSize: 11)
+        subtitle.isHidden = item.subtitle.isEmpty
+        for label in [title, subtitle] {
+            label.lineBreakMode = .byTruncatingTail
+            label.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        }
+        let text = NSStackView(views: [title, subtitle])
+        text.orientation = .vertical
+        text.alignment = .leading
+        text.spacing = 1
+
+        agentIcon.image = item.agent.flatMap { NSImage(named: "Agents/\($0)") }
+        agentIcon.imageScaling = .scaleProportionallyUpOrDown
+        agentIcon.toolTip = item.agent
+        agentIcon.isHidden = !showsAgent
+
+        for view in [agentIcon, text, agentDot] {
             view.translatesAutoresizingMaskIntoConstraints = false
             addSubview(view)
         }
+        let inset = CommandPaletteView.contentInset
         NSLayoutConstraint.activate([
-            title.leadingAnchor.constraint(equalTo: leadingAnchor, constant: CommandPaletteView.contentInset),
-            title.centerYAnchor.constraint(equalTo: centerYAnchor),
-            title.trailingAnchor.constraint(lessThanOrEqualTo: agentDot.leadingAnchor, constant: -16),
-            agentDot.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -CommandPaletteView.contentInset),
+            agentIcon.leadingAnchor.constraint(equalTo: leadingAnchor, constant: inset),
+            agentIcon.centerYAnchor.constraint(equalTo: centerYAnchor),
+            agentIcon.widthAnchor.constraint(equalToConstant: Self.iconSize),
+            agentIcon.heightAnchor.constraint(equalToConstant: Self.iconSize),
+            text.leadingAnchor.constraint(equalTo: leadingAnchor, constant: showsAgent ? inset + Self.iconSize + 10 : inset),
+            text.centerYAnchor.constraint(equalTo: centerYAnchor),
+            text.trailingAnchor.constraint(lessThanOrEqualTo: agentDot.leadingAnchor, constant: -16),
+            agentDot.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -inset),
             agentDot.centerYAnchor.constraint(equalTo: centerYAnchor),
         ])
     }

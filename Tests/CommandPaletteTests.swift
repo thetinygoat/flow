@@ -17,11 +17,11 @@ final class CommandPaletteTests: XCTestCase {
         store.addWorkspace(customName: "web").add(TestTab(leaf: d))
 
         let items = CommandPalette.items(in: store)
-        XCTAssertEqual(items.map { "\($0.title) | \($0.detail) | \($0.location)" }, [
-            "vim | /src/api | api › Tab 1",
-            "/src/api |  | api › Tab 2 › Left",
-            "logs |  | api › Tab 2 › Right",
-            "zsh |  | web › Tab 1",
+        XCTAssertEqual(items.map { "\($0.title) | \($0.subtitle) | \($0.detail) | \($0.location)" }, [
+            "vim | api | /src/api | api › Tab 1",
+            "/src/api | api |  | api › Tab 2 › Left",
+            "logs | api |  | api › Tab 2 › Right",
+            "zsh | web |  | web › Tab 1",
         ])
         XCTAssertEqual(items.map(\.terminal), [a, b, c, d].map(\.id))
     }
@@ -155,7 +155,7 @@ final class CommandPaletteTests: XCTestCase {
         let web = store.addWorkspace(customName: "web")
         web.add(TestTab(leaf: FakeLeaf("zsh")))
         let items = CommandPalette.workspaces(in: store)
-        XCTAssertEqual(items.map { "\($0.title) | \($0.detail)" }, ["api | vim", "web | zsh"])
+        XCTAssertEqual(items.map { "\($0.title) | \($0.subtitle)" }, ["api | vim", "web | zsh"])
         XCTAssertEqual(items[0].terminal, a.id)
         XCTAssertEqual(items[0].terminals, [a, b, c].map(\.id))
 
@@ -345,7 +345,7 @@ final class CommandPaletteTests: XCTestCase {
 
     private func item(_ title: String, location: String = "") -> Item {
         let terminal = UUID()
-        return Item(terminal: terminal, terminals: [terminal], title: title, detail: "", location: location)
+        return Item(terminal: terminal, terminals: [terminal], title: title, subtitle: "", location: location)
     }
 }
 
@@ -354,7 +354,7 @@ final class CommandPaletteViewTests: XCTestCase {
     private func items(_ count: Int) -> [CommandPalette.Item] {
         (0..<count).map { index in
             let terminal = UUID()
-            return CommandPalette.Item(terminal: terminal, terminals: [terminal], title: "\(index)", detail: "", location: "")
+            return CommandPalette.Item(terminal: terminal, terminals: [terminal], title: "\(index)", subtitle: "")
         }
     }
 

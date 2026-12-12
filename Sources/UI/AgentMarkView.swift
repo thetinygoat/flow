@@ -164,7 +164,8 @@ final class AgentMarkView: NSView {
     }
 }
 
-/// One observer of the Reduce Motion setting for every mark.
+/// One observer of the Reduce Motion setting for every mark. NSWorkspace
+/// posts the notification on the main thread, which the marks need.
 @MainActor
 private final class ReduceMotion: NSObject {
     static let shared = ReduceMotion()

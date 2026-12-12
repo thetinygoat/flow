@@ -15,7 +15,7 @@ final class HoverTrackerTests: XCTestCase {
     func testItReportsEachChange() throws {
         let hover = HoverTracker()
         var changes: [Bool] = []
-        hover.track(NSView()) { changes.append(hover.isHovered) }
+        hover.track(NSView()) { [unowned hover] in changes.append(hover.isHovered) }
         let event = try XCTUnwrap(
             NSEvent.enterExitEvent(
                 with: .mouseEntered, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil, eventNumber: 0,

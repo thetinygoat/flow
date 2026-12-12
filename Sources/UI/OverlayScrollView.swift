@@ -10,6 +10,7 @@ class OverlayScrollView: NSScrollView {
         autohidesScrollers = true
         drawsBackground = false
         scrollerStyle = .overlay
+        // A selector observer is dropped by NotificationCenter when the view goes.
         NotificationCenter.default.addObserver(
             self, selector: #selector(keepOverlay), name: NSScroller.preferredScrollerStyleDidChangeNotification, object: nil)
     }

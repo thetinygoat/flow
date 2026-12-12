@@ -33,7 +33,7 @@ final class PaneCardViewTests: XCTestCase {
             XCTAssertNotNil(shapes[1].fillColor, "dimmed")
             card.dimColor = nil
             XCTAssertNil(shapes[1].fillColor)
-            _ = try XCTUnwrap(try XCTUnwrap(shapes[0].fillColor).alpha == 0.8 ? shapes[0] : nil, "the pane colour, translucent")
+            XCTAssertEqual(shapes[0].fillColor?.alpha, 0.8, "the pane colour, translucent")
         }
     }
 }

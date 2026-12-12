@@ -85,7 +85,7 @@ extension NSColor {
     /// to black or white, whichever stands further from `background`, that
     /// stands out from `background` by the given contrast ratio.
     func reaching(contrast ratio: CGFloat, against background: NSColor, toward target: NSColor) -> NSColor {
-        let extreme: NSColor = background.contrast(with: .white) > background.contrast(with: .black) ? .white : .black
+        let extreme: NSColor = background.isLight ? .black : .white
         let steps = 64
         for step in 0...(2 * steps) {
             let t = CGFloat(step) / CGFloat(steps)
@@ -95,13 +95,13 @@ extension NSColor {
         return extreme
     }
 
-    /// The WCAG contrast ratio, from 1 for the same colour to 21.
     /// Whether black text reads better on it than white. The window's
     /// appearance and its colours both go by this.
     var isLight: Bool {
         contrast(with: .black) > contrast(with: .white)
     }
 
+    /// The WCAG contrast ratio, from 1 for the same colour to 21.
     func contrast(with other: NSColor) -> CGFloat {
         let (a, b) = (relativeLuminance, other.relativeLuminance)
         return (max(a, b) + 0.05) / (min(a, b) + 0.05)

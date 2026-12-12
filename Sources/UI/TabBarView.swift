@@ -192,7 +192,7 @@ private final class TabItemView: NSView {
     override func draw(_ dirtyRect: NSRect) {
         guard let colors, hover.isHovered, !isSelected else { return }
         colors.hover.setFill()
-        NSBezierPath(roundedRect: bounds, xRadius: 8, yRadius: 8).fill()
+        NSBezierPath(roundedRect: bounds, xRadius: ChromeMetrics.selectionCornerRadius, yRadius: ChromeMetrics.selectionCornerRadius).fill()
     }
 
     private func updateStyle() {

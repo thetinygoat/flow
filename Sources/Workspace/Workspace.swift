@@ -141,14 +141,10 @@ final class WorkspaceModel<Leaf: PaneLeaf> {
     var onChange: (() -> Void)?
     /// After a divider in one of its tabs moves.
     var onLayoutChange: (() -> Void)?
-    /// By directory, so going back to a tab or pane looks nothing up again.
-    private var derivedNames: [String: String] = [:]
+    /// Names a directory without waiting, from what is already known.
     private let resolveName: (String) -> String
 
-    init(
-        id: UUID = UUID(), customName: String? = nil,
-        resolveName: @escaping (String) -> String = { WorkspaceModel<Leaf>.name(forDirectory: $0) }
-    ) {
+    init(id: UUID = UUID(), customName: String? = nil, resolveName: @escaping (String) -> String = { $0.folderName }) {
         self.id = id
         self.customName = customName
         self.resolveName = resolveName
@@ -157,14 +153,7 @@ final class WorkspaceModel<Leaf: PaneLeaf> {
     var name: String {
         if let customName { return customName }
         guard let directory = selectedTab?.focusedLeaf.workingDirectory else { return "~" }
-        if let name = derivedNames[directory] { return name }
-        let name = resolveName(directory)
-        derivedNames[directory] = name
-        return name
-    }
-
-    func invalidateDerivedNames() {
-        derivedNames.removeAll()
+        return resolveName(directory)
     }
 
     /// Nil gives the workspace its automatic name back.
@@ -176,16 +165,6 @@ final class WorkspaceModel<Leaf: PaneLeaf> {
 
     private func changed() {
         onChange?()
-    }
-
-    /// Inside a repository the workspace is named after it, so it keeps its
-    /// name in a subdirectory. A repository at home holds dotfiles rather than
-    /// a project, so it names nothing.
-    static func name(forDirectory directory: String, home: String? = GitRepository.home) -> String {
-        guard let repository = GitRepository(containing: directory), repository.workTree != home else {
-            return directory.folderName
-        }
-        return (repository.workTree as NSString).lastPathComponent
     }
 
     /// The tab is added at the end and selected.
@@ -243,12 +222,14 @@ final class WorkspaceStoreModel<Leaf: PaneLeaf> {
     var onLayoutChange: (() -> Void)?
     private var batchDepth = 0
     private var hasPendingChange = false
+    /// How each workspace made from now on names a directory.
+    var resolveName: (String) -> String = { $0.folderName }
 
     /// The new workspace goes right after the selected one, next to the work
     /// it was opened from, and becomes the selected one.
     @discardableResult
     func addWorkspace(id: UUID = UUID(), customName: String? = nil) -> WorkspaceModel<Leaf> {
-        let workspace = WorkspaceModel<Leaf>(id: id, customName: customName)
+        let workspace = WorkspaceModel<Leaf>(id: id, customName: customName, resolveName: resolveName)
         workspace.onChange = { [weak self] in self?.notifyChanged() }
         workspace.onLayoutChange = { [weak self] in self?.onLayoutChange?() }
         let index = selected.flatMap { selected in workspaces.firstIndex { $0 === selected } }.map { $0 + 1 } ?? workspaces.endIndex

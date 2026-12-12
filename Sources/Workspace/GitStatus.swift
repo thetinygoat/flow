@@ -102,161 +102,9 @@ struct GitRepository: Hashable {
     }
 }
 
-/// Keeps the branch and dirty state of the repositories behind a set of
-/// directories. The branch is read from HEAD as soon as it changes; the dirty
-/// state comes from `git status`, run when FSEvents reports a relevant change
-/// and never more often than the repository's last run allows, so a slow
-/// repository is checked less often.
-@MainActor
-final class GitStatusMonitor {
-    var onUpdate: (() -> Void)?
-
-    @MainActor
-    private final class Watched {
-        let repository: GitRepository
-        var branch: String?
-        var gitBranch: String?
-        var isDirty: Bool?
-        var events: FileEvents?
-        var isChecking = false
-        var needsCheck = false
-        var isScheduled = false
-        var nextCheck = Date.distantPast
-
-        init(repository: GitRepository) {
-            self.repository = repository
-            branch = repository.branch
-        }
-    }
-
-    /// Nil for a directory outside any repository.
-    private var repositories: [String: GitRepository?] = [:]
-    private var watched: [GitRepository: Watched] = [:]
-    private let queue = DispatchQueue(label: "dev.thetinygoat.flow.git", qos: .utility)
-    private(set) var finishedChecks = 0
-
-    /// Watches the repositories behind `directories` and stops watching any
-    /// others. Each directory's repository is looked up once, until
-    /// `forgetDirectories`.
-    func watch(_ directories: [String]) {
-        for directory in directories {
-            if !repositories.keys.contains(directory) {
-                repositories[directory] = GitRepository(containing: directory)
-            }
-            if let repository = repositories[directory] ?? nil {
-                startWatching(repository)
-            }
-        }
-        let current = Set(directories.compactMap { repositories[$0] ?? nil })
-        for repository in watched.keys where !current.contains(repository) {
-            watched.removeValue(forKey: repository)
-        }
-    }
-
-    /// A `git init` or a deleted repository changes which repository a
-    /// directory is in, so each is looked up again on the next `watch`.
-    func forgetDirectories() {
-        repositories.removeAll()
-    }
-
-    private func startWatching(_ repository: GitRepository) {
-        guard watched[repository] == nil else { return }
-        let state = Watched(repository: repository)
-        // Paths are filtered where they arrive, off the main thread; a build
-        // can report thousands at a time.
-        state.events = FileEvents(paths: repository.watchedPaths()) { [weak self, weak state] paths in
-            guard paths.contains(where: repository.isRelevant) else { return }
-            let headChanged = paths.contains(repository.gitDir + "/HEAD")
-            DispatchQueue.main.async {
-                guard let self, let state, self.isCurrent(state) else { return }
-                self.handle(headChanged: headChanged, in: state)
-            }
-        }
-        watched[repository] = state
-        requestCheck(state)
-    }
-
-    func status(for directory: String) -> GitStatus? {
-        guard let repository = repositories[directory] ?? nil, let state = watched[repository],
-            let branch = state.branch ?? state.gitBranch
-        else { return nil }
-        return GitStatus(branch: branch, isDirty: state.isDirty ?? false)
-    }
-
-    private func isCurrent(_ state: Watched) -> Bool {
-        watched[state.repository] === state
-    }
-
-    private func handle(headChanged: Bool, in state: Watched) {
-        if headChanged {
-            let branch = state.repository.branch
-            if branch != state.branch {
-                state.branch = branch
-                onUpdate?()
-            }
-        }
-        requestCheck(state)
-    }
-
-    private func requestCheck(_ state: Watched) {
-        guard !state.isChecking else {
-            state.needsCheck = true
-            return
-        }
-        guard !state.isScheduled else { return }
-        state.isScheduled = true
-        DispatchQueue.main.asyncAfter(deadline: .now() + max(0, state.nextCheck.timeIntervalSinceNow)) { [weak self, weak state] in
-            guard let self, let state, self.isCurrent(state) else { return }
-            state.isScheduled = false
-            self.check(state)
-        }
-    }
-
-    private func check(_ state: Watched) {
-        state.isChecking = true
-        let workTree = state.repository.workTree
-        queue.async {
-            let started = Date()
-            let status = Self.read(workTree)
-            let duration = Date().timeIntervalSince(started)
-            Task { @MainActor in
-                state.isChecking = false
-                self.finishedChecks += 1
-                guard self.isCurrent(state) else { return }
-                state.nextCheck = Date() + Self.delay(after: duration)
-                let known = Self.merge(Known(isDirty: state.isDirty, gitBranch: state.gitBranch), status)
-                let changed = known != Known(isDirty: state.isDirty, gitBranch: state.gitBranch)
-                state.isDirty = known.isDirty
-                state.gitBranch = known.gitBranch
-                if changed { self.onUpdate?() }
-                if state.needsCheck {
-                    state.needsCheck = false
-                    self.requestCheck(state)
-                }
-            }
-        }
-    }
-
-    struct Known: Equatable {
-        var isDirty: Bool?
-        var gitBranch: String?
-    }
-
-    /// A check that failed, timed out or could not run says nothing about the
-    /// tree, so it keeps what was known instead of showing a dirty tree as clean.
-    nonisolated static func merge(_ known: Known, _ result: GitStatus?) -> Known {
-        guard let result else { return known }
-        return Known(isDirty: result.isDirty, gitBranch: result.branch)
-    }
-
-    /// How long to wait before the next check. A typical repository answers
-    /// in milliseconds and is checked at most once a second while files
-    /// change; one that takes longer waits ten times as long as it took.
-    nonisolated static func delay(after duration: TimeInterval) -> TimeInterval {
-        min(max(1, duration * 10), 60)
-    }
-
-    nonisolated static let timeout: TimeInterval = 2
+/// Runs git for the repository monitor, off the main thread.
+enum Git {
+    static let timeout: TimeInterval = 2
 
     /// Reads a directory's status without running anything the repository
     /// configures. Flow runs this for any directory a terminal reports, and a
@@ -266,7 +114,7 @@ final class GitStatusMonitor {
     /// submodules, whose config is not checked, are not entered. Filters are
     /// also marked optional, or a required one, as git-lfs sets, would fail
     /// every status. When the config cannot be read, nothing is run.
-    nonisolated static func read(_ directory: String) -> GitStatus? {
+    static func read(_ directory: String) -> GitStatus? {
         guard let keys = git(["-C", directory, "config", "--list", "--null", "--name-only"]) else { return nil }
         let arguments = [
             "-C", directory, "--no-optional-locks", "-c", "core.fsmonitor=false",
@@ -285,7 +133,7 @@ final class GitStatusMonitor {
     /// Settings that switch off every filter named in `keys`. A filter name can
     /// contain `=`, which `-c` would split on, so these are passed in the
     /// environment, where git keeps keys and values apart.
-    nonisolated static func filterOverrides(_ keys: [String]) -> [(key: String, value: String)] {
+    static func filterOverrides(_ keys: [String]) -> [(key: String, value: String)] {
         var names: [String] = []
         for key in keys where key.hasPrefix("filter.") {
             for suffix in [".clean", ".process"] where key.hasSuffix(suffix) {
@@ -303,22 +151,22 @@ final class GitStatusMonitor {
     /// only when the selected developer directory has git, otherwise
     /// Homebrew's git; with neither, only the branch is shown, and git is
     /// looked for again a minute later, in case it was installed since.
-    private nonisolated static let gitLookup = ExecutableLookup(interval: 60) {
+    private static let gitLookup = ExecutableLookup(interval: 60) {
         findGit(
             developerDirectory: output(of: "/usr/bin/xcode-select", ["-p"])?.trimmingCharacters(in: .whitespacesAndNewlines),
             isExecutable: FileManager.default.isExecutableFile(atPath:))
     }
 
-    nonisolated static var executable: String? { gitLookup.path }
+    static var executable: String? { gitLookup.path }
 
-    nonisolated static func findGit(developerDirectory: String?, isExecutable: (String) -> Bool) -> String? {
+    static func findGit(developerDirectory: String?, isExecutable: (String) -> Bool) -> String? {
         if let developerDirectory, isExecutable(developerDirectory + "/usr/bin/git") {
             return "/usr/bin/git"
         }
         return ["/opt/homebrew/bin/git", "/usr/local/bin/git"].first(where: isExecutable)
     }
 
-    private nonisolated static func git(_ arguments: [String], config: [(key: String, value: String)] = [], consume: ((Data) -> Void)? = nil) -> String? {
+    private static func git(_ arguments: [String], config: [(key: String, value: String)] = [], consume: ((Data) -> Void)? = nil) -> String? {
         var environment = ProcessInfo.processInfo.environment
         environment["GIT_CONFIG_COUNT"] = String(config.count)
         for (index, setting) in config.enumerated() {
@@ -332,7 +180,7 @@ final class GitStatusMonitor {
     /// timeout is sent SIGTERM, then SIGKILL half a second later, and counts
     /// as failed. Reading stops then too, even when something the run started
     /// in the background still holds its output open.
-    nonisolated static func output(
+    static func output(
         of executable: String, _ arguments: [String], environment: [String: String]? = nil, timeout: TimeInterval = timeout,
         consume: ((Data) -> Void)? = nil
     ) -> String? {
@@ -402,9 +250,9 @@ final class GitStatusMonitor {
         return String(data: data, encoding: .utf8)
     }
 
-    private nonisolated static let killDelay: TimeInterval = 0.5
+    private static let killDelay: TimeInterval = 0.5
 
-    private nonisolated static func stop(_ process: Process, signal: Int32) {
+    private static func stop(_ process: Process, signal: Int32) {
         guard process.isRunning else { return }
         kill(process.processIdentifier, signal)
     }
@@ -440,7 +288,7 @@ final class ExecutableLookup: @unchecked Sendable {
 }
 
 /// A recursive FSEvents stream delivering changed file paths on a background queue.
-private final class FileEvents {
+final class FileEvents {
     private static let queue = DispatchQueue(label: "dev.thetinygoat.flow.file-events", qos: .utility)
     private var stream: FSEventStreamRef?
     private let handler: ([String]) -> Void

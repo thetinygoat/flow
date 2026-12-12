@@ -15,7 +15,7 @@ final class SidebarRenameTests: XCTestCase, SidebarViewControllerDelegate {
         store = WorkspaceStore()
         workspace = store.addWorkspace(customName: "old")
         workspace.add(TerminalTab(leaf: TerminalSurfaceView(runtime: runtime, startImmediately: false)))
-        sidebar = SidebarViewController(store: store)
+        sidebar = SidebarViewController(store: store, repositories: RepositoryMonitor().client())
         sidebar.delegate = self
         window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 260, height: 400), styleMask: [.titled], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false

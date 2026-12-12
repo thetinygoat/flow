@@ -16,6 +16,8 @@ protocol TerminalWindowDelegate: AnyObject {
 final class TerminalWindow: NSObject, NSWindowDelegate {
     let store = WorkspaceStore()
     let controller: MainWindowController
+    /// What this window shows of the app's repositories.
+    let repositories: RepositoryMonitor.Client
     weak var delegate: TerminalWindowDelegate?
     /// What the agents in a group of terminals show, for the sidebar, the
     /// tab bar and the palettes.
@@ -26,11 +28,18 @@ final class TerminalWindow: NSObject, NSWindowDelegate {
     /// Makes a terminal with the given id, in a directory and workspace.
     typealias SurfaceFactory = @MainActor (_ id: UUID, _ directory: String?, _ workspace: UUID, _ startImmediately: Bool) -> TerminalSurfaceView
 
-    init(frame: CGRect?, config: @escaping () -> GhosttyConfig, makeSurface: @escaping SurfaceFactory) {
+    /// Without `repositories`, the window has a monitor of its own.
+    init(
+        frame: CGRect?, repositories monitor: RepositoryMonitor? = nil, config: @escaping () -> GhosttyConfig,
+        makeSurface: @escaping SurfaceFactory
+    ) {
         self.config = config
         surfaceFactory = makeSurface
-        controller = MainWindowController(store: store, frame: frame)
+        repositories = (monitor ?? RepositoryMonitor()).client()
+        store.resolveName = { [repositories] in repositories.name(for: $0) }
+        controller = MainWindowController(store: store, repositories: repositories, frame: frame)
         super.init()
+        repositories.onUpdate = { [weak self] in self?.controller.refresh() }
         controller.window?.delegate = self
         controller.sidebar.delegate = self
         controller.terminalArea.delegate = self
@@ -289,7 +298,7 @@ final class TerminalWindow: NSObject, NSWindowDelegate {
     }
 
     func directoryDidChange() {
-        controller.sidebar.forgetRepositories()
+        repositories.directoriesMayHaveChanged()
         controller.refresh()
     }
 
@@ -364,6 +373,8 @@ final class TerminalWindow: NSObject, NSWindowDelegate {
     }
 
     func windowWillClose(_ notification: Notification) {
+        repositories.onUpdate = nil
+        repositories.watch([])
         delegate?.terminalWindowWillClose(self)
     }
 

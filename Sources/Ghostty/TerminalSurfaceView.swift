@@ -88,7 +88,11 @@ final class TerminalSurfaceView: NSView {
     private var dimColor: NSColor?
     private lazy var dimOverlay = PassthroughView()
     private lazy var scrollbar = TerminalScrollbar()
-    private lazy var secureInputBadge = NSImageView(image: NSImage(systemSymbolName: "lock.fill", accessibilityDescription: "Secure keyboard entry is on")!)
+    /// Whether the pane should show that secure keyboard entry is on.
+    private(set) var indicatesSecureInput = false {
+        didSet { if indicatesSecureInput != oldValue { onSecureInputIndication?(indicatesSecureInput) } }
+    }
+    var onSecureInputIndication: ((Bool) -> Void)?
     private var markedText = NSMutableAttributedString()
     private var keyTextAccumulator: [String]?
     private var lastPerformKeyEvent: TimeInterval?
@@ -153,16 +157,6 @@ final class TerminalSurfaceView: NSView {
         scrollbar.isHidden = !runtime.config.showsScrollbar
         scrollbar.onScrollToRow = { [weak self] row in self?.perform(action: "scroll_to_row:\(row)") }
         addSubview(scrollbar)
-
-        secureInputBadge.symbolConfiguration = .init(pointSize: 13, weight: .semibold)
-        secureInputBadge.contentTintColor = .secondaryLabelColor
-        secureInputBadge.isHidden = true
-        secureInputBadge.translatesAutoresizingMaskIntoConstraints = false
-        addSubview(secureInputBadge)
-        NSLayoutConstraint.activate([
-            secureInputBadge.topAnchor.constraint(equalTo: topAnchor, constant: 8),
-            secureInputBadge.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -10),
-        ])
     }
 
     /// Set while the shell is reading a password, detected by Ghostty from the
@@ -180,7 +174,7 @@ final class TerminalSurfaceView: NSView {
 
     private func updateSecureInputBadge() {
         let indicate = runtime?.config.secureInputIndication ?? true
-        secureInputBadge.isHidden = !(indicate && focused && SecureInput.shared.enabled)
+        indicatesSecureInput = indicate && focused && SecureInput.shared.enabled
     }
 
     /// Tints the pane to show it is not the focused split. Pass nil to clear.

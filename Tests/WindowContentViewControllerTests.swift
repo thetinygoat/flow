@@ -95,4 +95,15 @@ final class WindowContentViewControllerTests: XCTestCase {
         XCTAssertFalse(hit(NSPoint(x: x, y: root.bounds.height - WindowChrome.rowHeight / 2)) === handle, "the Help button's edge")
         XCTAssertTrue(hit(NSPoint(x: x, y: root.bounds.height / 2)) === handle)
     }
+
+    func testHidingTheSidebarBeforeTheViewLoads() {
+        let sidebar = NSViewController()
+        sidebar.view = NSView()
+        let content = NSViewController()
+        content.view = NSView()
+        let controller = WindowContentViewController(sidebar: sidebar, content: content, defaults: defaults)
+        controller.isSidebarHidden = true
+        XCTAssertTrue(controller.isSidebarHidden)
+        XCTAssertTrue(defaults.bool(forKey: "SidebarHidden"))
+    }
 }

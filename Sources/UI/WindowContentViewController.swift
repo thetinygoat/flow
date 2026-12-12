@@ -46,6 +46,7 @@ final class WindowContentViewController: NSViewController {
     var isSidebarHidden: Bool {
         get { sidebar.view.isHidden }
         set {
+            loadViewIfNeeded()
             defaults.set(newValue, forKey: Self.hiddenKey)
             sidebar.view.isHidden = newValue
             handle.isHidden = newValue

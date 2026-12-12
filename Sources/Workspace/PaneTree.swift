@@ -41,6 +41,8 @@ final class PaneNode<Leaf: PaneLeaf> {
     /// neither pane disappears.
     private(set) var ratio: CGFloat
     fileprivate(set) weak var parent: PaneNode?
+    /// Set on a tree's root only; a ratio set anywhere below reports here.
+    fileprivate var reportLayoutChange: (() -> Void)?
 
     static var ratios: ClosedRange<CGFloat> { 0.05...0.95 }
 
@@ -75,8 +77,20 @@ final class PaneNode<Leaf: PaneLeaf> {
         return (first, second)
     }
 
+    /// A divider moved. Reported as a layout change, which is saved but
+    /// redraws nothing else.
     func setRatio(_ value: CGFloat) {
-        ratio = Self.clamped(value)
+        let clamped = Self.clamped(value)
+        guard clamped != ratio else { return }
+        ratio = clamped
+        var root = self
+        while let parent = root.parent { root = parent }
+        root.reportLayoutChange?()
+    }
+
+    /// For changes the tree reports as a whole.
+    fileprivate func resetRatio() {
+        ratio = 0.5
     }
 
     /// Takes the place of what `content` held, as when a pane is split or
@@ -122,13 +136,23 @@ final class PaneTreeModel<Leaf: PaneLeaf> {
     /// The pane filling the whole tab while the others are hidden. Any change
     /// to the layout clears it.
     private(set) var zoomed: Leaf?
+    /// After each change to the panes or the zoom.
+    var onChange: (() -> Void)?
+    /// After a divider moves.
+    var onLayoutChange: (() -> Void)?
 
-    init(leaf: Leaf) {
-        root = PaneNode(leaf: leaf)
+    convenience init(leaf: Leaf) {
+        self.init(root: PaneNode(leaf: leaf))
     }
 
     init(root: PaneNode<Leaf>) {
         self.root = root
+        root.reportLayoutChange = { [weak self] in self?.onLayoutChange?() }
+    }
+
+    private func changed() {
+        version += 1
+        onChange?()
     }
 
     var leaves: [Leaf] {
@@ -156,7 +180,7 @@ final class PaneTreeModel<Leaf: PaneLeaf> {
             }
         node.replace(with: content, ratio: 0.5)
         zoomed = nil
-        version += 1
+        changed()
     }
 
     /// Removes a terminal from the layout. Returns the terminal that should take
@@ -167,7 +191,7 @@ final class PaneTreeModel<Leaf: PaneLeaf> {
         parent.replace(with: sibling.content, ratio: sibling.ratio)
         node.parent = nil
         zoomed = nil
-        version += 1
+        changed()
         return parent.leaves.first
     }
 
@@ -180,25 +204,28 @@ final class PaneTreeModel<Leaf: PaneLeaf> {
             guard root.leaf == nil, contains(leaf) else { return }
             zoomed = leaf
         }
-        version += 1
+        changed()
     }
 
     func unzoom() {
         guard zoomed != nil else { return }
         zoomed = nil
-        version += 1
+        changed()
     }
 
     func equalize() {
+        var different = zoomed != nil
         func visit(_ node: PaneNode<Leaf>) {
-            node.setRatio(0.5)
             guard let (first, second) = node.children else { return }
+            different = different || node.ratio != 0.5
+            node.resetRatio()
             visit(first)
             visit(second)
         }
         visit(root)
+        guard different else { return }
         zoomed = nil
-        version += 1
+        changed()
     }
 
     /// Where each terminal sits in the unit square, with y pointing up: in a

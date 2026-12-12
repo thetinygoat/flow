@@ -2,15 +2,8 @@ import AppKit
 import XCTest
 
 @MainActor
-final class PaneTreeViewTests: XCTestCase, @preconcurrency PaneTreeViewDelegate {
-    private var resized = 0
-
-    func paneTree(_ view: PaneTreeView, split surface: TerminalSurfaceView, direction: SplitDirection) {}
-    func paneTree(_ view: PaneTreeView, toggleZoomOf surface: TerminalSurfaceView) {}
-    func paneTree(_ view: PaneTreeView, close surface: TerminalSurfaceView) {}
-    func paneTreeDidResizeSplit(_ view: PaneTreeView) { resized += 1 }
-
-    func testAKeyboardResizeChangesTheRatioAndAsksForASave() throws {
+final class PaneTreeViewTests: XCTestCase {
+    func testAKeyboardResizeIsALayoutChange() throws {
         let runtime = try TestGhostty.runtime()
         // The window and the terminals go before the runtime they belong to.
         try autoreleasepool {
@@ -19,13 +12,16 @@ final class PaneTreeViewTests: XCTestCase, @preconcurrency PaneTreeViewDelegate 
             let tree = PaneTree(leaf: left)
             tree.split(left, direction: .right, with: right)
             tree.root.setRatio(0.37)
+            var resized = 0
+            var changes = 0
+            tree.onLayoutChange = { resized += 1 }
+            tree.onChange = { changes += 1 }
             let window = NSWindow(
                 contentRect: NSRect(x: 0, y: 0, width: 800, height: 600), styleMask: [.titled], backing: .buffered, defer: false)
             window.isReleasedWhenClosed = false
             defer { window.close() }
             let view = PaneTreeView(frame: NSRect(x: 0, y: 0, width: 800, height: 600))
             window.contentView = view
-            view.delegate = self
             view.show(tree)
             view.layoutSubtreeIfNeeded()
             XCTAssertEqual(resized, 0, "laying the panes out is not a change")
@@ -43,6 +39,7 @@ final class PaneTreeViewTests: XCTestCase, @preconcurrency PaneTreeViewDelegate 
             }
             XCTAssertEqual(resized, 1, "resizing the window is not a change")
             XCTAssertEqual(tree.root.ratio, moved)
+            XCTAssertEqual(changes, 0)
             _ = try XCTUnwrap(view.window)
         }
         withExtendedLifetime(runtime) {}

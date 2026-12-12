@@ -98,11 +98,11 @@ final class WorkspaceTests: XCTestCase {
         XCTAssertEqual(workspace.name, "second")
         second.workingDirectory = "/changed"
         XCTAssertEqual(workspace.name, "changed")
-        workspace.customName = "mine"
+        workspace.rename(to: "mine")
         second.workingDirectory = "/renamed"
         XCTAssertEqual(workspace.name, "mine")
         XCTAssertEqual(lookups, ["/first", "/second", "/changed"])
-        workspace.customName = nil
+        workspace.rename(to: nil)
         XCTAssertEqual(workspace.name, "renamed")
         let other = TestTab(leaf: FakeLeaf(workingDirectory: "/other"))
         workspace.add(other)
@@ -126,7 +126,7 @@ final class WorkspaceTests: XCTestCase {
         leaf.workingDirectory = "/tmp"
         XCTAssertEqual(workspace.name, "tmp")
 
-        workspace.customName = "mine"
+        workspace.rename(to: "mine")
         leaf.workingDirectory = "/var"
         XCTAssertEqual(workspace.name, "mine")
     }
@@ -231,8 +231,8 @@ final class WorkspaceTests: XCTestCase {
         var changes = 0
         store.onChange = { changes += 1 }
         let workspace = store.addWorkspace()
+        store.addWorkspace()
         store.select(workspace)
-        store.notifyChanged()
         store.remove(workspace)
         XCTAssertEqual(changes, 4)
     }

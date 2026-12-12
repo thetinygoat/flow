@@ -4,9 +4,6 @@ protocol PaneTreeViewDelegate: AnyObject {
     func paneTree(_ view: PaneTreeView, split surface: TerminalSurfaceView, direction: SplitDirection)
     func paneTree(_ view: PaneTreeView, toggleZoomOf surface: TerminalSurfaceView)
     func paneTree(_ view: PaneTreeView, close surface: TerminalSurfaceView)
-    /// A divider moved by dragging or from the keyboard, which changes the
-    /// tree without a store change.
-    func paneTreeDidResizeSplit(_ view: PaneTreeView)
 }
 
 /// Renders a tab's pane tree as cards in nested split views, on the backdrop
@@ -122,10 +119,6 @@ final class PaneTreeView: NSView {
             return card(for: surface)
         case .split(_, let first, let second):
             let split = PaneSplitView(pane: pane)
-            split.onResize = { [weak self] in
-                guard let self else { return }
-                self.delegate?.paneTreeDidResizeSplit(self)
-            }
             splitViews[ObjectIdentifier(pane)] = split
             split.addArrangedSubview(build(first))
             split.addArrangedSubview(build(second))
@@ -175,7 +168,6 @@ private final class PaneSplitView: NSSplitView {
     /// Set while the panes are laid out from the ratio, which then stays as
     /// it was rather than taking on the rounding.
     private var isApplyingRatio = false
-    var onResize: () -> Void = {}
     /// A split view that is its own delegate sends AppKit into endless
     /// recursion when it checks the responder chain for toggleSidebar.
     private lazy var events = Events(owner: self)
@@ -241,9 +233,7 @@ private final class PaneSplitView: NSSplitView {
             guard !owner.isApplyingRatio, owner.available > 0,
                 owner.dividerPosition != PaneTreeView.splitSizes(length: owner.length, ratio: owner.pane.ratio).first
             else { return }
-            let before = owner.pane.ratio
             owner.pane.setRatio(owner.dividerPosition / owner.available)
-            if owner.pane.ratio != before { owner.onResize() }
         }
 
         func splitView(_ splitView: NSSplitView, constrainSplitPosition proposedPosition: CGFloat, ofSubviewAt dividerIndex: Int) -> CGFloat {

@@ -56,6 +56,16 @@ final class MainWindowTitlebarTests: XCTestCase {
         XCTAssertEqual(controller.terminalArea.titlebarInset, windowed)
     }
 
+    func testAFailedFullScreenLeavesTheTopRowAsItWas() throws {
+        let controller = MainWindowController(store: WorkspaceStore(), frame: nil, defaults: defaults)
+        let window = try XCTUnwrap(controller.window)
+        defer { window.close() }
+        let windowed = controller.terminalArea.titlebarInset
+        NotificationCenter.default.post(name: NSWindow.willEnterFullScreenNotification, object: window)
+        controller.setFullScreen(false)
+        XCTAssertEqual(controller.terminalArea.titlebarInset, windowed)
+    }
+
     func testTheTopRowStartsAtTheEdgeBesideTheSidebarInFullScreen() throws {
         defaults.set(false, forKey: "SidebarHidden")
         let controller = MainWindowController(store: WorkspaceStore(), frame: nil, defaults: defaults)

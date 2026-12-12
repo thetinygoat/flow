@@ -27,8 +27,7 @@ struct GeneralSettingsView: View {
                     TextField("Command", text: $command, prompt: Text("/usr/bin/env nu"))
                         .textFieldStyle(.roundedBorder)
                         .focused($editingCommand)
-                        .onSubmit(saveCommand)
-                        .onChange(of: editingCommand) { if !editingCommand { saveCommand() } }
+                        .onChange(of: command) { saveCommand() }
                 }
             }
 
@@ -76,14 +75,21 @@ struct GeneralSettingsView: View {
         .onAppear {
             command = store.value(Option.command)
         }
-        .onChange(of: store.value(Option.command)) { command = store.value(Option.command) }
+        .onChange(of: store.value(Option.command)) {
+            // Not the trimmed draft coming back, which would drop a space just typed.
+            let saved = store.value(Option.command)
+            if saved != command.trimmingCharacters(in: .whitespaces) { command = saved }
+        }
         .onReceive(updater.publisher(for: \.lastUpdateCheckDate)) { lastUpdateCheck = $0 }
         .onReceive(updater.publisher(for: \.automaticallyChecksForUpdates)) { checksForUpdates = $0 }
         .onReceive(updater.publisher(for: \.canCheckForUpdates)) { canCheckForUpdates = $0 }
     }
 
+    /// Saved as it is typed, so closing Settings or quitting keeps it.
     private func saveCommand() {
-        store.set(Option.command, command.trimmingCharacters(in: .whitespaces))
+        let trimmed = command.trimmingCharacters(in: .whitespaces)
+        guard trimmed != store.value(Option.command) else { return }
+        store.set(Option.command, trimmed)
     }
 
     private var secureInput: Binding<SecureInputChoice> {

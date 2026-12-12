@@ -66,6 +66,7 @@ final class MainWindowController: NSWindowController {
         content.onSidebarHiddenChange = { [weak self] _ in
             self?.layOutTitlebar()
         }
+        isFullScreen = window.styleMask.contains(.fullScreen)
         layOutTitlebar()
         let center = NotificationCenter.default
         center.addObserver(self, selector: #selector(willEnterFullScreen), name: NSWindow.willEnterFullScreenNotification, object: window)
@@ -83,14 +84,18 @@ final class MainWindowController: NSWindowController {
         terminalArea.titlebarInset = hidden ? leading + Self.titlebarButtonSize + 4 : 0
     }
 
-    @objc private func willEnterFullScreen(_ notification: Notification) {
-        isFullScreen = true
+    /// Also told when a transition fails, which only the window's delegate hears.
+    func setFullScreen(_ fullScreen: Bool) {
+        isFullScreen = fullScreen
         layOutTitlebar()
     }
 
+    @objc private func willEnterFullScreen(_ notification: Notification) {
+        setFullScreen(true)
+    }
+
     @objc private func willExitFullScreen(_ notification: Notification) {
-        isFullScreen = false
-        layOutTitlebar()
+        setFullScreen(false)
     }
 
     /// A button that fits its symbol lets the symbol itself line up with

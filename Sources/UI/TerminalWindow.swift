@@ -362,6 +362,14 @@ final class TerminalWindow: NSObject, NSWindowDelegate {
         delegate?.terminalWindowWillClose(self)
     }
 
+    func windowDidFailToEnterFullScreen(_ window: NSWindow) {
+        controller.setFullScreen(false)
+    }
+
+    func windowDidFailToExitFullScreen(_ window: NSWindow) {
+        controller.setFullScreen(true)
+    }
+
     func windowDidMove(_ notification: Notification) {
         delegate?.terminalWindowNeedsSave(self)
     }

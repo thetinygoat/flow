@@ -114,6 +114,13 @@ final class SettingsStore {
         return save()
     }
 
+    /// Writes unsaved changes first, so a reload reads them. Writing them
+    /// reloads through `onSave`; otherwise `reload` runs. Either way the
+    /// config is read once.
+    func saveBeforeReload(_ reload: () -> Void) {
+        if !saveNow() { reload() }
+    }
+
     /// Any change to the document, saved like the others.
     func update(_ change: @escaping (inout ConfigDocument) -> Void) {
         if pendingSave == nil {

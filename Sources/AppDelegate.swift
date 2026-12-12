@@ -30,13 +30,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var settings: SettingsStore {
         if let loadedSettings { return loadedSettings }
         let settings = SettingsStore()
-        settings.onSave = { [weak self] in self?.reloadConfig() }
+        settings.onSave = { [weak self] in self?.runtime.reloadConfig() }
         loadedSettings = settings
         return settings
     }
     private lazy var settingsWindow = SettingsWindowController(store: settings, updater: updater.updater) { [weak self] in
-        guard let self, !settings.saveNow() else { return }
-        reloadConfig()
+        self?.reloadConfig()
     }
     private let telemetry = Telemetry()
     /// Sparkle asks on the second launch whether to check for updates
@@ -431,8 +430,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         settingsWindow.show()
     }
 
-    @objc private func reloadConfig() {
-        runtime.reloadConfig()
+    /// The menu, Ghostty's reload_config binding and the button in Settings
+    /// all come here, so each reload reads edits Settings has yet to save.
+    @objc func reloadConfig() {
+        guard let loadedSettings else { return runtime.reloadConfig() }
+        loadedSettings.saveBeforeReload(runtime.reloadConfig)
     }
 
     @objc func showKeyboardShortcuts(_ sender: Any?) {

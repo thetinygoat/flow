@@ -73,8 +73,8 @@ enum ConfigFile {
     /// lead to the original's files. A file that is not UTF-8 text goes as
     /// it is, since Flow cannot read its options.
     @discardableResult
-    static func withGhosttyFile(for url: URL, flowKeys: Set<String> = flowKeys, _ load: (URL) -> Void) -> GhosttyCopy? {
-        guard let text = try? String(contentsOf: url, encoding: .utf8) else {
+    static func withGhosttyFile(for url: URL, text: String?? = nil, flowKeys: Set<String> = flowKeys, _ load: (URL) -> Void) -> GhosttyCopy? {
+        guard let text = text ?? read(url) else {
             load(url)
             return nil
         }
@@ -104,6 +104,11 @@ enum ConfigFile {
         load(copy)
         try? FileManager.default.removeItem(at: copy)
         return GhosttyCopy(copy: copy, original: url)
+    }
+
+    /// The file's text, or nil when it is missing or not UTF-8.
+    static func read(_ url: URL) -> String? {
+        try? String(contentsOf: url, encoding: .utf8)
     }
 
     static let header = """

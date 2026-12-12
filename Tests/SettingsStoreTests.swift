@@ -26,6 +26,20 @@ final class SettingsStoreTests: XCTestCase {
         XCTAssertEqual(try String(contentsOf: file, encoding: .utf8), "# mine\nkeybind = cmd+k=clear_screen\nfont-size = 15\ncursor-style = bar\n")
     }
 
+    func testAReloadReadsWhatSettingsHasYetToSave() throws {
+        let file = directory.appendingPathComponent("config")
+        try "font-size = 12\n".write(to: file, atomically: true, encoding: .utf8)
+        let store = SettingsStore(file: file)
+        var read: [String] = []
+        let reload = { read.append((try? String(contentsOf: file, encoding: .utf8)) ?? "") }
+        store.onSave = reload
+        store.set(Option.backgroundOpacity, 0.5)
+        store.saveBeforeReload(reload)
+        XCTAssertEqual(read, ["font-size = 12\nbackground-opacity = 0.5\n"], "one reload, after the change is written")
+        store.saveBeforeReload(reload)
+        XCTAssertEqual(read.count, 2, "with nothing to save, it reloads anyway")
+    }
+
     func testTheDefaultRemovesTheLine() throws {
         let file = directory.appendingPathComponent("config")
         try "font-size = 12\n".write(to: file, atomically: true, encoding: .utf8)

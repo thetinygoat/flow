@@ -38,10 +38,10 @@ final class CommandPaletteView: NSView, NSTextFieldDelegate, NSTableViewDataSour
     var modifierFlags: () -> NSEvent.ModifierFlags = { NSEvent.modifierFlags }
 
     private let field = PaletteField()
-    private let divider = PaletteDivider()
+    private let divider = FillView(hairline: true)
     private let message = NSTextField(labelWithString: "")
     private let tableView = NSTableView()
-    private let scrollView = NSScrollView()
+    private let scrollView = OverlayScrollView()
     private let panel = PalettePanel()
     private var tableHeight: NSLayoutConstraint!
 
@@ -100,10 +100,6 @@ final class CommandPaletteView: NSView, NSTextFieldDelegate, NSTableViewDataSour
         tableView.action = #selector(chooseClicked)
 
         scrollView.documentView = tableView
-        scrollView.hasVerticalScroller = true
-        scrollView.autohidesScrollers = true
-        scrollView.drawsBackground = false
-        scrollView.scrollerStyle = .overlay
         scrollView.automaticallyAdjustsContentInsets = false
 
         message.font = .systemFont(ofSize: 13)
@@ -431,28 +427,6 @@ private final class PaletteFieldCell: NSTextFieldCell {
 
     override func fieldEditor(for controlView: NSView) -> NSTextView? {
         editor
-    }
-}
-
-/// A hairline, one device pixel tall on any display.
-private final class PaletteDivider: NSView {
-    var color: NSColor = .clear {
-        didSet { needsDisplay = true }
-    }
-
-    override var wantsUpdateLayer: Bool { true }
-
-    override func updateLayer() {
-        layer?.backgroundColor = color.cgColor
-    }
-
-    override var intrinsicContentSize: NSSize {
-        NSSize(width: NSView.noIntrinsicMetric, height: hairlineWidth)
-    }
-
-    override func viewDidChangeBackingProperties() {
-        super.viewDidChangeBackingProperties()
-        invalidateIntrinsicContentSize()
     }
 }
 

@@ -147,11 +147,31 @@ final class FillView: NSView {
     var color: NSColor = .clear {
         didSet { needsDisplay = true }
     }
+    /// A hairline is one device pixel tall on any display.
+    private let isHairline: Bool
+
+    init(hairline: Bool = false) {
+        isHairline = hairline
+        super.init(frame: .zero)
+    }
+
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) is not supported")
+    }
 
     override var wantsUpdateLayer: Bool { true }
 
     override func updateLayer() {
         layer?.backgroundColor = color.cgColor
+    }
+
+    override var intrinsicContentSize: NSSize {
+        NSSize(width: NSView.noIntrinsicMetric, height: isHairline ? hairlineWidth : NSView.noIntrinsicMetric)
+    }
+
+    override func viewDidChangeBackingProperties() {
+        super.viewDidChangeBackingProperties()
+        if isHairline { invalidateIntrinsicContentSize() }
     }
 }
 

@@ -24,7 +24,7 @@ final class SidebarViewController: NSViewController, NSTableViewDataSource, NSTa
 
     private let store: WorkspaceStore
     private let tableView = WorkspaceTableView()
-    private let scrollView = NSScrollView()
+    private let scrollView = OverlayScrollView()
     private let container = NSView()
     /// The sidebar's part of the window's top row, under the window buttons.
     private let titlebarRow = TitlebarView()
@@ -71,14 +71,6 @@ final class SidebarViewController: NSViewController, NSTableViewDataSource, NSTa
         tableView.menu = menu
 
         scrollView.documentView = tableView
-        scrollView.hasVerticalScroller = true
-        scrollView.autohidesScrollers = true
-        scrollView.drawsBackground = false
-        // A connected mouse switches the system to always-visible scrollers,
-        // which would take width from the rows.
-        scrollView.scrollerStyle = .overlay
-        NotificationCenter.default.addObserver(
-            self, selector: #selector(keepOverlayScroller), name: NSScroller.preferredScrollerStyleDidChangeNotification, object: nil)
         scrollView.automaticallyAdjustsContentInsets = false
         scrollView.translatesAutoresizingMaskIntoConstraints = false
         // Scrolling moves rows under a still pointer, so the hovered row is
@@ -238,10 +230,6 @@ final class SidebarViewController: NSViewController, NSTableViewDataSource, NSTa
     }
 
     /// One row at most shows its close button: the row under the pointer.
-    @objc private func keepOverlayScroller() {
-        scrollView.scrollerStyle = .overlay
-    }
-
     @objc private func updateHoveredRow() {
         let row = tableView.hoveredRow
         guard row != hoveredRow else { return }

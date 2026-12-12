@@ -107,7 +107,7 @@ final class AgentMarkView: NSView {
     private func update() {
         let text = colors?.text ?? .labelColor
         badge.isHidden = indicator?.wantsLook != true
-        badge.tintColor = colors?.accent ?? .controlAccentColor
+        badge.tintColor = .systemTeal
         spinner.isHidden = indicator != .working
         effectiveAppearance.performAsCurrentDrawingAppearance {
             track.strokeColor = text.withAlphaComponent(0.18).cgColor

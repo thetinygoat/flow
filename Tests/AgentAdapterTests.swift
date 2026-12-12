@@ -439,6 +439,11 @@ final class OpenCodeTests: XCTestCase {
         XCTAssertEqual(plugins.last as? String, plugin)
     }
 
+    func testAddsThePluginOnlyOnceWhenStartedFromInsideOpenCode() throws {
+        let inner = try XCTUnwrap(OpenCode.environment(["HOME": "/Users/me"], flw: flw)["OPENCODE_CONFIG_CONTENT"])
+        XCTAssertEqual(try config(["OPENCODE_CONFIG_CONTENT": inner])?["plugin"] as? [String], [plugin])
+    }
+
     func testLeavesUnreadableInlineConfigAlone() throws {
         XCTAssertNil(try config(["OPENCODE_CONFIG_CONTENT": "{ // mine\n }"]))
     }

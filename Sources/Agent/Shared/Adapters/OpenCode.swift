@@ -34,7 +34,10 @@ enum OpenCode {
             guard let user = (try? JSONSerialization.jsonObject(with: Data(content.utf8))) as? [String: Any] else { return [:] }
             config = user
         }
-        config["plugin"] = (config["plugin"] as? [Any] ?? []) + [plugin(flw: flw)]
+        // OpenCode started from inside OpenCode already has Flow's plugin.
+        let plugins = config["plugin"] as? [Any] ?? []
+        let flowPlugin = plugin(flw: flw)
+        config["plugin"] = plugins.contains { $0 as? String == flowPlugin } ? plugins : plugins + [flowPlugin]
         guard let json = try? JSONSerialization.data(withJSONObject: config, options: [.sortedKeys, .withoutEscapingSlashes]) else {
             return [:]
         }

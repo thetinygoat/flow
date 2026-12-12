@@ -89,9 +89,8 @@ struct SourceRule {
         SourceRule(
             name: "Files over 600 lines",
             folders: ["Sources", "Tools"],
-            // Until they are split (plan 4.4, 4.5); the sidebar when next touched.
+            // Until they are split (plan 4.5); the sidebar when next touched.
             allowed: [
-                "Sources/AppDelegate.swift": 1,
                 "Sources/Ghostty/TerminalSurfaceView.swift": 1,
                 "Sources/UI/SidebarViewController.swift": 1,
             ],

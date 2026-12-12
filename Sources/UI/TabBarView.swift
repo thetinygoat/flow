@@ -73,6 +73,11 @@ final class TabBarView: NSView {
                 self.delegate?.tabBar(self, didCloseTabAt: index)
             }
             stack.addArrangedSubview(item)
+            // Tabs share the row evenly, so a crowded row narrows them all
+            // rather than squeezing one to nothing.
+            if let first = items.first {
+                item.widthAnchor.constraint(equalTo: first.widthAnchor).isActive = true
+            }
             items.append(item)
             item.heightAnchor.constraint(equalTo: heightAnchor).isActive = true
         }
@@ -85,6 +90,7 @@ final class TabBarView: NSView {
 }
 
 private final class TabItemView: NSView {
+    private static let preferredWidth: CGFloat = 180
     var onSelect: (() -> Void)?
     var onClose: (() -> Void)?
     private let label = NSTextField(labelWithString: "")
@@ -155,17 +161,20 @@ private final class TabItemView: NSView {
         stack.edgeInsets = NSEdgeInsets(top: 5, left: 10, bottom: 5, right: 6)
         stack.translatesAutoresizingMaskIntoConstraints = false
         addSubview(stack)
-        // A row of tabs gives way before the window does: required, their
-        // widths would add up to a window too wide for a small display, which
-        // then cannot be resized, zoomed or kept on that display.
-        let preferredWidth = widthAnchor.constraint(greaterThanOrEqualToConstant: 120)
+        // A row of tabs gives way before the window does. Were a tab's width
+        // or what it shows required, enough tabs would add up to a window too
+        // wide for a small display, which then cannot be resized, zoomed or
+        // kept on that display. A crowded tab is cut short at its end instead.
+        let preferredWidth = widthAnchor.constraint(equalToConstant: Self.preferredWidth)
         preferredWidth.priority = .dragThatCannotResizeWindow
+        let fitsContent = stack.trailingAnchor.constraint(equalTo: trailingAnchor)
+        fitsContent.priority = .dragThatCannotResizeWindow
+        clipsToBounds = true
         NSLayoutConstraint.activate([
             stack.leadingAnchor.constraint(equalTo: leadingAnchor),
-            stack.trailingAnchor.constraint(equalTo: trailingAnchor),
+            fitsContent,
             stack.topAnchor.constraint(equalTo: topAnchor),
             stack.bottomAnchor.constraint(equalTo: bottomAnchor),
-            widthAnchor.constraint(lessThanOrEqualToConstant: 220),
             preferredWidth,
         ])
     }

@@ -38,8 +38,8 @@ enum CommandPalette {
         /// Every terminal the row stands for, whose agents its dot sums up.
         var terminals: [UUID]
         var title: String
-        /// The terminal's directory. A tab or pane leaves it out when it is
-        /// already the title; a workspace shows it as the sidebar does.
+        /// A tab or pane's directory, left out when it is already the title.
+        /// A workspace's selected tab's title, as the sidebar shows.
         var detail: String
         /// The only part of where the terminal is that the row shows. Moving
         /// through the list shows the place itself, and the layout its pane.
@@ -108,7 +108,7 @@ enum CommandPalette {
                                     highlighted: panes.firstIndex { $0 === tab.focusedLeaf } ?? 0,
                                     zoomed: panes.firstIndex { $0 === tab.panes.zoomed })
             return Item(terminal: tab.focusedLeaf.id, terminals: workspace.tabs.flatMap { $0.panes.leaves.map(\.id) },
-                        title: workspace.name, detail: tab.focusedLeaf.workingDirectory?.abbreviatingHome ?? "",
+                        title: workspace.name, detail: tab.title,
                         workspace: "", location: "", layout: layout)
         }
     }

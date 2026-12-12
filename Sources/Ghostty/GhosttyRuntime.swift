@@ -311,8 +311,15 @@ final class GhosttyRuntime {
                 UntrustedLinkAlert.open(.matched(string, relativeTo: surface?.workingDirectory), in: surface?.window)
             }
 
+        // A soft reload, sent when the light or dark theme takes effect, wants
+        // the config already loaded back, which libghostty resolves for the
+        // new theme. It comes before the delegate is set at launch too.
         case GHOSTTY_ACTION_RELOAD_CONFIG:
-            delegate?.runtimeWantsReloadConfig(self)
+            if action.action.reload_config.soft {
+                withExtendedLifetime(config) { ghostty_app_update_config(app, $0.cValue) }
+            } else {
+                delegate?.runtimeWantsReloadConfig(self)
+            }
 
         case GHOSTTY_ACTION_OPEN_CONFIG:
             delegate?.runtimeWantsOpenConfig(self)

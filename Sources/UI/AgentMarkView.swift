@@ -7,6 +7,8 @@ final class AgentMarkView: NSView {
     private static let badgeSize: CGFloat = 11
     private static let lineWidth: CGFloat = 2
     private static let spinKey = "spin"
+    /// A muted blue-green, calm enough to sit on many rows at once.
+    private static let badgeColor = NSColor(srgbRed: 0.29, green: 0.58, blue: 0.68, alpha: 1)
 
     var indicator: AgentIndicator? {
         didSet {
@@ -107,7 +109,7 @@ final class AgentMarkView: NSView {
     private func update() {
         let text = colors?.text ?? .labelColor
         badge.isHidden = indicator?.wantsLook != true
-        badge.tintColor = .systemTeal
+        badge.tintColor = Self.badgeColor
         spinner.isHidden = indicator != .working
         effectiveAppearance.performAsCurrentDrawingAppearance {
             track.strokeColor = text.withAlphaComponent(0.18).cgColor

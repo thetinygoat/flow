@@ -408,18 +408,20 @@ final class CommandPaletteViewTests: XCTestCase {
         let (current, api) = (items[0], items[1])
         let palette = CommandPaletteView(.places, items: items, current: current.terminal, agentIndicator: { _ in nil })
         var selected: [UUID?] = []
-        palette.onSelect = { selected.append($0?.terminal) }
+        palette.onPreview = { selected.append($0?.terminal) }
         try type("api", in: palette)
-        XCTAssertEqual(selected, [api.terminal], "the terminal in view matches too, but less well")
-        try type("", in: palette)
-        XCTAssertEqual(selected, [api.terminal, current.terminal])
+        XCTAssertEqual(selected, [nil], "typing shows where the palette was opened")
+        palette.selectNext()
+        XCTAssertEqual(selected, [nil, current.terminal], "the terminal in view matches too, but less well")
+        try type("ap", in: palette)
+        XCTAssertEqual(selected, [nil, current.terminal, nil])
     }
 
     func testStartsOnTheTerminalInViewSoSteppingOnceGoesToTheNext() {
         let items = items(3)
         let palette = CommandPaletteView(.agents, items: items, current: items[0].terminal, agentIndicator: { _ in nil })
         var selected: [UUID?] = []
-        palette.onSelect = { selected.append($0?.terminal) }
+        palette.onPreview = { selected.append($0?.terminal) }
         palette.selectNext()
         XCTAssertEqual(selected, [items[1].terminal])
     }
@@ -428,7 +430,7 @@ final class CommandPaletteViewTests: XCTestCase {
         let items = items(3)
         let palette = CommandPaletteView(.agents, items: items, current: UUID(), agentIndicator: { _ in nil })
         var selected: [UUID?] = []
-        palette.onSelect = { selected.append($0?.terminal) }
+        palette.onPreview = { selected.append($0?.terminal) }
         palette.selectNext()
         XCTAssertEqual(selected, [items[0].terminal])
     }
@@ -438,7 +440,7 @@ final class CommandPaletteViewTests: XCTestCase {
         var current = Dictionary(uniqueKeysWithValues: items.map { ($0.terminal, $0) })
         let palette = CommandPaletteView(.places, items: items, current: items[0].terminal, agentIndicator: { _ in nil })
         var selected: [UUID?] = []
-        palette.onSelect = { selected.append($0?.terminal) }
+        palette.onPreview = { selected.append($0?.terminal) }
         palette.selectNext()
         XCTAssertEqual(selected, [items[1].terminal])
 

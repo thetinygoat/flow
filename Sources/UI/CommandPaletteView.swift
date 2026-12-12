@@ -18,8 +18,10 @@ final class CommandPaletteView: NSView, NSTextFieldDelegate, NSTableViewDataSour
     /// keyboard; the palette is cancelled before they are sent, which puts
     /// the keyboard back with this terminal for them.
     weak var commandTarget: NSResponder?
-    /// Nil when nothing is selected.
-    var onSelect: ((CommandPalette.Item?) -> Void)?
+    /// The item to show behind the palette, or nil for the place the palette
+    /// was opened from. Only moving through the list previews: the best match
+    /// changes with every letter typed, and the window would jump with it.
+    var onPreview: ((CommandPalette.Item?) -> Void)?
     var onChoose: ((CommandPalette.Item) -> Void)?
     var onCancel: (() -> Void)?
 
@@ -35,9 +37,8 @@ final class CommandPaletteView: NSView, NSTextFieldDelegate, NSTableViewDataSour
     private var items: [CommandPalette.Item]
     private let agentIndicator: @MainActor ([UUID]) -> AgentIndicator?
     private var shown: [CommandPalette.Item] = []
-    /// The selected item's terminal, so a search that keeps the same best
-    /// match previews nothing again.
     private var selectedTerminal: UUID?
+    private var previewedTerminal: UUID?
     private var isUpdating = false
     private var commandReleaseMonitor: Any?
     private var titleBarClickMonitor: Any?
@@ -187,7 +188,7 @@ final class CommandPaletteView: NSView, NSTextFieldDelegate, NSTableViewDataSour
         let updated = items.compactMap(current)
         guard updated != items else { return }
         items = updated
-        update(keeping: selectedTerminal)
+        update(keeping: selectedTerminal, previews: previewedTerminal != nil)
     }
 
     /// Agents change state far more often than the list changes, so only the
@@ -258,9 +259,8 @@ final class CommandPaletteView: NSView, NSTextFieldDelegate, NSTableViewDataSour
     }
 
     /// The terminal to keep stays selected while it is shown. Otherwise a
-    /// search selects, and so previews, its best match, and no search the
-    /// terminal in view.
-    private func update(keeping terminal: UUID? = nil) {
+    /// search selects its best match, and no search the terminal in view.
+    private func update(keeping terminal: UUID? = nil, previews: Bool = true) {
         isUpdating = true
         shown = CommandPalette.filter(items, query: field.stringValue)
         tableView.reloadData()
@@ -274,14 +274,16 @@ final class CommandPaletteView: NSView, NSTextFieldDelegate, NSTableViewDataSour
             tableView.deselectAll(nil)
         }
         isUpdating = false
-        reportSelection()
+        reportSelection(previews: previews)
     }
 
-    private func reportSelection() {
+    private func reportSelection(previews: Bool = true) {
         let item = shown.indices.contains(tableView.selectedRow) ? shown[tableView.selectedRow] : nil
-        guard item?.terminal != selectedTerminal else { return }
         selectedTerminal = item?.terminal
-        onSelect?(item)
+        let preview = previews ? item : nil
+        guard preview?.terminal != previewedTerminal else { return }
+        previewedTerminal = preview?.terminal
+        onPreview?(preview)
     }
 
     private func row(of terminal: UUID?) -> Int? {
@@ -312,7 +314,7 @@ final class CommandPaletteView: NSView, NSTextFieldDelegate, NSTableViewDataSour
     // MARK: NSTextFieldDelegate
 
     func controlTextDidChange(_ notification: Notification) {
-        update()
+        update(previews: false)
     }
 
     func control(_ control: NSControl, textView: NSTextView, doCommandBy selector: Selector) -> Bool {

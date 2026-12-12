@@ -189,8 +189,8 @@ final class TerminalWindow: NSObject, NSWindowDelegate {
 
     /// Opens the palette, or steps to its next item when one of the same mode
     /// is open; one of another mode is cancelled first. The window shows the
-    /// selected item behind the palette while it is in this window, and
-    /// otherwise where the palette was opened. `reveal` goes to the chosen
+    /// item the palette previews while it is in this window, and otherwise
+    /// where the palette was opened. `reveal` goes to the chosen
     /// item, in whichever window holds it.
     ///
     /// The items are only made once a palette already open has been
@@ -207,7 +207,7 @@ final class TerminalWindow: NSObject, NSWindowDelegate {
         setDefersStart(true)
         let palette = CommandPaletteView(mode, items: items(), current: focusedSurface?.id, agentIndicator: controller.agentIndicator)
         palette.commandTarget = focusedSurface
-        palette.onSelect = { [weak self] item in
+        palette.onPreview = { [weak self] item in
             guard let self else { return }
             guard let item, let surface = surface(withID: item.terminal) else {
                 store.show(origin)

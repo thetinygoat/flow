@@ -1,5 +1,6 @@
 import XCTest
 
+@MainActor
 final class SettingsStoreTests: XCTestCase {
     private var directory: URL!
 

@@ -5,6 +5,7 @@ import SwiftUI
 /// The Settings window's view of the config file. Changes show at once and are
 /// written shortly after, so dragging a slider saves once rather than at every
 /// step.
+@MainActor
 @Observable
 final class SettingsStore {
     let file: URL

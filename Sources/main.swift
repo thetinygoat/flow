@@ -16,8 +16,12 @@ if ghostty_init(UInt(CommandLine.argc), CommandLine.unsafeArgv) != GHOSTTY_SUCCE
     exit(1)
 }
 
-let app = NSApplication.shared
-let appDelegate = AppDelegate()
-app.delegate = appDelegate
-app.setActivationPolicy(.regular)
-app.run()
+// Top-level code runs on the main thread, but Swift 5 mode does not treat it
+// as the main actor.
+MainActor.assumeIsolated {
+    let app = NSApplication.shared
+    let appDelegate = AppDelegate()
+    app.delegate = appDelegate
+    app.setActivationPolicy(.regular)
+    app.run()
+}

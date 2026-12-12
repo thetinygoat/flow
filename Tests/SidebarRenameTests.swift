@@ -2,7 +2,7 @@ import AppKit
 import XCTest
 
 @MainActor
-final class SidebarRenameTests: XCTestCase, @preconcurrency SidebarViewControllerDelegate {
+final class SidebarRenameTests: XCTestCase, SidebarViewControllerDelegate {
     private var runtime: GhosttyRuntime!
     private var store: WorkspaceStore!
     private var workspace: Workspace!
@@ -130,7 +130,7 @@ final class SidebarRenameTests: XCTestCase, @preconcurrency SidebarViewControlle
 }
 
 @MainActor
-final class TerminalWindowDelegateTests: XCTestCase, @preconcurrency TerminalWindowDelegate {
+final class TerminalWindowDelegateTests: XCTestCase, TerminalWindowDelegate {
     private var changes = 0
     private var saves = 0
     private var window: TerminalWindow!

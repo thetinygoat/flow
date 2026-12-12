@@ -5,6 +5,7 @@ import Sparkle
 /// Wires libghostty, the windows, and the app-wide pieces (menus,
 /// notifications, secure input, saving) together. Each window manages its own
 /// workspaces; this routes actions to the right one.
+@MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private var runtime: GhosttyRuntime!
     private var windows: [TerminalWindow] = []
@@ -136,31 +137,33 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             return event
         }
         NotificationCenter.default.addObserver(
-            forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main
-        ) { [weak self] _ in
-            guard let self else { return }
-            windows.compactMap(\.focusedSurface).forEach(markSeenIfInView)
-            telemetry.recordActivity()
-        }
-        // Flow stays active through a night's sleep, so a new day's first use
-        // can come without it becoming active again.
+            self, selector: #selector(appDidBecomeActive), name: NSApplication.didBecomeActiveNotification, object: nil)
         NSWorkspace.shared.notificationCenter.addObserver(
-            forName: NSWorkspace.screensDidWakeNotification, object: nil, queue: .main
-        ) { [weak self] _ in
-            guard NSApp.isActive else { return }
-            self?.telemetry.recordActivity()
-        }
-        // A menu command is for the terminal, so the palette is cancelled
-        // first. Editing commands belong to its search field, and the
-        // palette's own shortcuts step through it.
-        NotificationCenter.default.addObserver(forName: NSMenu.willSendActionNotification, object: nil, queue: nil) { [weak self] notification in
-            guard let action = (notification.userInfo?["MenuItem"] as? NSMenuItem)?.action,
-                !Self.actionsKeepingThePalette.contains(action)
-            else { return }
-            MainActor.assumeIsolated {
-                self?.keyWindow?.controller.commandPalette?.cancel()
-            }
-        }
+            self, selector: #selector(screensDidWake), name: NSWorkspace.screensDidWakeNotification, object: nil)
+        NotificationCenter.default.addObserver(
+            self, selector: #selector(menuWillSendAction(_:)), name: NSMenu.willSendActionNotification, object: nil)
+    }
+
+    @objc private func appDidBecomeActive() {
+        windows.compactMap(\.focusedSurface).forEach(markSeenIfInView)
+        telemetry.recordActivity()
+    }
+
+    /// Flow stays active through a night's sleep, so a new day's first use
+    /// can come without it becoming active again.
+    @objc private func screensDidWake() {
+        guard NSApp.isActive else { return }
+        telemetry.recordActivity()
+    }
+
+    /// A menu command is for the terminal, so the palette is cancelled
+    /// first, before the action is sent. Editing commands belong to its
+    /// search field, and the palette's own shortcuts step through it.
+    @objc private func menuWillSendAction(_ notification: Notification) {
+        guard let action = (notification.userInfo?["MenuItem"] as? NSMenuItem)?.action,
+            !Self.actionsKeepingThePalette.contains(action)
+        else { return }
+        keyWindow?.controller.commandPalette?.cancel()
     }
 
     private static let actionsKeepingThePalette: Set<Selector> = [
@@ -409,9 +412,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             return CommandPalette.recentFirst(CommandPalette.workspaces(in: window.store), recentlyFocused: window.store.recentlyFocused)
         case .agents:
             let items = ([window] + windows.filter { $0 !== window }).flatMap(paletteItems(in:))
-            let statuses = MainActor.assumeIsolated {
-                Dictionary(uniqueKeysWithValues: items.compactMap { item in agentSessions.status(of: item.terminal).map { (item.terminal, $0) } })
-            }
+            let statuses = Dictionary(
+                uniqueKeysWithValues: items.compactMap { item in agentSessions.status(of: item.terminal).map { (item.terminal, $0) } })
             return CommandPalette.agents(items, current: window.focusedSurface?.id, statuses: statuses)
         }
     }
@@ -421,7 +423,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func runningAgent(in terminal: UUID) -> String? {
-        MainActor.assumeIsolated { agentSessions.runningAgent(in: terminal) }
+        agentSessions.runningAgent(in: terminal)
     }
 
     private func makeSurface(id: UUID, workingDirectory: String?, workspace: UUID, startImmediately: Bool) -> TerminalSurfaceView {
@@ -440,7 +442,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// looks at it. Waiting stays until the agent moves on.
     private func markSeenIfInView(_ surface: TerminalSurfaceView) {
         guard window(containing: surface)?.isInView(surface) == true else { return }
-        MainActor.assumeIsolated { agentSessions.markSeen(surface.id) }
+        agentSessions.markSeen(surface.id)
         notifications.clear(for: surface.id)
     }
 
@@ -461,10 +463,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// their ids are never reused.
     private func forgetClosedTerminals() {
         updatePaletteItems()
-        MainActor.assumeIsolated {
-            for id in agentSessions.sessions.keys where surface(withID: id) == nil {
-                agentSessions.remove(id)
-            }
+        for id in agentSessions.sessions.keys where surface(withID: id) == nil {
+            agentSessions.remove(id)
         }
         notifications.clearClosed()
     }
@@ -712,18 +712,16 @@ extension AppDelegate: GhosttyRuntimeDelegate {
     func runtime(_ runtime: GhosttyRuntime, wantsNotification title: String, body: String, from surface: TerminalSurfaceView) {
         guard let window = window(containing: surface) else { return }
         let workspace = window.store.workspace(containing: surface)?.0
-        MainActor.assumeIsolated {
-            switch agentSessions.route(
-                notification: body, from: surface.id, workspaceID: workspace?.id,
-                cwd: surface.workingDirectory ?? "", at: Date())
-            {
-            case .event(let event):
-                agentSessions.apply(event)
-            case .ignore:
-                break
-            case .post:
-                notifications.post(title: title, body: body, subtitle: workspace?.name ?? "", from: surface.id)
-            }
+        switch agentSessions.route(
+            notification: body, from: surface.id, workspaceID: workspace?.id,
+            cwd: surface.workingDirectory ?? "", at: Date())
+        {
+        case .event(let event):
+            agentSessions.apply(event)
+        case .ignore:
+            break
+        case .post:
+            notifications.post(title: title, body: body, subtitle: workspace?.name ?? "", from: surface.id)
         }
     }
 

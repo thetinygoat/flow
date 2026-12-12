@@ -8,6 +8,7 @@ enum RenameOutcome: Equatable {
     case cancelled
 }
 
+@MainActor
 protocol SidebarViewControllerDelegate: AnyObject {
     func sidebar(_ sidebar: SidebarViewController, didSelect workspace: Workspace)
     func sidebar(_ sidebar: SidebarViewController, didFinishRenaming workspace: Workspace, with outcome: RenameOutcome)

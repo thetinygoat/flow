@@ -22,8 +22,9 @@ struct SourceRule {
         SourceRule(
             name: "MainActor.assumeIsolated",
             folders: ["Sources", "Tools"],
-            // Until AppDelegate is main-actor isolated (plan 4.1); then only libghostty's callbacks in GhosttyRuntime.swift.
-            allowed: ["Sources/AppDelegate.swift": 6],
+            // libghostty's C callbacks and the main-queue observers beside them, and
+            // top-level code, which Swift 5 mode does not treat as the main actor.
+            allowed: ["Sources/Ghostty/GhosttyRuntime.swift": 9, "Sources/main.swift": 1],
             violations: matches(#"MainActor\.assumeIsolated"#)
         ),
         SourceRule(

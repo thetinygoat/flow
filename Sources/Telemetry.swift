@@ -4,6 +4,7 @@ import Foundation
 /// itself whether it is the first activity of a day, week or month, so adding
 /// up the events gives the active installs and nothing links one event to the
 /// next.
+@MainActor
 final class Telemetry {
     private static let appKey = "A-EU-0714395921"
     private static let endpoint = URL(string: "https://eu.aptabase.com/api/v0/events")!

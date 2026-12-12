@@ -2,7 +2,7 @@ import AppKit
 import XCTest
 
 @MainActor
-final class TabBarTests: XCTestCase, @preconcurrency TabBarViewDelegate {
+final class TabBarTests: XCTestCase, TabBarViewDelegate {
     private var selected: [Int] = []
     private var closed: [Int] = []
 

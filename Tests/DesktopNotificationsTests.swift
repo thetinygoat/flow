@@ -1,6 +1,7 @@
 import UserNotifications
 import XCTest
 
+@MainActor
 final class DesktopNotificationsTests: XCTestCase {
     private let terminal = UUID()
 

@@ -1,6 +1,7 @@
 import AppKit
 import GhosttyKit
 
+@MainActor
 protocol TerminalSurfaceViewDelegate: AnyObject {
     func surfaceTitleDidChange(_ surface: TerminalSurfaceView)
     func surfaceDirectoryDidChange(_ surface: TerminalSurfaceView)

@@ -1,6 +1,7 @@
 import AppKit
 import GhosttyKit
 
+@MainActor
 protocol TerminalWindowDelegate: AnyObject {
     func terminalWindow(_ window: TerminalWindow, makeSurface id: UUID, in directory: String?, workspace: UUID, startImmediately: Bool) -> TerminalSurfaceView
     func terminalWindowDidChange(_ window: TerminalWindow)
@@ -12,6 +13,7 @@ protocol TerminalWindowDelegate: AnyObject {
 
 /// One window and the workspaces in it. Everything that happens inside a
 /// window — tabs, splits, zoom, switching and closing — goes through here.
+@MainActor
 final class TerminalWindow: NSObject, NSWindowDelegate {
     let store = WorkspaceStore()
     let controller: MainWindowController

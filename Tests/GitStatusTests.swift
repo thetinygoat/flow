@@ -1,5 +1,6 @@
 import XCTest
 
+@MainActor
 final class GitStatusTests: XCTestCase {
     func testCleanBranchWithUpstream() {
         let status = GitStatus(porcelain: "## main...origin/main [ahead 1]\n")

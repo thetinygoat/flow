@@ -44,18 +44,6 @@ enum Keybind: Equatable {
         guard case .bind(_, _, let action) = self else { return nil }
         return KeyboardShortcuts.command(for: action)
     }
-
-    /// What libghostty reads in place of a binding to one of Flow's actions:
-    /// the key press unbound, so no binding of Ghostty's runs before Flow's
-    /// menu. The first value takes the binding's place; the others unbind
-    /// the press's other spelling.
-    static func ghosttyValues(for value: String) -> [String]? {
-        guard let keybind = Keybind(value), keybind.command != nil,
-            case .bind(let trigger, let triggerText, _) = keybind
-        else { return nil }
-        let others = trigger.map { trigger in trigger.ghosttySpellings.filter { KeyTrigger($0) != trigger } } ?? []
-        return ["\(triggerText)=unbind"] + others.map { "\($0)=unbind" }
-    }
 }
 
 /// The keys of the commands Settings can change: their defaults, then the

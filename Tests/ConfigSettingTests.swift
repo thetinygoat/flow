@@ -93,7 +93,7 @@ final class ConfigSettingTests: XCTestCase {
         var fontSize: Float = 0
         XCTAssertTrue(ghostty_config_get(config.cValue, &fontSize, "font-size", 9))
         XCTAssertEqual(fontSize, 21)
-        XCTAssertEqual(GhosttyConfig(copying: config.cValue).diagnostics, config.diagnostics)
+        XCTAssertEqual(GhosttyConfig(copying: config.cValue, readFrom: config.copy).diagnostics, config.diagnostics)
     }
 
     func testChoicesReadGhosttysOtherSpellings() {

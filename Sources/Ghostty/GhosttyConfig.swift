@@ -8,12 +8,16 @@ enum GhosttyError: Error {
 /// Owns one `ghostty_config_t`, loaded from Flow's config file.
 final class GhosttyConfig {
     let cValue: ghostty_config_t
+    /// What libghostty read in place of the file, whose messages name it.
+    let copy: ConfigFile.GhosttyCopy?
 
     /// Without a file, the config holds Ghostty's defaults.
     init(file: URL? = ConfigFile.url, flowKeys: Set<String> = ConfigFile.flowKeys) throws {
         guard let config = ghostty_config_new() else { throw GhosttyError.apiFailed }
         if let file, FileManager.default.fileExists(atPath: file.path) {
-            ConfigFile.withGhosttyFile(for: file, flowKeys: flowKeys) { ghostty_config_load_file(config, $0.path) }
+            copy = ConfigFile.withGhosttyFile(for: file, flowKeys: flowKeys) { ghostty_config_load_file(config, $0.path) }
+        } else {
+            copy = nil
         }
         ghostty_config_load_recursive_files(config)
         ghostty_config_finalize(config)
@@ -26,8 +30,9 @@ final class GhosttyConfig {
 
     /// Takes a copy of a config libghostty owns, such as the one it sends when
     /// the light or dark theme takes effect.
-    init(copying config: ghostty_config_t) {
+    init(copying config: ghostty_config_t, readFrom copy: ConfigFile.GhosttyCopy?) {
         cValue = ghostty_config_clone(config)
+        self.copy = copy
     }
 
     deinit {
@@ -128,7 +133,8 @@ final class GhosttyConfig {
 
     var diagnostics: [String] {
         (0..<ghostty_config_diagnostics_count(cValue)).map { index in
-            ConfigFile.namingOriginal(String(cString: ghostty_config_get_diagnostic(cValue, UInt32(index)).message))
+            let message = String(cString: ghostty_config_get_diagnostic(cValue, UInt32(index)).message)
+            return copy?.namingOriginal(message) ?? message
         }
     }
 }

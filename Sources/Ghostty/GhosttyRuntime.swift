@@ -355,7 +355,7 @@ final class GhosttyRuntime {
         // A new app config arrives after each reload and when the light or
         // dark theme takes effect; Flow's own window colors follow it.
         case GHOSTTY_ACTION_CONFIG_CHANGE where surface == nil:
-            config = GhosttyConfig(copying: action.action.config_change.config)
+            config = GhosttyConfig(copying: action.action.config_change.config, readFrom: config.copy)
             onConfigChange?()
 
         case GHOSTTY_ACTION_CONFIG_CHANGE, GHOSTTY_ACTION_RENDERER_HEALTH, GHOSTTY_ACTION_COLOR_CHANGE, GHOSTTY_ACTION_PROGRESS_REPORT:

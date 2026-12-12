@@ -366,7 +366,8 @@ final class TerminalWindow: NSObject, NSWindowDelegate {
         delegate?.terminalWindowNeedsSave(self)
     }
 
-    func windowDidEndLiveResize(_ notification: Notification) {
+    /// Zoom, tiling and other apps resize windows without a live resize.
+    func windowDidResize(_ notification: Notification) {
         delegate?.terminalWindowNeedsSave(self)
     }
 

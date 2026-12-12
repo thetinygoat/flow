@@ -39,7 +39,7 @@ final class DesktopNotifications: NSObject, UNUserNotificationCenterDelegate {
             content.subtitle = subtitle
             content.body = body
             content.sound = silent ? nil : .default
-            content.userInfo = ["terminal": terminal.uuidString, "evenIfInView": evenIfInView]
+            content.userInfo = Self.userInfo(from: terminal, evenIfInView: evenIfInView)
             let id = key.map { "\($0).\(terminal.uuidString)" } ?? UUID().uuidString
             self.center.add(UNNotificationRequest(identifier: id, content: content, trigger: nil)) { error in
                 if let error {
@@ -66,6 +66,15 @@ final class DesktopNotifications: NSObject, UNUserNotificationCenterDelegate {
 
     /// The user may have brought the terminal into view while the
     /// notification was being posted, so it is checked again as it arrives.
+    static func userInfo(from terminal: UUID, evenIfInView: Bool) -> [AnyHashable: Any] {
+        ["terminal": terminal.uuidString, "evenIfInView": evenIfInView]
+    }
+
+    static func presentation(for userInfo: [AnyHashable: Any], isInView: (UUID) -> Bool) -> UNNotificationPresentationOptions {
+        let terminal = (userInfo["terminal"] as? String).flatMap(UUID.init(uuidString:))
+        return presentation(from: terminal, evenIfInView: userInfo["evenIfInView"] as? Bool ?? false, isInView: isInView)
+    }
+
     static func presentation(from terminal: UUID?, evenIfInView: Bool, isInView: (UUID) -> Bool) -> UNNotificationPresentationOptions {
         guard let terminal, !evenIfInView, isInView(terminal) else { return [.banner, .sound, .list] }
         return []
@@ -84,10 +93,9 @@ final class DesktopNotifications: NSObject, UNUserNotificationCenterDelegate {
         willPresent notification: UNNotification,
         withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void
     ) {
-        let terminal = Self.terminal(of: notification)
-        let evenIfInView = notification.request.content.userInfo["evenIfInView"] as? Bool ?? false
+        let userInfo = notification.request.content.userInfo
         DispatchQueue.main.async {
-            completionHandler(Self.presentation(from: terminal, evenIfInView: evenIfInView) { self.isInView?($0) == true })
+            completionHandler(Self.presentation(for: userInfo) { self.isInView?($0) == true })
         }
     }
 

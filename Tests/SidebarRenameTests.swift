@@ -179,7 +179,7 @@ final class TerminalWindowDelegateTests: XCTestCase, @preconcurrency TerminalWin
     func testMovingOrResizingTheWindowAsksForASave() throws {
         let nsWindow = try XCTUnwrap(window.window)
         NotificationCenter.default.post(name: NSWindow.didMoveNotification, object: nsWindow)
-        NotificationCenter.default.post(name: NSWindow.didEndLiveResizeNotification, object: nsWindow)
+        NotificationCenter.default.post(name: NSWindow.didResizeNotification, object: nsWindow)
         XCTAssertEqual(saves, 2)
         XCTAssertEqual(changes, 0)
     }

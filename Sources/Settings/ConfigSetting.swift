@@ -87,9 +87,9 @@ enum ConfigDuration {
         return total
     }
 
-    /// Far beyond any useful duration, and small enough that `format` can
-    /// count it in milliseconds without overflowing.
-    private static let maximumSeconds = Double(Int64.max / 1000)
+    /// About 30 million years: far beyond any useful duration, small enough
+    /// that `format` can count it in milliseconds, and exact as a `Double`.
+    private static let maximumSeconds: Double = 1e15
 
     private static func seconds(_ duration: Duration) -> Double {
         Double(duration.components.seconds) + Double(duration.components.attoseconds) / 1e18

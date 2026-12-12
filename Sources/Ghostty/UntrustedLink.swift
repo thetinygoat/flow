@@ -87,8 +87,8 @@ struct UntrustedLink: Equatable {
         if let url = URL(string: string), url.scheme != nil {
             // Other URLs stay byte for byte, since a handler may care about repeated slashes.
             normalized = url.isFileURL ? url.standardizedFileURL.resolvingSymlinksInPath().path : string
-        } else if string.hasPrefix("/") || string.hasPrefix("~") {
-            normalized = URL(filePath: NSString(string: string).expandingTildeInPath).standardizedFileURL.path
+        } else if case let expanded = NSString(string: string).expandingTildeInPath, expanded.hasPrefix("/") {
+            normalized = URL(filePath: expanded).standardizedFileURL.path
         } else {
             normalized = string
         }

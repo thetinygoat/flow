@@ -25,11 +25,14 @@ final class SearchBarTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(count.frame.width, count.intrinsicContentSize.width)
     }
 
-    func testAShortCountKeepsTheBarItsUsualWidth() {
+    func testTheBarKeepsItsWidthWhateverTheCount() {
         let bar = SearchBarView(frame: .zero)
-        bar.total = 12
-        bar.selected = 0
         let usual = bar.fittingSize.width
+        for (selected, total) in [(0, 1), (11, 99), (999, 1000), (199_999, 200_000)] {
+            bar.total = total
+            bar.selected = selected
+            XCTAssertEqual(bar.fittingSize.width, usual, "\(total)")
+        }
         bar.total = nil
         XCTAssertEqual(bar.fittingSize.width, usual)
     }

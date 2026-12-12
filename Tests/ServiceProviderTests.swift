@@ -2,6 +2,19 @@ import AppKit
 import XCTest
 
 final class ServiceProviderTests: XCTestCase {
+    private var existing: String!
+
+    override func setUpWithError() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        try Data().write(to: directory.appendingPathComponent("README.md"))
+        existing = directory.path
+    }
+
+    override func tearDownWithError() throws {
+        try FileManager.default.removeItem(atPath: existing)
+    }
+
     func testFoldersOpenAsThemselves() {
         let urls = [URL(fileURLWithPath: "/tmp/project", isDirectory: true)]
         XCTAssertEqual(ServiceProvider.directories(for: urls), ["/tmp/project/"])
@@ -34,14 +47,20 @@ final class ServiceProviderTests: XCTestCase {
     }
 
     func testAPathSelectedAsTextOpensIt() {
-        let result = opened { $0.setString("/tmp/project/README.md", forType: .string) }
-        XCTAssertEqual(result.directories, ["/tmp/project/"])
+        let result = opened { $0.setString(self.existing + "/README.md", forType: .string) }
+        XCTAssertEqual(result.directories, [existing + "/"])
         XCTAssertNil(result.error)
     }
 
     func testAHomePathSelectedAsTextOpensIt() {
-        let result = opened { $0.setString(" ~/project/\n", forType: .string) }
-        XCTAssertEqual(result.directories, [NSHomeDirectory() + "/project/"])
+        let result = opened { $0.setString(" ~/\n", forType: .string) }
+        XCTAssertEqual(result.directories, [NSHomeDirectory() + "/"])
+    }
+
+    func testAPathToNothingOpensNothing() {
+        let result = opened { $0.setString(self.existing + "/missing/README.md", forType: .string) }
+        XCTAssertEqual(result.directories, [])
+        XCTAssertNotNil(result.error)
     }
 
     func testAWebLinkOpensNothing() {

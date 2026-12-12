@@ -30,12 +30,12 @@ final class ServiceProvider: NSObject {
     }
 
     /// A path selected as text, such as one in a document or a terminal.
-    /// Only an absolute or `~` path counts, since there is no folder to
-    /// resolve a relative one against.
+    /// Only an absolute or `~` path to something that exists counts, since
+    /// there is no folder to resolve a relative one against.
     static func fileURL(fromText text: String) -> URL? {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         let path = NSString(string: trimmed).expandingTildeInPath
-        guard path.hasPrefix("/"), !path.contains("\n") else { return nil }
+        guard path.hasPrefix("/"), !path.contains("\n"), FileManager.default.fileExists(atPath: path) else { return nil }
         return trimmed.hasSuffix("/") ? URL(fileURLWithPath: path, isDirectory: true) : URL(fileURLWithPath: path)
     }
 

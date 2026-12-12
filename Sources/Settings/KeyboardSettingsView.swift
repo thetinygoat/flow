@@ -159,6 +159,10 @@ final class ShortcutRecorderView: NSView {
         }
     }
 
+    deinit {
+        NotificationCenter.default.removeObserver(self)
+    }
+
     @objc private func windowDidResignKey(_ notification: Notification) {
         guard isRecording, window?.firstResponder === self else { return }
         window?.makeFirstResponder(nil)

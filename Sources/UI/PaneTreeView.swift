@@ -234,7 +234,11 @@ private final class PaneSplitView: NSSplitView {
         }
 
         func splitViewDidResizeSubviews(_ notification: Notification) {
-            guard !owner.isApplyingRatio, owner.available > 0 else { return }
+            // AppKit also reports the panes it laid out from the ratio, which
+            // would store the ratio with the rounding taken on.
+            guard !owner.isApplyingRatio, owner.available > 0,
+                owner.dividerPosition != PaneTreeView.splitSizes(length: owner.length, ratio: owner.pane.ratio).first
+            else { return }
             let ratio = owner.dividerPosition / owner.available
             guard ratio != owner.pane.ratio else { return }
             owner.pane.ratio = ratio

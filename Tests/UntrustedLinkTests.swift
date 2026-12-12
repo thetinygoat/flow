@@ -96,6 +96,7 @@ final class UntrustedLinkTests: XCTestCase {
         XCTAssertEqual(UntrustedLink("example.com/\u{202E}x").displayString, "example.com/\\u{202E}x")
         XCTAssertEqual(UntrustedLink("~/a/../b.txt").displayString, NSHomeDirectory() + "/b.txt")
         XCTAssertEqual(UntrustedLink("/tmp/a/../b").displayString, "/tmp/b")
+        XCTAssertEqual(UntrustedLink("~nosuchuser999/x").displayString, "~nosuchuser999/x")
     }
 
     private func makeDirectory() throws -> URL {

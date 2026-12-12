@@ -61,15 +61,20 @@ def step(message):
 
 
 def run(*args, check=True, capture=False, quiet=False):
+    """quiet keeps the command's output off the terminal, unless it fails,
+    when its error output is part of the error."""
     result = subprocess.run(
         [str(arg) for arg in args],
         cwd=ROOT,
         text=True,
         stdout=subprocess.PIPE if capture or quiet else None,
-        stderr=subprocess.DEVNULL if quiet else None,
+        stderr=subprocess.PIPE if quiet else None,
     )
     if check and result.returncode != 0:
-        raise ReleaseError(f"{args[0]} failed (exit {result.returncode}): {' '.join(map(str, args))}")
+        message = f"{args[0]} failed (exit {result.returncode}): {' '.join(map(str, args))}"
+        if quiet and result.stderr and result.stderr.strip():
+            message += "\n" + result.stderr.strip()
+        raise ReleaseError(message)
     return result
 
 
@@ -170,6 +175,18 @@ end
 '''
 
 
+def ghosttykit_problem(built, checked_out, pinned):
+    """Why the libghostty in Vendor/ can't go into a release, or None. It
+    must have been built from what is checked out, and that must be the
+    commit the repository pins, with no local changes."""
+    if built != checked_out:
+        return "libghostty is out of date or unrecorded; rebuild it with scripts/build-ghosttykit.sh"
+    if checked_out != f"ghostty {pinned}":
+        return (f"libghostty was built from {checked_out.removeprefix('ghostty ')}, not the pinned, unmodified "
+                f"ghostty {pinned}; check out the pinned commit, drop local changes, and rebuild")
+    return None
+
+
 def asset_sha256(digest):
     algorithm, _, value = (digest or "").partition(":")
     if algorithm != "sha256" or not re.fullmatch(r"[0-9a-f]{64}", value):
@@ -235,11 +252,27 @@ def update_appcast(feed, version, build, url, length, signature, notes_url, hist
         _sparkle("edSignature"): signature,
     })
 
-    for stale in sorted(channel.findall("item"), key=_published, reverse=True)[FEED_KEEP:]:
+    for stale in stale_items(channel.findall("item")):
         channel.remove(stale)
 
     ET.indent(root)
     return ET.tostring(root, encoding="utf-8", xml_declaration=True)
+
+
+def stale_items(items):
+    """The entries past the newest FEED_KEEP, except the newest for each
+    minimum macOS, which is the last release people on that macOS can get."""
+    newest_first = sorted(items, key=_published, reverse=True)
+    kept_per_system = {}
+    for item in newest_first:
+        kept_per_system.setdefault(_minimum_system(item), item)
+    keep = set(map(id, newest_first[:FEED_KEEP])) | set(map(id, kept_per_system.values()))
+    return [item for item in newest_first if id(item) not in keep]
+
+
+def _minimum_system(item):
+    element = item.find(_sparkle("minimumSystemVersion"))
+    return element.text if element is not None else None
 
 
 # --- Steps ---
@@ -321,13 +354,22 @@ class Release:
             raise ReleaseError("create-dmg not found (npm install --global create-dmg)")
         if not shutil.which("gh"):
             raise ReleaseError("gh not found")
+        if not shutil.which("xcodegen"):
+            raise ReleaseError("xcodegen not found (brew install xcodegen)")
         if not succeeds("xcrun", "notarytool", "history", "--keychain-profile", NOTARY_PROFILE):
             raise ReleaseError(f"notarytool profile {NOTARY_PROFILE} is missing")
         if self.release_exists():
             raise ReleaseError(f"release {self.tag} already exists on GitHub; published releases are never replaced")
         stamp = ROOT / "Vendor" / "GhosttyKit.stamp"
-        if not stamp.exists() or stamp.read_text().strip() != output(ROOT / "scripts" / "ghosttykit-stamp.sh"):
-            raise ReleaseError("libghostty is out of date or unrecorded; rebuild it with scripts/build-ghosttykit.sh")
+        problem = ghosttykit_problem(
+            stamp.read_text().strip() if stamp.exists() else None,
+            output(ROOT / "scripts" / "ghosttykit-stamp.sh"),
+            output("git", "rev-parse", "HEAD:Vendor/ghostty"))
+        if problem:
+            raise ReleaseError(problem)
+        step("Running the tests")
+        # The app's tests and these scripts' own, as scripts/check.sh runs them.
+        run(ROOT / "scripts" / "check.sh")
         self.prepare_tag()
         print(f"signing as: {identity}")
         return identity

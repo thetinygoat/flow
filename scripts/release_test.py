@@ -12,6 +12,8 @@ from datetime import datetime, timedelta, timezone
 from release import (
     asset_sha256,
     FEED_KEEP,
+    ghosttykit_problem,
+    run,
     SPARKLE_NS,
     VERSION,
     ReleaseError,
@@ -28,7 +30,7 @@ from release import (
 START = datetime(2026, 1, 1, tzinfo=timezone.utc)
 
 
-def add(feed, build, version=None, now=START, signature="sig"):
+def add(feed, build, version=None, now=START, signature="sig", minimum_system="14.0"):
     return update_appcast(
         feed,
         version=version or f"0.{build}.0",
@@ -38,7 +40,7 @@ def add(feed, build, version=None, now=START, signature="sig"):
         signature=signature,
         notes_url=f"https://getflowterm.app/changelog/{build}.md",
         history_url="https://getflowterm.app/changelog/",
-        minimum_system="14.0",
+        minimum_system=minimum_system,
         now=now,
     )
 
@@ -146,6 +148,46 @@ class AppcastTests(unittest.TestCase):
         for n in range(FEED_KEEP + 3):
             feed = add(feed, n + 1, now=START + timedelta(days=n))
         self.assertEqual(sorted(builds(feed)), list(range(4, FEED_KEEP + 4)))
+
+    def test_keeps_the_last_release_for_an_older_macos(self):
+        feed = add(None, 1, now=START, minimum_system="15.0")
+        for n in range(1, 20):
+            feed = add(feed, n + 1, now=START + timedelta(days=n), minimum_system="26.0")
+        self.assertEqual(sorted(builds(feed)), [1] + list(range(21 - FEED_KEEP, 21)))
+
+    def test_keeps_only_the_newest_release_for_each_older_macos(self):
+        feed = None
+        for n in range(20):
+            feed = add(feed, n + 1, now=START + timedelta(days=n), minimum_system="15.0" if n < 3 else "26.0")
+        self.assertEqual(sorted(builds(feed)), [3] + list(range(21 - FEED_KEEP, 21)))
+
+
+class GhosttyKitTests(unittest.TestCase):
+    PINNED = "a" * 40
+
+    def test_accepts_a_build_of_the_pinned_clean_commit(self):
+        stamp = f"ghostty {self.PINNED}"
+        self.assertIsNone(ghosttykit_problem(stamp, stamp, self.PINNED))
+
+    def test_refuses_a_stale_or_missing_build(self):
+        self.assertIn("out of date", ghosttykit_problem(None, f"ghostty {self.PINNED}", self.PINNED))
+        self.assertIn("out of date", ghosttykit_problem(f"ghostty {'b' * 40}", f"ghostty {self.PINNED}", self.PINNED))
+
+    def test_refuses_another_commit_or_local_changes(self):
+        other = f"ghostty {'b' * 40}"
+        self.assertIn("not the pinned", ghosttykit_problem(other, other, self.PINNED))
+        dirty = f"ghostty {self.PINNED} dirty"
+        self.assertIn("not the pinned", ghosttykit_problem(dirty, dirty, self.PINNED))
+
+
+class RunTests(unittest.TestCase):
+    def test_a_quiet_failure_shows_its_error_output(self):
+        with self.assertRaises(ReleaseError) as caught:
+            run("sh", "-c", "echo b''oom >&2; exit 3", quiet=True)
+        self.assertTrue(str(caught.exception).endswith("\nboom"), str(caught.exception))
+
+    def test_a_quiet_success_stays_quiet(self):
+        self.assertEqual(run("sh", "-c", "echo fine >&2", quiet=True).returncode, 0)
 
 
 class CaskTests(unittest.TestCase):

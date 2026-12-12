@@ -222,6 +222,11 @@ final class SidebarViewController: NSViewController, NSTableViewDataSource, NSTa
             guard let self else { return }
             self.renaming = nil
             let exists = self.store.workspaces.contains { $0 === workspace }
+            // Reloads skipped the row while it was being renamed, and a
+            // cancelled rename changes nothing that would reload it now.
+            if exists, let row = self.row(of: workspace) {
+                self.tableView.reloadData(forRowIndexes: [row], columnIndexes: [0])
+            }
             self.delegate?.sidebar(self, didFinishRenaming: workspace, with: exists ? outcome : .cancelled)
         }
     }
@@ -617,6 +622,10 @@ private final class WorkspaceCellView: NSTableCellView, NSTextFieldDelegate {
         onRename = nil
         endRenaming(keepingName: false)
         completion(.cancelled)
+    }
+
+    deinit {
+        clickMonitor.map(NSEvent.removeMonitor)
     }
 
     func control(_ control: NSControl, textView: NSTextView, doCommandBy commandSelector: Selector) -> Bool {

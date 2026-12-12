@@ -398,13 +398,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func updatePaletteItems() {
         for window in windows {
             guard let palette = window.controller.commandPalette else { continue }
-            switch palette.mode {
-            case .workspaces:
-                palette.updateItems(CommandPalette.workspaces(in: window.store))
-            case .agents:
-                // Unfiltered, so a row whose agent has just ended stays until the palette closes.
-                palette.updateItems(windows.flatMap(paletteItems(in:)))
-            }
+            palette.updateItems(
+                CommandPalette.current(for: palette.mode, in: window.store, all: windows.map(\.store), agent: runningAgent(in:)))
         }
     }
 
@@ -422,9 +417,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func paletteItems(in window: TerminalWindow) -> [CommandPalette.Item] {
-        CommandPalette.items(in: window.store) { terminal in
-            MainActor.assumeIsolated { agentSessions.runningAgent(in: terminal) }
-        }
+        CommandPalette.items(in: window.store, agent: runningAgent(in:))
+    }
+
+    private func runningAgent(in terminal: UUID) -> String? {
+        MainActor.assumeIsolated { agentSessions.runningAgent(in: terminal) }
     }
 
     private func makeSurface(id: UUID, workingDirectory: String?, workspace: UUID, startImmediately: Bool) -> TerminalSurfaceView {

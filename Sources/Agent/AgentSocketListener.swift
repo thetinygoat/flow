@@ -47,7 +47,9 @@ final class AgentSocketListener {
         // The socket exists with the default mode until the chmod below, so
         // only the owner may reach the directory it is made in.
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
-        guard chmod(directory.path, 0o700) == 0 else { throw POSIXError.current }
+        if chmod(directory.path, 0o700) != 0 {
+            logger.error("agent socket: could not restrict \(directory.path, privacy: .public): \(String(cString: strerror(errno)), privacy: .public)")
+        }
         unlink(path)
         guard let fd = UnixSocket.make() else { throw POSIXError.current }
         guard let bound = UnixSocket.withAddress(path, { bind(fd, $0, $1) }) else {

@@ -361,6 +361,30 @@ final class CommandPaletteTests: XCTestCase {
         XCTAssertEqual(CommandPalette.refreshed(rows, with: current).map(\.subtitle), ["vim"])
     }
 
+    func testEachModeIsRefreshedFromWhatItLists() {
+        let own = TestStore(), other = TestStore()
+        let vim = FakeLeaf("vim"), logs = FakeLeaf("logs")
+        own.addWorkspace(customName: "api").add(TestTab(leaf: vim))
+        other.addWorkspace(customName: "web").add(TestTab(leaf: logs))
+        let workspaces = CommandPalette.current(for: .workspaces, in: own, all: [own, other])
+        XCTAssertEqual(workspaces.map(\.title), ["api"])
+        XCTAssertEqual(workspaces.map(\.subtitle), ["vim"])
+        let agents = CommandPalette.current(for: .agents, in: own, all: [own, other]) { $0 == vim.id ? "claude" : nil }
+        XCTAssertEqual(agents.map(\.title), ["vim", "logs"], "every window's terminals, with or without an agent")
+        XCTAssertEqual(agents.map(\.agent), ["claude", nil])
+    }
+
+    /// What the old refresh did: replace each row by the tab or pane row
+    /// with the same terminal.
+    func testMatchingByTerminalTurnedAWorkspaceRowIntoAPaneRow() {
+        let store = TestStore()
+        store.addWorkspace(customName: "api").add(TestTab(leaf: FakeLeaf("vim")))
+        let rows = CommandPalette.workspaces(in: store)
+        let byTerminal = Dictionary(uniqueKeysWithValues: CommandPalette.items(in: store).map { ($0.terminal, $0) })
+        XCTAssertEqual(rows.compactMap { byTerminal[$0.terminal] }.map(\.title), ["vim"])
+        XCTAssertEqual(CommandPalette.refreshed(rows, with: CommandPalette.current(for: .workspaces, in: store, all: [store])).map(\.title), ["api"])
+    }
+
     func testRefreshingKeepsOrderUpdatesAndDrops() {
         var a = item("a"), b = item("b")
         let c = item("c"), d = item("d")

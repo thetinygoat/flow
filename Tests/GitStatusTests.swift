@@ -326,13 +326,13 @@ final class GitStatusTests: XCTestCase {
 
     func testAChildThatIgnoresTerminateIsKilled() {
         let started = Date()
-        XCTAssertNil(GitStatusMonitor.output(of: "/bin/sh", ["-c", "trap '' TERM; sleep 30"], timeout: 0.3))
+        XCTAssertNil(GitStatusMonitor.output(of: "/bin/sh", ["-c", "trap '' TERM; sleep 5"], timeout: 0.3))
         XCTAssertLessThan(Date().timeIntervalSince(started), 2)
     }
 
     func testAGrandchildHoldingThePipeDoesNotHoldTheRead() {
         let started = Date()
-        _ = GitStatusMonitor.output(of: "/bin/sh", ["-c", "sleep 30 & echo hi"], timeout: 0.3)
+        _ = GitStatusMonitor.output(of: "/bin/sh", ["-c", "sleep 5 & echo hi"], timeout: 0.3)
         XCTAssertLessThan(Date().timeIntervalSince(started), 2)
     }
 

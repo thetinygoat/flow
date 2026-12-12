@@ -65,6 +65,18 @@ enum CommandPalette {
         }
     }
 
+    /// What an open palette is refreshed from: the workspaces palette from
+    /// its own window, the agents palette from every window's terminals,
+    /// unfiltered, so a row whose agent has just ended stays until it closes.
+    static func current<Leaf>(
+        for mode: Mode, in own: WorkspaceStoreModel<Leaf>, all: [WorkspaceStoreModel<Leaf>], agent: (UUID) -> String? = { _ in nil }
+    ) -> [Item] {
+        switch mode {
+        case .workspaces: workspaces(in: own)
+        case .agents: all.flatMap { items(in: $0, agent: agent) }
+        }
+    }
+
     /// `items` as they are now in `current`, in their own order. Rows whose
     /// id is no longer in `current` are dropped; rows `current` adds are not
     /// shown, so the list does not move under the user.

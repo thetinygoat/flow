@@ -46,6 +46,12 @@ final class SidebarRenameTests: XCTestCase, @preconcurrency SidebarViewControlle
         return try XCTUnwrap(fields(in: sidebar.view).first, "no field being edited")
     }
 
+    private func renamingCell() throws -> NSTableCellView {
+        var view: NSView? = try field()
+        while let current = view, !(current is NSTableCellView) { view = current.superview }
+        return try XCTUnwrap(view as? NSTableCellView)
+    }
+
     private func type(_ text: String) throws {
         let editor = try XCTUnwrap(try field().currentEditor() as? NSTextView)
         editor.string = text
@@ -99,5 +105,72 @@ final class SidebarRenameTests: XCTestCase, @preconcurrency SidebarViewControlle
         window.layoutIfNeeded()
         sidebar.beginRename(of: workspace)
         XCTAssertNoThrow(try field())
+    }
+
+    func testACellLeavingItsWindowMidRenameCancelsOnce() throws {
+        sidebar.beginRename(of: workspace)
+        try type("ap")
+        let cell = try renamingCell()
+        cell.viewWillMove(toWindow: nil)
+        cell.viewWillMove(toWindow: nil)
+        XCTAssertEqual(outcomes, [.cancelled])
+
+        sidebar.beginRename(of: workspace)
+        try type("api")
+        window.makeFirstResponder(nil)
+        XCTAssertEqual(outcomes, [.cancelled, .renamed("api")])
+    }
+
+    func testAReusedCellMidRenameCancels() throws {
+        sidebar.beginRename(of: workspace)
+        let cell = try renamingCell()
+        cell.prepareForReuse()
+        XCTAssertEqual(outcomes, [.cancelled])
+    }
+}
+
+@MainActor
+final class TerminalWindowRenameTests: XCTestCase, @preconcurrency TerminalWindowDelegate {
+    private var changes = 0
+    private var window: TerminalWindow!
+    private var workspace: Workspace!
+
+    override func setUpWithError() throws {
+        _ = NSApplication.shared
+        XCTAssertTrue(TestGhostty.initialized)
+        let config = try GhosttyConfig(file: nil)
+        window = TerminalWindow(frame: nil, config: { config })
+        window.delegate = self
+        workspace = window.store.addWorkspace(customName: "old")
+        changes = 0
+    }
+
+    override func tearDown() {
+        window.window?.close()
+        window = nil
+        super.tearDown()
+    }
+
+    func terminalWindow(_ window: TerminalWindow, makeSurface id: UUID, in directory: String?, workspace: UUID, startImmediately: Bool)
+        -> TerminalSurfaceView
+    {
+        fatalError("not used")
+    }
+    func terminalWindowDidChange(_ window: TerminalWindow) { changes += 1 }
+    func terminalWindowWillClose(_ window: TerminalWindow) {}
+
+    func testACancelledRenameChangesNothing() {
+        window.sidebar(window.controller.sidebar, didFinishRenaming: workspace, with: .cancelled)
+        XCTAssertEqual(changes, 0)
+        XCTAssertEqual(workspace.customName, "old")
+    }
+
+    func testRenamingAndClearingNotifyOnce() {
+        window.sidebar(window.controller.sidebar, didFinishRenaming: workspace, with: .renamed("api"))
+        XCTAssertEqual(changes, 1)
+        XCTAssertEqual(workspace.customName, "api")
+        window.sidebar(window.controller.sidebar, didFinishRenaming: workspace, with: .cleared)
+        XCTAssertEqual(changes, 2)
+        XCTAssertNil(workspace.customName)
     }
 }

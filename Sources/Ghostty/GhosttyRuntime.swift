@@ -37,7 +37,10 @@ final class GhosttyRuntime {
     private(set) var config: GhosttyConfig
     /// Loaded and reloaded with the config, from the same file.
     private(set) var options: FlowOptions
-    private(set) var app: ghostty_app_t!
+    let app: ghostty_app_t
+    /// What libghostty holds as its userdata. It outlives a queued wakeup,
+    /// which may arrive after the runtime has gone.
+    private let handle: Handle
     private let surfaces = NSHashTable<TerminalSurfaceView>.weakObjects()
     private var observers: [NSObjectProtocol] = []
     private var appearanceObserver: NSKeyValueObservation?
@@ -49,12 +52,19 @@ final class GhosttyRuntime {
         config = try GhosttyConfig(file: configFile)
         options = FlowOptions(file: configFile)
 
+        let handle = Handle()
+        self.handle = handle
         var runtimeConfig = ghostty_runtime_config_s(
-            userdata: Unmanaged.passUnretained(self).toOpaque(),
+            userdata: Unmanaged.passUnretained(handle).toOpaque(),
             supports_selection_clipboard: true,
             wakeup_cb: { userdata in
-                let runtime = Unmanaged<GhosttyRuntime>.fromOpaque(userdata!).takeUnretainedValue()
-                DispatchQueue.main.async { ghostty_app_tick(runtime.app) }
+                let handle = Unmanaged<Handle>.fromOpaque(userdata!).takeUnretainedValue()
+                DispatchQueue.main.async {
+                    MainActor.assumeIsolated {
+                        guard let runtime = handle.runtime else { return }
+                        ghostty_app_tick(runtime.app)
+                    }
+                }
             },
             action_cb: { app, target, action in
                 MainActor.assumeIsolated { GhosttyRuntime.dispatch(app: app!, target: target, action: action) }
@@ -87,6 +97,7 @@ final class GhosttyRuntime {
             throw GhosttyError.apiFailed
         }
         self.app = app
+        handle.runtime = self
         ghostty_app_set_focus(app, NSApp.isActive)
 
         let center = NotificationCenter.default
@@ -128,10 +139,13 @@ final class GhosttyRuntime {
         }
     }
 
+    /// Started terminals hold their runtime, so by now none is left to free
+    /// its surface into a freed app.
     deinit {
         observers.forEach(NotificationCenter.default.removeObserver)
-        // Unset when ghostty_app_new failed and the initializer threw.
-        if let app { ghostty_app_free(app) }
+        let outlived = !surfaces.allObjects.isEmpty
+        assert(!outlived, "a terminal outlived its runtime")
+        ghostty_app_free(app)
     }
 
     var needsConfirmQuit: Bool {
@@ -158,7 +172,7 @@ final class GhosttyRuntime {
     // MARK: Actions
 
     private static func dispatch(app: ghostty_app_t, target: ghostty_target_s, action: ghostty_action_s) -> Bool {
-        let runtime = Unmanaged<GhosttyRuntime>.fromOpaque(ghostty_app_userdata(app)!).takeUnretainedValue()
+        guard let runtime = Unmanaged<Handle>.fromOpaque(ghostty_app_userdata(app)!).takeUnretainedValue().runtime else { return false }
         let surface: TerminalSurfaceView? =
             target.tag == GHOSTTY_TARGET_SURFACE
             ? TerminalSurfaceView.from(surface: target.target.surface)
@@ -400,4 +414,10 @@ extension ghostty_action_secure_input_e {
         default: !current
         }
     }
+}
+
+/// libghostty's reference to a runtime, which no longer leads anywhere once
+/// the runtime has gone.
+private final class Handle: @unchecked Sendable {
+    weak var runtime: GhosttyRuntime?
 }

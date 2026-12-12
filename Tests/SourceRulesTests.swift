@@ -24,7 +24,7 @@ struct SourceRule {
             folders: ["Sources", "Tools"],
             // libghostty's C callbacks and the main-queue observers beside them, and
             // top-level code, which Swift 5 mode does not treat as the main actor.
-            allowed: ["Sources/Ghostty/GhosttyRuntime.swift": 9, "Sources/main.swift": 1],
+            allowed: ["Sources/Ghostty/GhosttyRuntime.swift": 10, "Sources/main.swift": 1],
             violations: matches(#"MainActor\.assumeIsolated"#)
         ),
         SourceRule(

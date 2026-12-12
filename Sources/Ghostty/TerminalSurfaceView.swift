@@ -53,7 +53,8 @@ struct TerminalSurfaceConfiguration {
 final class TerminalSurfaceView: NSView {
     let id: UUID
     weak var delegate: TerminalSurfaceViewDelegate?
-    private(set) weak var runtime: GhosttyRuntime?
+    /// Held, so the runtime's app outlives this terminal's surface.
+    private(set) var runtime: GhosttyRuntime?
     private(set) var surface: ghostty_surface_t?
     /// Unopened restored panes need their identity and directory, but no shell or renderer.
     private var pendingConfiguration: TerminalSurfaceConfiguration?

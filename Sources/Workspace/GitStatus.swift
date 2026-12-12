@@ -136,17 +136,6 @@ final class GitStatusMonitor {
     /// others. Each directory's repository is looked up once, until
     /// `forgetDirectories`.
     func watch(_ directories: [String]) {
-        include(directories)
-        let current = Set(directories.compactMap { repositories[$0] ?? nil })
-        for repository in watched.keys where !current.contains(repository) {
-            watched.removeValue(forKey: repository)
-        }
-    }
-
-    /// Also watches the repositories behind `directories`, leaving the rest
-    /// watched until the next `watch`. For directories shown only for a
-    /// moment, whose repositories are likely to be shown again.
-    func include(_ directories: [String]) {
         for directory in directories {
             if !repositories.keys.contains(directory) {
                 repositories[directory] = GitRepository(containing: directory)
@@ -154,6 +143,10 @@ final class GitStatusMonitor {
             if let repository = repositories[directory] ?? nil {
                 startWatching(repository)
             }
+        }
+        let current = Set(directories.compactMap { repositories[$0] ?? nil })
+        for repository in watched.keys where !current.contains(repository) {
+            watched.removeValue(forKey: repository)
         }
     }
 

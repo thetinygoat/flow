@@ -17,11 +17,11 @@ final class CommandPaletteTests: XCTestCase {
         store.addWorkspace(customName: "web").add(TestTab(leaf: d))
 
         let items = CommandPalette.items(in: store)
-        XCTAssertEqual(items.map { "\($0.title) | \($0.detail) | \($0.workspace) | \($0.location)" }, [
-            "vim | /src/api | api | api › Tab 1",
-            "/src/api |  | api | api › Tab 2 › Left",
-            "logs |  | api | api › Tab 2 › Right",
-            "zsh |  | web | web › Tab 1",
+        XCTAssertEqual(items.map { "\($0.title) | \($0.subtitle) | \($0.detail) | \($0.location)" }, [
+            "vim | api | /src/api | api › Tab 1",
+            "/src/api | api |  | api › Tab 2 › Left",
+            "logs | api |  | api › Tab 2 › Right",
+            "zsh | web |  | web › Tab 1",
         ])
         XCTAssertEqual(items.map(\.terminal), [a, b, c, d].map(\.id))
     }
@@ -48,37 +48,6 @@ final class CommandPaletteTests: XCTestCase {
         store.addWorkspace(customName: "x").add(TestTab(leaf: FakeLeaf(workingDirectory: home + "/src")))
         store.addWorkspace(customName: "y").add(TestTab(leaf: FakeLeaf()))
         XCTAssertEqual(CommandPalette.items(in: store).map { "\($0.title) | \($0.detail)" }, ["vim | ~/src", "~/src | ", "Terminal | "])
-    }
-
-    func testDrawsTheTabSplitWithTheItemsPaneHighlighted() {
-        let store = TestStore()
-        let a = FakeLeaf("a"), b = FakeLeaf("b"), c = FakeLeaf("c")
-        let tab = TestTab(leaf: a)
-        tab.panes.split(a, direction: .right, with: b)
-        tab.panes.split(b, direction: .down, with: c)
-        store.addWorkspace().add(tab)
-
-        let panes = CommandPalette.items(in: store)
-        XCTAssertEqual(panes.map(\.location), ["~ › Tab 1 › Left", "~ › Tab 1 › Top right", "~ › Tab 1 › Bottom right"])
-        XCTAssertEqual(panes.map(\.layout.highlighted), [0, 1, 2])
-        XCTAssertEqual(panes[0].layout.frames, [
-            CGRect(x: 0, y: 0, width: 0.5, height: 1),
-            CGRect(x: 0.5, y: 0, width: 0.5, height: 0.5),
-            CGRect(x: 0.5, y: 0.5, width: 0.5, height: 0.5),
-        ])
-    }
-
-    func testTagsPanesOfAZoomedTab() {
-        let store = TestStore()
-        let a = FakeLeaf("a"), b = FakeLeaf("b"), c = FakeLeaf("c")
-        let tab = TestTab(leaf: a)
-        tab.panes.split(a, direction: .right, with: b)
-        store.addWorkspace().add(tab)
-        store.addWorkspace().add(TestTab(leaf: c))
-        XCTAssertEqual(CommandPalette.items(in: store).map(\.layout.zoom), [nil, nil, nil])
-
-        tab.panes.toggleZoom(b)
-        XCTAssertEqual(CommandPalette.items(in: store).map(\.layout.zoom), [.hidden, .zoomed, nil])
     }
 
     // MARK: Pane names
@@ -186,13 +155,12 @@ final class CommandPaletteTests: XCTestCase {
         let web = store.addWorkspace(customName: "web")
         web.add(TestTab(leaf: FakeLeaf("zsh")))
         let items = CommandPalette.workspaces(in: store)
-        XCTAssertEqual(items.map { "\($0.title) | \($0.detail)" }, ["api | /src/api", "web | "])
+        XCTAssertEqual(items.map { "\($0.title) | \($0.subtitle)" }, ["api | vim", "web | zsh"])
         XCTAssertEqual(items[0].terminal, a.id)
         XCTAssertEqual(items[0].terminals, [a, b, c].map(\.id))
 
         api.select(split)
         XCTAssertEqual(CommandPalette.workspaces(in: store)[0].terminal, c.id)
-        XCTAssertEqual(CommandPalette.workspaces(in: store)[0].layout.highlighted, 1)
     }
 
     func testAWorkspaceRanksByItsMostRecentlyFocusedTerminal() {
@@ -377,8 +345,7 @@ final class CommandPaletteTests: XCTestCase {
 
     private func item(_ title: String, location: String = "") -> Item {
         let terminal = UUID()
-        return Item(terminal: terminal, terminals: [terminal], title: title, detail: "", workspace: "", location: location,
-             layout: .init(frames: [CGRect(x: 0, y: 0, width: 1, height: 1)], highlighted: 0))
+        return Item(terminal: terminal, terminals: [terminal], title: title, subtitle: "", location: location)
     }
 }
 
@@ -387,8 +354,7 @@ final class CommandPaletteViewTests: XCTestCase {
     private func items(_ count: Int) -> [CommandPalette.Item] {
         (0..<count).map { index in
             let terminal = UUID()
-            return CommandPalette.Item(terminal: terminal, terminals: [terminal], title: "\(index)", detail: "", workspace: "", location: "",
-                                layout: .init(frames: [CGRect(x: 0, y: 0, width: 1, height: 1)], highlighted: 0))
+            return CommandPalette.Item(terminal: terminal, terminals: [terminal], title: "\(index)", subtitle: "")
         }
     }
 
@@ -406,49 +372,43 @@ final class CommandPaletteViewTests: XCTestCase {
         items[0].title = "apiary"
         items[1].title = "api"
         let (current, api) = (items[0], items[1])
-        let palette = CommandPaletteView(.places, items: items, current: current.terminal, agentIndicator: { _ in nil })
-        var selected: [UUID?] = []
-        palette.onSelect = { selected.append($0?.terminal) }
+        let palette = CommandPaletteView(.workspaces, items: items, current: current.terminal, agentIndicator: { _ in nil })
         try type("api", in: palette)
-        XCTAssertEqual(selected, [api.terminal], "the terminal in view matches too, but less well")
+        XCTAssertEqual(palette.selectedTerminal, api.terminal, "the terminal in view matches too, but less well")
         try type("", in: palette)
-        XCTAssertEqual(selected, [api.terminal, current.terminal])
+        XCTAssertEqual(palette.selectedTerminal, current.terminal)
     }
 
     func testStartsOnTheTerminalInViewSoSteppingOnceGoesToTheNext() {
         let items = items(3)
         let palette = CommandPaletteView(.agents, items: items, current: items[0].terminal, agentIndicator: { _ in nil })
-        var selected: [UUID?] = []
-        palette.onSelect = { selected.append($0?.terminal) }
+        XCTAssertEqual(palette.selectedTerminal, items[0].terminal)
         palette.selectNext()
-        XCTAssertEqual(selected, [items[1].terminal])
+        XCTAssertEqual(palette.selectedTerminal, items[1].terminal)
     }
 
     func testStartsOnNothingWhenTheTerminalInViewIsNotListed() {
         let items = items(3)
         let palette = CommandPaletteView(.agents, items: items, current: UUID(), agentIndicator: { _ in nil })
-        var selected: [UUID?] = []
-        palette.onSelect = { selected.append($0?.terminal) }
+        XCTAssertNil(palette.selectedTerminal)
         palette.selectNext()
-        XCTAssertEqual(selected, [items[0].terminal])
+        XCTAssertEqual(palette.selectedTerminal, items[0].terminal)
     }
 
     func testItemsFollowOtherWindowsWithoutMovingTheSelection() {
         let items = items(3)
         var current = Dictionary(uniqueKeysWithValues: items.map { ($0.terminal, $0) })
-        let palette = CommandPaletteView(.places, items: items, current: items[0].terminal, agentIndicator: { _ in nil })
-        var selected: [UUID?] = []
-        palette.onSelect = { selected.append($0?.terminal) }
+        let palette = CommandPaletteView(.workspaces, items: items, current: items[0].terminal, agentIndicator: { _ in nil })
         palette.selectNext()
-        XCTAssertEqual(selected, [items[1].terminal])
+        XCTAssertEqual(palette.selectedTerminal, items[1].terminal)
 
         current[items[2].terminal] = nil
         current[items[1].terminal]?.location = "Tab 1"
         palette.updateItems { current[$0.terminal] }
-        XCTAssertEqual(selected, [items[1].terminal], "still on its item, so nothing new to preview")
+        XCTAssertEqual(palette.selectedTerminal, items[1].terminal, "still on its item")
 
         current[items[1].terminal] = nil
         palette.updateItems { current[$0.terminal] }
-        XCTAssertEqual(selected, [items[1].terminal, items[0].terminal], "back on the terminal in view")
+        XCTAssertEqual(palette.selectedTerminal, items[0].terminal, "back on the terminal in view")
     }
 }

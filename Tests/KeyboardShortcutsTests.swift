@@ -14,9 +14,9 @@ final class KeyboardShortcutsTests: XCTestCase {
 
     func testTheListShowsTheKeysInEffect() {
         XCTAssertEqual(KeyboardShortcuts.current(.defaults), KeyboardShortcuts.all)
-        let bindings = KeyBindings(document: ConfigDocument("keybind = alt+super+p=toggle_command_palette\nkeybind = super+i=unbind\n"))
+        let bindings = KeyBindings(document: ConfigDocument("keybind = alt+super+p=toggle_workspace_palette\nkeybind = super+i=unbind\n"))
         let rows = KeyboardShortcuts.current(bindings).flatMap(\.shortcuts)
-        XCTAssertEqual(rows.first { $0.title == "Go back to the previous tab or pane" }?.keys, ["⌥", "⌘", "P", "P"])
+        XCTAssertEqual(rows.first { $0.title == "Go back to the previous workspace" }?.keys, ["⌥", "⌘", "P", "P"])
         XCTAssertFalse(rows.contains { $0.title == "Go to an agent" })
         XCTAssertFalse(rows.contains { $0.title == "Go to the agent waiting longest" })
     }

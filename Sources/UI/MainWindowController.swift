@@ -109,8 +109,8 @@ final class MainWindowController: NSWindowController {
     }
 
     /// Re-reads the store and updates the sidebar, tab strip, and window title.
-    func refresh(isPreview: Bool = false) {
-        sidebar.reload(isPreview: isPreview)
+    func refresh() {
+        sidebar.reload()
         terminalArea.show(store.selected)
         updateWindowTitle()
     }
@@ -121,8 +121,11 @@ final class MainWindowController: NSWindowController {
     }
 
     func titleDidChange(of surface: TerminalSurfaceView) {
-        guard let workspace = store.selected,
-              workspace.tabs.contains(where: { $0.panes.surfaces.contains { $0 === surface } }) else { return }
+        guard let workspace = store.workspaces.first(where: { workspace in
+            workspace.tabs.contains { $0.panes.surfaces.contains { $0 === surface } }
+        }) else { return }
+        sidebar.updateTitle(for: workspace)
+        guard workspace === store.selected else { return }
         terminalArea.reloadTabs()
         updateWindowTitle()
     }

@@ -74,6 +74,8 @@ final class PaneCardView: NSView {
         layer?.cornerRadius = Self.cornerRadius
         layer?.masksToBounds = true
         header.onAction = { [weak self] action in self?.onAction?(action) }
+        header.showsLock = surface.indicatesSecureInput
+        surface.onSecureInputIndication = { [weak self] indicates in self?.header.showsLock = indicates }
         addSubview(header)
         addSubview(surface)
         updateHeader()
@@ -155,6 +157,7 @@ private final class PaneHeaderView: NSView {
     var onAction: ((PaneCardView.Action) -> Void)?
     private let icon = NSImageView(image: NSImage(systemSymbolName: "terminal", accessibilityDescription: nil)!)
     private let label = NSTextField(labelWithString: "")
+    private let lock = NSImageView(image: NSImage(systemSymbolName: "lock.fill", accessibilityDescription: "Secure keyboard entry is on")!)
     private var actions: [(button: NSButton, action: PaneCardView.Action)] = []
     private lazy var zoomButton = button(symbol: "arrow.up.left.and.arrow.down.right", description: "Zoom Split", action: .toggleZoom)
     private lazy var buttons = NSStackView(views: [
@@ -176,11 +179,16 @@ private final class PaneHeaderView: NSView {
         didSet { buttons.isHidden = !showsButtons }
     }
 
+    var showsLock = false {
+        didSet { lock.isHidden = !showsLock }
+    }
+
     var isZoomed = false {
         didSet {
             zoomButton.image = NSImage(systemSymbolName: isZoomed ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right",
                                        accessibilityDescription: isZoomed ? "Show All Panes" : "Zoom Split")
             zoomButton.toolTip = isZoomed ? "Show All Panes" : "Zoom Split"
+            updateColors()
         }
     }
 
@@ -208,7 +216,15 @@ private final class PaneHeaderView: NSView {
         label.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         buttons.spacing = 0
         buttons.isHidden = true
-        for view in [icon, label, buttons] {
+        lock.symbolConfiguration = .init(pointSize: 11, weight: .regular)
+        lock.toolTip = "Secure keyboard entry is on"
+        lock.isHidden = true
+        // As wide as a button, so the lock keeps the buttons' spacing beside
+        // them and their distance from the edge without them.
+        lock.widthAnchor.constraint(equalToConstant: 22).isActive = true
+        let trailing = NSStackView(views: [lock, buttons])
+        trailing.spacing = 0
+        for view in [icon, label, trailing] {
             view.translatesAutoresizingMaskIntoConstraints = false
             addSubview(view)
         }
@@ -217,9 +233,9 @@ private final class PaneHeaderView: NSView {
             icon.centerYAnchor.constraint(equalTo: centerYAnchor),
             label.leadingAnchor.constraint(equalTo: icon.trailingAnchor, constant: 5),
             label.centerYAnchor.constraint(equalTo: centerYAnchor),
-            buttons.leadingAnchor.constraint(greaterThanOrEqualTo: label.trailingAnchor, constant: 8),
-            buttons.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -4),
-            buttons.centerYAnchor.constraint(equalTo: centerYAnchor),
+            trailing.leadingAnchor.constraint(greaterThanOrEqualTo: label.trailingAnchor, constant: 8),
+            trailing.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -4),
+            trailing.centerYAnchor.constraint(equalTo: centerYAnchor),
         ])
         updateColors()
     }
@@ -253,9 +269,11 @@ private final class PaneHeaderView: NSView {
         let secondary = colors?.secondaryText ?? .secondaryLabelColor
         label.textColor = isFocusedPane ? text : secondary
         icon.contentTintColor = secondary
+        lock.contentTintColor = secondary
         for case let button as NSButton in buttons.arrangedSubviews {
             button.contentTintColor = secondary
         }
+        if isZoomed { zoomButton.contentTintColor = colors?.accent ?? .controlAccentColor }
     }
 
     override func mouseDown(with event: NSEvent) {

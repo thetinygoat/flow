@@ -49,7 +49,7 @@ enum Keybind: Equatable {
     /// menu. The first value takes the binding's place; the others unbind
     /// the press's other spelling.
     static func ghosttyValues(for value: String) -> [String]? {
-        guard let keybind = Keybind(value), keybind.command?.isFlows == true,
+        guard let keybind = Keybind(value), keybind.command != nil,
               case .bind(let trigger, let triggerText, _) = keybind else { return nil }
         let others = trigger.map { trigger in trigger.ghosttySpellings.filter { KeyTrigger($0) != trigger } } ?? []
         return ["\(triggerText)=unbind"] + others.map { "\($0)=unbind" }
@@ -77,7 +77,7 @@ struct KeyBindings: Equatable {
             }
             guard let trigger else { continue }
             keys = keys.filter { $0.value.press != trigger.press }
-            if let command = keybind.command, !(line.isIncluded && command.isFlows) {
+            if let command = keybind.command, !line.isIncluded {
                 keys[command.action] = trigger
             }
         }
@@ -114,8 +114,7 @@ extension ConfigDocument {
         resetShortcut(for: command)
         let current = KeyBindings(document: self, includes: includes).shortcut(for: command.action)
         guard current?.press != key?.press else { return }
-        // Ghostty keeps every key bound to its action until it is unbound.
-        if let current, key == nil || !command.isFlows {
+        if let current, key == nil {
             current.ghosttySpellings.forEach { append("keybind", "\($0)=unbind") }
         }
         if let key {

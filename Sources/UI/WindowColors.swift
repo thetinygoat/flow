@@ -16,14 +16,33 @@ struct WindowColors {
     let hover: NSColor
     let text: NSColor
     let secondaryText: NSColor
+    /// Marks a control that is switched on. Themes name no accent of their
+    /// own, so it is the first of their colours, blue before the others,
+    /// that is both vivid and clear of the background. A theme without one
+    /// gets its text colour, which still stands out from the other icons.
+    let accent: NSColor
+    /// Tints the glass behind a selected row or tab.
+    let selection: NSColor
+    /// Whether the selection's glass casts a shadow, which a light theme
+    /// needs to lift it and a dark one cannot show.
+    let selectionCastsShadow: Bool
 
     static let canvasOpacity: CGFloat = 0.8
+    private static let accentContrast: CGFloat = 3
+    /// Blue, cyan, magenta, green and yellow, each before its bright twin.
+    /// Red is left out, as it reads as an error.
+    private static let accentOrder = [4, 12, 6, 14, 5, 13, 2, 10, 3, 11]
 
     /// `opacity` is the terminals' own, which leaves the backdrop's tint alone.
-    init(background: NSColor, foreground: NSColor, opacity: Double) {
+    init(background: NSColor, foreground: NSColor, accents: [NSColor] = [], opacity: Double) {
         let background = background.usingColorSpace(.sRGB) ?? background
         let foreground = foreground.usingColorSpace(.sRGB) ?? foreground
-        canvas = background.withAlphaComponent(Self.canvasOpacity)
+        let isLight = background.contrast(with: .black) > background.contrast(with: .white)
+        // A light theme has nowhere lighter to go, so its panes and its
+        // selection can only stand out from a canvas a step darker than they
+        // are. A dark theme's stand out by being lighter than the canvas.
+        let ground = isLight ? background.reaching(contrast: 1.16, against: background, toward: foreground) : background
+        canvas = ground.withAlphaComponent(Self.canvasOpacity)
         pane = background.withAlphaComponent(opacity)
         // Steps away from the background rather than fixed tints, so a card
         // stands out by the same amount whatever the theme's contrast.
@@ -33,15 +52,27 @@ struct WindowColors {
         focusedBorder = background.reaching(contrast: 1.3, against: background, toward: foreground)
         raised = background.reaching(contrast: 1.25, against: background, toward: foreground).withAlphaComponent(opacity)
         hover = foreground.withAlphaComponent(0.05)
+        // Untinted glass lightens a dark theme to a mid grey, and fully
+        // tinted it sinks into the canvas; half strength leaves a clear step.
+        selection = isLight ? background.withAlphaComponent(0.6) : raised.withAlphaComponent(0.5)
+        selectionCastsShadow = isLight
         // Themes such as Solarized keep their text close to the background,
         // and the backdrop takes a little more contrast away, so both are
         // pushed out until they stay readable over it.
         text = foreground.reaching(contrast: 5.2, against: background, toward: foreground)
         secondaryText = background.mixed(0.6, with: foreground).reaching(contrast: 3.6, against: background, toward: text)
+        let vivid = accents.map { $0.usingColorSpace(.sRGB) ?? $0 }.filter { $0.saturationComponent >= 0.35 }
+        // Lightened or darkened on its own rather than toward the text, which
+        // would take its colour away and leave it looking like any other icon.
+        accent = vivid.first { $0.contrast(with: background) >= Self.accentContrast }
+            ?? vivid.first.map { $0.reaching(contrast: Self.accentContrast, against: background, toward: $0) }
+            ?? text
     }
 
     init(config: GhosttyConfig) {
-        self.init(background: config.backgroundColor, foreground: config.foregroundColor, opacity: config.backgroundOpacity)
+        let palette = config.palette
+        self.init(background: config.backgroundColor, foreground: config.foregroundColor,
+                  accents: Self.accentOrder.filter(palette.indices.contains).map { palette[$0] }, opacity: config.backgroundOpacity)
     }
 }
 
@@ -115,5 +146,47 @@ final class FillView: NSView {
 
     override func updateLayer() {
         layer?.backgroundColor = color.cgColor
+    }
+}
+
+/// The glass behind a selected row or tab. It sits under whatever the row
+/// shows and is only in the view tree while the row is selected, so the rows
+/// that aren't cost nothing.
+final class SelectionGlass: NSGlassEffectView {
+    var colors: WindowColors? {
+        didSet {
+            tintColor = colors?.selection
+            shadow = colors?.selectionCastsShadow == true ? Self.lift : nil
+        }
+    }
+
+    private static let lift: NSShadow = {
+        let shadow = NSShadow()
+        shadow.shadowColor = NSColor.black.withAlphaComponent(0.18)
+        shadow.shadowBlurRadius = 3.5
+        shadow.shadowOffset = NSSize(width: 0, height: -1.5)
+        return shadow
+    }()
+
+    init(cornerRadius: CGFloat) {
+        super.init(frame: .zero)
+        self.cornerRadius = cornerRadius
+    }
+
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) is not supported")
+    }
+
+    func show(_ shows: Bool, in view: NSView) {
+        if shows, superview !== view {
+            view.addSubview(self, positioned: .below, relativeTo: nil)
+            view.needsLayout = true
+        } else if !shows {
+            removeFromSuperview()
+        }
+    }
+
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        nil
     }
 }

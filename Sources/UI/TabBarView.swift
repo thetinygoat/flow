@@ -73,6 +73,11 @@ final class TabBarView: NSView {
                 self.delegate?.tabBar(self, didCloseTabAt: index)
             }
             stack.addArrangedSubview(item)
+            // Tabs share the row evenly, so a crowded row narrows them all
+            // rather than squeezing one to nothing.
+            if let first = items.first {
+                item.widthAnchor.constraint(equalTo: first.widthAnchor).isActive = true
+            }
             items.append(item)
             item.heightAnchor.constraint(equalTo: heightAnchor).isActive = true
         }
@@ -85,11 +90,13 @@ final class TabBarView: NSView {
 }
 
 private final class TabItemView: NSView {
+    private static let preferredWidth: CGFloat = 180
     var onSelect: (() -> Void)?
     var onClose: (() -> Void)?
     private let label = NSTextField(labelWithString: "")
     private let close: NSButton
-    private let agentDot = AgentDotView()
+    private let agentMark = AgentMarkView()
+    private let glass = SelectionGlass(cornerRadius: 8)
     private var trackingArea: NSTrackingArea?
     private var isHovered = false {
         didSet {
@@ -104,16 +111,18 @@ private final class TabItemView: NSView {
     }
 
     var agentIndicator: AgentIndicator? {
-        get { agentDot.indicator }
+        get { agentMark.indicator }
         set {
-            agentDot.indicator = newValue
-            agentDot.isHidden = newValue == nil
+            agentMark.indicator = newValue
+            agentMark.isHidden = newValue == nil
+            label.font = .systemFont(ofSize: 13, weight: newValue?.wantsLook == true ? .semibold : .regular)
         }
     }
 
     var isSelected = false {
         didSet {
             guard isSelected != oldValue else { return }
+            glass.show(isSelected, in: self)
             updateStyle()
             needsDisplay = true
         }
@@ -144,21 +153,29 @@ private final class TabItemView: NSView {
         close.symbolConfiguration = .init(pointSize: 10, weight: .semibold)
         close.setContentHuggingPriority(.required, for: .horizontal)
 
-        agentDot.isHidden = true
-        let stack = NSStackView(views: [agentDot, label, close])
+        agentMark.isHidden = true
+        let stack = NSStackView(views: [agentMark, label, close])
         stack.orientation = .horizontal
         stack.distribution = .fill
         stack.spacing = 8
         stack.edgeInsets = NSEdgeInsets(top: 5, left: 10, bottom: 5, right: 6)
         stack.translatesAutoresizingMaskIntoConstraints = false
         addSubview(stack)
+        // A row of tabs gives way before the window does. Were a tab's width
+        // or what it shows required, enough tabs would add up to a window too
+        // wide for a small display, which then cannot be resized, zoomed or
+        // kept on that display. A crowded tab is cut short at its end instead.
+        let preferredWidth = widthAnchor.constraint(equalToConstant: Self.preferredWidth)
+        preferredWidth.priority = .dragThatCannotResizeWindow
+        let fitsContent = stack.trailingAnchor.constraint(equalTo: trailingAnchor)
+        fitsContent.priority = .dragThatCannotResizeWindow
+        clipsToBounds = true
         NSLayoutConstraint.activate([
             stack.leadingAnchor.constraint(equalTo: leadingAnchor),
-            stack.trailingAnchor.constraint(equalTo: trailingAnchor),
+            fitsContent,
             stack.topAnchor.constraint(equalTo: topAnchor),
             stack.bottomAnchor.constraint(equalTo: bottomAnchor),
-            widthAnchor.constraint(lessThanOrEqualToConstant: 220),
-            widthAnchor.constraint(greaterThanOrEqualToConstant: 120),
+            preferredWidth,
         ])
     }
 
@@ -166,16 +183,15 @@ private final class TabItemView: NSView {
         fatalError("init(coder:) is not supported")
     }
 
+    override func layout() {
+        super.layout()
+        glass.frame = bounds
+    }
+
     override func draw(_ dirtyRect: NSRect) {
-        guard let colors, isSelected || isHovered else { return }
-        let scale = window?.backingScaleFactor ?? 2
-        let shape = NSBezierPath(roundedRect: bounds.insetBy(dx: 0.5 / scale, dy: 0.5 / scale), xRadius: 6, yRadius: 6)
-        (isSelected ? colors.raised : colors.hover).setFill()
-        shape.fill()
-        guard isSelected else { return }
-        colors.border.setStroke()
-        shape.lineWidth = 1 / scale
-        shape.stroke()
+        guard let colors, isHovered, !isSelected else { return }
+        colors.hover.setFill()
+        NSBezierPath(roundedRect: bounds, xRadius: 8, yRadius: 8).fill()
     }
 
     override func updateTrackingAreas() {
@@ -197,6 +213,8 @@ private final class TabItemView: NSView {
     private func updateStyle() {
         label.textColor = isSelected ? colors?.text ?? .labelColor : colors?.secondaryText ?? .secondaryLabelColor
         close.contentTintColor = colors?.secondaryText ?? .secondaryLabelColor
+        agentMark.colors = colors
+        glass.colors = colors
         updateClose()
     }
 

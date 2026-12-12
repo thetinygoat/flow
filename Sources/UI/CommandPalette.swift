@@ -1,19 +1,17 @@
 import Foundation
 
-/// What the command palette lists: a window's workspaces, every terminal in
-/// a window, as a tab or as a pane of a split tab, or only the terminals with
-/// agents. Choosing an item goes to its terminal; a workspace's is the one it
-/// shows.
+/// What the command palette lists: a window's workspaces, or the terminals
+/// with agents. Choosing an item goes to its terminal; a workspace's is the
+/// one it shows.
 enum CommandPalette {
-    /// The workspaces or every tab and pane, most recently used first, or the
-    /// agents in order of how long they have needed the user.
+    /// The workspaces, most recently used first, or the agents in order of
+    /// how long they have needed the user.
     enum Mode {
-        case workspaces, places, agents
+        case workspaces, agents
 
         var placeholder: String {
             switch self {
             case .workspaces: "Go to workspace"
-            case .places: "Go to tab or pane"
             case .agents: "Go to agent"
             }
         }
@@ -22,7 +20,6 @@ enum CommandPalette {
         var emptyMessage: String {
             switch self {
             case .workspaces: "No workspaces"
-            case .places: "No terminals"
             case .agents: "No running agents"
             }
         }
@@ -38,39 +35,17 @@ enum CommandPalette {
         /// Every terminal the row stands for, whose agents its dot sums up.
         var terminals: [UUID]
         var title: String
-        /// The terminal's directory. A tab or pane leaves it out when it is
-        /// already the title; a workspace shows it as the sidebar does.
-        var detail: String
-        /// The only part of where the terminal is that the row shows. Moving
-        /// through the list shows the place itself, and the layout its pane.
-        var workspace: String
+        /// The row's second line: a tab or pane's workspace, or a workspace's
+        /// selected tab's title, as the sidebar shows.
+        var subtitle: String
+        /// A tab or pane's directory, which a search matches though the row
+        /// doesn't show it. Left out when it is already the title.
+        var detail = ""
         /// The workspace, tab and pane, which a search matches, so "tab 1"
-        /// and "left" find terminals without the row naming them. A
-        /// workspace row has nothing to add to its title.
-        var location: String
-        /// The agent running in the terminal, which a search matches though
-        /// the row doesn't name it.
+        /// and "left" find terminals. A workspace row has nothing to add.
+        var location = ""
+        /// The agent running in the terminal.
         var agent: String?
-        var layout: PaneLayout
-    }
-
-    /// Each pane's frame in a unit square with y pointing down, in tree order,
-    /// which of them is the item's own, and which one is zoomed.
-    struct PaneLayout: Equatable {
-        var frames: [CGRect]
-        var highlighted: Int
-        var zoomed: Int?
-
-        var zoom: Zoom? {
-            guard let zoomed else { return nil }
-            return zoomed == highlighted ? .zoomed : .hidden
-        }
-    }
-
-    /// Whether a pane fills its zoomed tab, or is hidden by another pane that
-    /// does. Going to a hidden pane unzooms the tab.
-    enum Zoom: Equatable {
-        case zoomed, hidden
     }
 
     // MARK: Items
@@ -81,49 +56,30 @@ enum CommandPalette {
             workspace.tabs.enumerated().flatMap { index, tab in
                 let location = "\(workspace.name) › Tab \(index + 1)"
                 let panes = tab.panes.leaves
-                let frames = frames(of: tab.panes.root, in: CGRect(x: 0, y: 0, width: 1, height: 1))
                 guard panes.count > 1 else {
-                    return [Item(terminal: tab.focusedLeaf.id, terminals: [tab.focusedLeaf.id], title: tab.title, detail: directory(of: tab.focusedLeaf),
-                                 workspace: workspace.name, location: location, agent: agent(tab.focusedLeaf.id),
-                                 layout: PaneLayout(frames: frames, highlighted: 0))]
+                    return [Item(terminal: tab.focusedLeaf.id, terminals: [tab.focusedLeaf.id], title: tab.title, subtitle: workspace.name,
+                                 detail: directory(of: tab.focusedLeaf), location: location, agent: agent(tab.focusedLeaf.id))]
                 }
-                let zoomed = panes.firstIndex { $0 === tab.panes.zoomed }
-                return zip(panes.indices, zip(panes, positions(in: tab.panes.root))).map { index, pane in
-                    let (leaf, position) = pane
-                    return Item(terminal: leaf.id, terminals: [leaf.id], title: leaf.displayTitle, detail: directory(of: leaf),
-                                workspace: workspace.name, location: "\(location) › \(position)", agent: agent(leaf.id),
-                                layout: PaneLayout(frames: frames, highlighted: index, zoomed: zoomed))
+                return zip(panes, positions(in: tab.panes.root)).map { leaf, position in
+                    Item(terminal: leaf.id, terminals: [leaf.id], title: leaf.displayTitle, subtitle: workspace.name,
+                         detail: directory(of: leaf), location: "\(location) › \(position)", agent: agent(leaf.id))
                 }
             }
         }
     }
 
-    /// In sidebar order, each as the sidebar shows it, with the split of the
-    /// tab it shows.
+    /// In sidebar order.
     static func workspaces<Leaf>(in store: WorkspaceStoreModel<Leaf>) -> [Item] {
         store.workspaces.compactMap { workspace in
             guard let tab = workspace.selectedTab else { return nil }
-            let panes = tab.panes.leaves
-            let layout = PaneLayout(frames: frames(of: tab.panes.root, in: CGRect(x: 0, y: 0, width: 1, height: 1)),
-                                    highlighted: panes.firstIndex { $0 === tab.focusedLeaf } ?? 0,
-                                    zoomed: panes.firstIndex { $0 === tab.panes.zoomed })
             return Item(terminal: tab.focusedLeaf.id, terminals: workspace.tabs.flatMap { $0.panes.leaves.map(\.id) },
-                        title: workspace.name, detail: tab.focusedLeaf.workingDirectory?.abbreviatingHome ?? "",
-                        workspace: "", location: "", layout: layout)
+                        title: workspace.name, subtitle: tab.title)
         }
     }
 
     private static func directory(of leaf: some PaneLeaf) -> String {
         guard let directory = leaf.workingDirectory?.abbreviatingHome, directory != leaf.displayTitle else { return "" }
         return directory
-    }
-
-    private static func frames<Leaf>(of node: PaneNode<Leaf>, in rect: CGRect) -> [CGRect] {
-        guard let first = node.first, let second = node.second else { return [rect] }
-        let (a, b) = node.axis == .horizontal
-            ? rect.divided(atDistance: rect.width * node.ratio, from: .minXEdge)
-            : rect.divided(atDistance: rect.height * node.ratio, from: .minYEdge)
-        return frames(of: first, in: a) + frames(of: second, in: b)
     }
 
     /// Each pane named for its side of the outermost split along each axis,
@@ -202,7 +158,7 @@ enum CommandPalette {
     /// directory or agent too.
     private static func score(_ words: [String], in item: Item) -> Int? {
         if let score = score(words, in: [item.title]) { return score + 1000 }
-        return score(words, in: [item.location, item.title, item.detail] + [item.agent].compactMap { $0 })
+        return score(words, in: [item.location, item.title, item.subtitle, item.detail] + [item.agent].compactMap { $0 })
     }
 
     /// Nil unless every word of the query is found in one of the texts, in

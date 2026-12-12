@@ -8,7 +8,7 @@ protocol SidebarViewControllerDelegate: AnyObject {
 }
 
 /// The vertical list of workspaces on the left of the window. Each row shows
-/// the workspace name, the working directory of its selected tab, and a dot
+/// the workspace name, the title of its selected tab, and a dot
 /// for what the agents in its terminals are doing.
 final class SidebarViewController: NSViewController, NSTableViewDataSource, NSTableViewDelegate {
     weak var delegate: SidebarViewControllerDelegate?
@@ -116,15 +116,8 @@ final class SidebarViewController: NSViewController, NSTableViewDataSource, NSTa
         }
     }
 
-    /// A preview keeps watching the repositories it moved away from, as the
-    /// palette puts them back when it closes.
-    func reload(isPreview: Bool = false) {
-        let directories = store.workspaces.compactMap { $0.selectedTab?.focusedSurface.workingDirectory }
-        if isPreview {
-            git.include(directories)
-        } else {
-            git.watch(directories)
-        }
+    func reload() {
+        git.watch(store.workspaces.compactMap { $0.selectedTab?.focusedSurface.workingDirectory })
         reloadRows()
     }
 
@@ -175,6 +168,13 @@ final class SidebarViewController: NSViewController, NSTableViewDataSource, NSTa
               row < tableView.numberOfRows,
               let cell = tableView.view(atColumn: 0, row: row, makeIfNecessary: false) as? WorkspaceCellView else { return }
         cell.agentIndicator = agentIndicator(workspace)
+    }
+
+    func updateTitle(for workspace: Workspace) {
+        guard let row = row(of: workspace),
+              row < tableView.numberOfRows,
+              let cell = tableView.view(atColumn: 0, row: row, makeIfNecessary: false) as? WorkspaceCellView else { return }
+        cell.subtitleLabel.stringValue = workspace.selectedTab?.title ?? ""
     }
 
     private func row(of workspace: Workspace) -> Int? {
@@ -311,7 +311,7 @@ final class SidebarViewController: NSViewController, NSTableViewDataSource, NSTa
         }()
         cell.colors = colors
         cell.titleLabel.stringValue = workspace.name
-        cell.subtitleLabel.stringValue = workspace.selectedTab?.focusedSurface.workingDirectory?.abbreviatingHome ?? ""
+        cell.subtitleLabel.stringValue = workspace.selectedTab?.title ?? ""
         cell.gitStatus = gitStatus(forRow: row)
         cell.isHovered = row == hoveredRow
         cell.agentIndicator = agentIndicator(workspace)
@@ -390,32 +390,30 @@ private final class WorkspaceTableView: NSTableView {
     }
 }
 
-/// The selected row is raised off the canvas. It is as far from the
-/// window's edge as the panes are from it, and runs to the sidebar's edge so
-/// the gap to the panes is the gap between panes.
+/// The selected row is a pane of glass over the canvas. It is as far from
+/// the window's edge as the panes are from it, and runs to the sidebar's edge
+/// so the gap to the panes is the gap between panes.
 private final class WorkspaceRowView: NSTableRowView {
     static let leadingInset = WindowChrome.margin
     /// Between the selection's edges and what the row shows.
     static let padding: CGFloat = 9
 
     var colors: WindowColors? {
-        didSet { needsDisplay = true }
+        didSet { glass.colors = colors }
     }
 
-    override func drawSelection(in dirtyRect: NSRect) {
-        guard let colors else { return }
-        let lineWidth = 1 / (window?.backingScaleFactor ?? 2)
-        // Inside the row's edges, as a pane's border is, so it is one sharp
-        // device pixel rather than two blurred ones straddling the edge.
-        let rect = NSRect(x: Self.leadingInset, y: bounds.minY + 1, width: bounds.width - Self.leadingInset, height: bounds.height - 2)
-            .insetBy(dx: lineWidth / 2, dy: lineWidth / 2)
-        let shape = NSBezierPath(roundedRect: rect, xRadius: 6, yRadius: 6)
-        colors.raised.setFill()
-        shape.fill()
-        colors.border.setStroke()
-        shape.lineWidth = lineWidth
-        shape.stroke()
+    private let glass = SelectionGlass(cornerRadius: 8)
+
+    override var isSelected: Bool {
+        didSet { glass.show(isSelected, in: self) }
     }
+
+    override func layout() {
+        super.layout()
+        glass.frame = NSRect(x: Self.leadingInset, y: bounds.minY + 1, width: bounds.width - Self.leadingInset, height: bounds.height - 2)
+    }
+
+    override func drawSelection(in dirtyRect: NSRect) {}
 }
 
 private final class WorkspaceCellView: NSTableCellView, NSTextFieldDelegate {
@@ -423,7 +421,7 @@ private final class WorkspaceCellView: NSTableCellView, NSTextFieldDelegate {
     let subtitleLabel = NSTextField(labelWithString: "")
     private let gitLabel = NSTextField(labelWithString: "")
     private let closeButton = NSButton(image: NSImage(systemSymbolName: "xmark", accessibilityDescription: "Close workspace")!, target: nil, action: nil)
-    private let agentDot = AgentDotView()
+    private let agentMark = AgentMarkView()
     private var onRename: ((String) -> Void)?
     private var nameBeforeRenaming = ""
     private var clickMonitor: Any?
@@ -436,11 +434,12 @@ private final class WorkspaceCellView: NSTableCellView, NSTextFieldDelegate {
             subtitleLabel.textColor = secondary
             gitLabel.textColor = secondary
             closeButton.contentTintColor = secondary
+            agentMark.colors = colors
         }
     }
 
     /// The dragged row shows what it is rather than what the pointer happens
-    /// to reveal on it, so the agent dot stays visible.
+    /// to reveal on it, so the agents' mark stays visible.
     override var draggingImageComponents: [NSDraggingImageComponent] {
         let wasHovered = isHovered
         isHovered = false
@@ -474,8 +473,8 @@ private final class WorkspaceCellView: NSTableCellView, NSTextFieldDelegate {
         titleLabel.font = .systemFont(ofSize: 13, weight: .semibold)
         titleLabel.lineBreakMode = .byTruncatingTail
         titleLabel.delegate = self
-        subtitleLabel.font = .monospacedSystemFont(ofSize: 11, weight: .regular)
-        subtitleLabel.lineBreakMode = .byTruncatingMiddle
+        subtitleLabel.font = .systemFont(ofSize: 11)
+        subtitleLabel.lineBreakMode = .byTruncatingTail
 
         gitLabel.font = .monospacedSystemFont(ofSize: 11, weight: .regular)
         gitLabel.lineBreakMode = .byTruncatingTail
@@ -495,7 +494,7 @@ private final class WorkspaceCellView: NSTableCellView, NSTextFieldDelegate {
         closeButton.action = #selector(closeTapped)
         closeButton.translatesAutoresizingMaskIntoConstraints = false
         addSubview(closeButton)
-        addSubview(agentDot)
+        addSubview(agentMark)
         NSLayoutConstraint.activate([
             stack.leadingAnchor.constraint(equalTo: leadingAnchor, constant: WorkspaceRowView.leadingInset + WorkspaceRowView.padding),
             stack.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -36),
@@ -503,8 +502,8 @@ private final class WorkspaceCellView: NSTableCellView, NSTextFieldDelegate {
             titleLabel.widthAnchor.constraint(equalTo: stack.widthAnchor),
             closeButton.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -WorkspaceRowView.padding),
             closeButton.centerYAnchor.constraint(equalTo: titleLabel.centerYAnchor),
-            agentDot.centerXAnchor.constraint(equalTo: closeButton.centerXAnchor),
-            agentDot.centerYAnchor.constraint(equalTo: titleLabel.centerYAnchor),
+            agentMark.centerXAnchor.constraint(equalTo: closeButton.centerXAnchor),
+            agentMark.centerYAnchor.constraint(equalTo: titleLabel.centerYAnchor),
         ])
         updateCloseButton()
     }
@@ -514,18 +513,19 @@ private final class WorkspaceCellView: NSTableCellView, NSTextFieldDelegate {
     }
 
     var agentIndicator: AgentIndicator? {
-        get { agentDot.indicator }
+        get { agentMark.indicator }
         set {
-            agentDot.indicator = newValue
+            agentMark.indicator = newValue
+            titleLabel.font = .systemFont(ofSize: 13, weight: newValue?.wantsLook == true ? .bold : .semibold)
             updateCloseButton()
         }
     }
 
-    /// The dot and the close button share one spot at the end of the name;
-    /// the close button wins under the pointer.
+    /// The agents' mark and the close button share one spot at the end of
+    /// the name; the close button wins under the pointer.
     private func updateCloseButton() {
         closeButton.isHidden = !isHovered
-        agentDot.isHidden = agentDot.indicator == nil || isHovered
+        agentMark.isHidden = agentMark.indicator == nil || isHovered
     }
 
     @objc private func closeTapped() {

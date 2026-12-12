@@ -28,7 +28,7 @@ A fast, native terminal built on Ghostty, for everyday work. Run a fleet of agen
 
 ## Install
 
-Flow needs macOS 14 or later.
+Flow needs macOS 26 or later.
 
 With [Homebrew](https://brew.sh):
 

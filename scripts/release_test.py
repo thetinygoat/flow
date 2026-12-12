@@ -161,6 +161,12 @@ class AppcastTests(unittest.TestCase):
             feed = add(feed, n + 1, now=START + timedelta(days=n), minimum_system="15.0" if n < 3 else "26.0")
         self.assertEqual(sorted(builds(feed)), [3] + list(range(21 - FEED_KEEP, 21)))
 
+    def test_newest_means_the_highest_build(self):
+        feed = None
+        for n in range(20):
+            feed = add(feed, n + 1, minimum_system="15.0" if n < 3 else "26.0")
+        self.assertEqual(sorted(builds(feed)), [3] + list(range(21 - FEED_KEEP, 21)))
+
 
 class GhosttyKitTests(unittest.TestCase):
     PINNED = "a" * 40
@@ -186,8 +192,9 @@ class RunTests(unittest.TestCase):
             run("sh", "-c", "echo b''oom >&2; exit 3", quiet=True)
         self.assertTrue(str(caught.exception).endswith("\nboom"), str(caught.exception))
 
-    def test_a_quiet_success_stays_quiet(self):
-        self.assertEqual(run("sh", "-c", "echo fine >&2", quiet=True).returncode, 0)
+    def test_a_quiet_success_keeps_its_output_off_the_terminal(self):
+        result = run("sh", "-c", "echo out; echo err >&2", quiet=True)
+        self.assertEqual((result.returncode, result.stdout, result.stderr), (0, "out\n", "err\n"))
 
 
 class CaskTests(unittest.TestCase):

@@ -4,8 +4,13 @@
 set -eu
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT/Vendor/ghostty"
+if [ ! -e .git ]; then
+  echo "ghostty submodule is empty, run: git submodule update --init" >&2
+  exit 1
+fi
 commit="$(git rev-parse HEAD)"
-if [ -n "$(git status --porcelain)" ]; then
+changes="$(git status --porcelain)"
+if [ -n "$changes" ]; then
   echo "ghostty $commit dirty"
 else
   echo "ghostty $commit"

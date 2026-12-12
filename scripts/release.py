@@ -33,7 +33,7 @@ import subprocess
 import sys
 import xml.etree.ElementTree as ET
 from datetime import datetime, timezone
-from email.utils import format_datetime, parsedate_to_datetime
+from email.utils import format_datetime
 from pathlib import Path
 
 TEAM = "DP5STKBRSS"
@@ -204,20 +204,14 @@ def _build_number(item):
     return int(text) if text and text.isdigit() else -1
 
 
-def _published(item):
-    try:
-        return parsedate_to_datetime(item.find("pubDate").text)
-    except (AttributeError, TypeError, ValueError):
-        return datetime.min.replace(tzinfo=timezone.utc)
-
-
 def update_appcast(feed, version, build, url, length, signature, notes_url, history_url, minimum_system, now=None):
     """Returns the feed with this release added.
 
     Sparkle offers each user the newest entry whose build number is higher
     than theirs and whose minimum macOS they meet, so older entries stay in
     the feed: a user on an older macOS still finds the last release that runs
-    there. The feed keeps the newest FEED_KEEP entries.
+    there. The feed keeps the newest FEED_KEEP entries, and the newest entry
+    for each minimum macOS.
 
     Sparkle shows notes from a Markdown link in a native text view, but any
     other link as a whole web page, so notes_url names the Markdown."""
@@ -261,8 +255,9 @@ def update_appcast(feed, version, build, url, length, signature, notes_url, hist
 
 def stale_items(items):
     """The entries past the newest FEED_KEEP, except the newest for each
-    minimum macOS, which is the last release people on that macOS can get."""
-    newest_first = sorted(items, key=_published, reverse=True)
+    minimum macOS, which is the last release people on that macOS can get.
+    Newest means the highest build, as Sparkle reads it."""
+    newest_first = sorted(items, key=_build_number, reverse=True)
     kept_per_system = {}
     for item in newest_first:
         kept_per_system.setdefault(_minimum_system(item), item)
@@ -326,8 +321,10 @@ class Release:
             return None
         previous = DIST / "appcast-previous.xml"
         previous.unlink(missing_ok=True)
-        if not succeeds("gh", "release", "download", "--repo", REPO, "--pattern", "appcast.xml", "--output", previous):
-            raise ReleaseError("could not download the published appcast.xml")
+        try:
+            run("gh", "release", "download", "--repo", REPO, "--pattern", "appcast.xml", "--output", previous, quiet=True)
+        except ReleaseError as error:
+            raise ReleaseError(f"could not download the published appcast.xml: {error}")
         feed = previous.read_bytes()
         previous.unlink()
         return feed
@@ -343,10 +340,13 @@ class Release:
             run("git", "tag", "-f", "-a", self.tag, "-m", f"Flow {self.version}", quiet=True)
             print(f"moved the unpublished tag {self.tag} to HEAD")
 
-    def check(self):
-        step("Checking the tree and tools")
+    def require_clean_tree(self):
         if output("git", "status", "--porcelain"):
             raise ReleaseError("commit or stash your changes first")
+
+    def check(self):
+        step("Checking the tree and tools")
+        self.require_clean_tree()
         identity = developer_id(output("security", "find-identity", "-v", "-p", "codesigning"), TEAM)
         if not identity:
             raise ReleaseError(f"no Developer ID Application certificate for team {TEAM}")
@@ -356,8 +356,10 @@ class Release:
             raise ReleaseError("gh not found")
         if not shutil.which("xcodegen"):
             raise ReleaseError("xcodegen not found (brew install xcodegen)")
-        if not succeeds("xcrun", "notarytool", "history", "--keychain-profile", NOTARY_PROFILE):
-            raise ReleaseError(f"notarytool profile {NOTARY_PROFILE} is missing")
+        try:
+            run("xcrun", "notarytool", "history", "--keychain-profile", NOTARY_PROFILE, quiet=True)
+        except ReleaseError as error:
+            raise ReleaseError(f"notarytool profile {NOTARY_PROFILE} is missing or unusable: {error}")
         if self.release_exists():
             raise ReleaseError(f"release {self.tag} already exists on GitHub; published releases are never replaced")
         stamp = ROOT / "Vendor" / "GhosttyKit.stamp"
@@ -370,6 +372,9 @@ class Release:
         step("Running the tests")
         # The app's tests and these scripts' own, as scripts/check.sh runs them.
         run(ROOT / "scripts" / "check.sh")
+        # The tests take minutes, and the build and tag are of what is
+        # committed.
+        self.require_clean_tree()
         self.prepare_tag()
         print(f"signing as: {identity}")
         return identity
@@ -390,6 +395,11 @@ class Release:
         number = output("/usr/libexec/PlistBuddy", "-c", "Print :CFBundleVersion", plist)
         if built != self.version:
             raise ReleaseError(f"the app says {built}, expected {self.version}")
+        # The feed's entry names the minimum macOS, and keeps the last
+        # release for each.
+        minimum = output("/usr/libexec/PlistBuddy", "-c", "Print :LSMinimumSystemVersion", plist)
+        if minimum != MINIMUM_SYSTEM:
+            raise ReleaseError(f"the app needs macOS {minimum}, but MINIMUM_SYSTEM says {MINIMUM_SYSTEM}; make them agree")
         print(f"Flow {built} ({number})")
         return int(number)
 

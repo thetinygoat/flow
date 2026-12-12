@@ -13,7 +13,8 @@ enum ShellIntegration {
     static func environment(directory: String, current: [String: String]) -> [String: String] {
         let zsh = (directory as NSString).appendingPathComponent("zsh")
         var variables = [
-            "XDG_DATA_DIRS": ([directory] + [current["XDG_DATA_DIRS"].flatMap { $0.isEmpty ? nil : $0 } ?? "/usr/local/share:/usr/share"]).joined(separator: ":"),
+            "XDG_DATA_DIRS": ([directory] + [current["XDG_DATA_DIRS"].flatMap { $0.isEmpty ? nil : $0 } ?? "/usr/local/share:/usr/share"]).joined(
+                separator: ":"),
             "ZDOTDIR": zsh,
         ]
         if let zdotdir = current["ZDOTDIR"], zdotdir != zsh {

@@ -92,10 +92,11 @@ final class KeyboardShortcutsWindowController: NSWindowController {
         let weight = { (section: KeyboardShortcuts.Section) in section.shortcuts.count + 2 }
         let half = sections.map(weight).reduce(0, +) / 2
         var count = 0
-        let split = sections.firstIndex { section in
-            defer { count += weight(section) }
-            return count > 0 && count + weight(section) / 2 > half
-        } ?? sections.endIndex
+        let split =
+            sections.firstIndex { section in
+                defer { count += weight(section) }
+                return count > 0 && count + weight(section) / 2 > half
+            } ?? sections.endIndex
         return (Array(sections[..<split]), Array(sections[split...]))
     }
 

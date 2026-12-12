@@ -42,11 +42,12 @@ enum ClipboardConfirmation {
             backing: .buffered,
             defer: false)
         sheet.title = request.title
-        sheet.contentView = NSHostingView(rootView: ConfirmationView(request: request, contents: contents) { [weak window, weak sheet] confirmed in
-            guard let window, let sheet else { return completion(false) }
-            window.endSheet(sheet)
-            completion(confirmed)
-        })
+        sheet.contentView = NSHostingView(
+            rootView: ConfirmationView(request: request, contents: contents) { [weak window, weak sheet] confirmed in
+                guard let window, let sheet else { return completion(false) }
+                window.endSheet(sheet)
+                completion(confirmed)
+            })
         window.beginSheet(sheet)
     }
 }

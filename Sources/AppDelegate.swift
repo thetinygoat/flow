@@ -94,7 +94,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             // The agents palette lists every window's terminals.
             self?.windows.forEach { $0.controller.commandPalette?.updateAgentIndicators() }
             guard let (window, surface) = self?.surface(withID: id),
-                  let (workspace, tab) = window.store.workspace(containing: surface) else { return }
+                let (workspace, tab) = window.store.workspace(containing: surface)
+            else { return }
             window.controller.agentsDidChange(in: workspace, tab: tab)
         }
         agentSessions.onUpdate = { [weak self] update in
@@ -154,7 +155,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // palette's own shortcuts step through it.
         NotificationCenter.default.addObserver(forName: NSMenu.willSendActionNotification, object: nil, queue: nil) { [weak self] notification in
             guard let action = (notification.userInfo?["MenuItem"] as? NSMenuItem)?.action,
-                  !Self.actionsKeepingThePalette.contains(action) else { return }
+                !Self.actionsKeepingThePalette.contains(action)
+            else { return }
             MainActor.assumeIsolated {
                 self?.keyWindow?.controller.commandPalette?.cancel()
             }
@@ -528,7 +530,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         let appMenu = NSMenu()
         appMenu.addItem(withTitle: "About Flow", action: #selector(showAbout), keyEquivalent: "")
-        appMenu.addItem(withTitle: "Check for Updates…", action: #selector(SPUStandardUpdaterController.checkForUpdates(_:)), keyEquivalent: "").target = updater
+        appMenu.addItem(withTitle: "Check for Updates…", action: #selector(SPUStandardUpdaterController.checkForUpdates(_:)), keyEquivalent: "").target =
+            updater
         appMenu.addItem(.separator())
         appMenu.addItem(withTitle: "Settings…", action: #selector(showSettings), keyEquivalent: ",")
         let reloadItem = appMenu.addItem(withTitle: "Reload Configuration", action: #selector(reloadConfig), keyEquivalent: ",")
@@ -710,8 +713,10 @@ extension AppDelegate: GhosttyRuntimeDelegate {
         guard let window = window(containing: surface) else { return }
         let workspace = window.store.workspace(containing: surface)?.0
         MainActor.assumeIsolated {
-            switch agentSessions.route(notification: body, from: surface.id, workspaceID: workspace?.id,
-                                       cwd: surface.workingDirectory ?? "", at: Date()) {
+            switch agentSessions.route(
+                notification: body, from: surface.id, workspaceID: workspace?.id,
+                cwd: surface.workingDirectory ?? "", at: Date())
+            {
             case .event(let event):
                 agentSessions.apply(event)
             case .ignore:

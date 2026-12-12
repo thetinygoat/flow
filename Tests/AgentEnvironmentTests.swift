@@ -4,14 +4,17 @@ final class AgentEnvironmentTests: XCTestCase {
     func testVariablesNameTheTerminalWorkspaceAndSocket() {
         let surface = UUID(), workspace = UUID()
 
-        XCTAssertEqual(AgentEnvironment.variables(surface: surface, workspace: workspace, socket: "/tmp/agent.1.sock",
-                                                  flw: "/Applications/Flow.app/Contents/Helpers/flw", shims: "/tmp/flow-shims/1"), [
-            "FLOW_SURFACE_ID": surface.uuidString,
-            "FLOW_WORKSPACE_ID": workspace.uuidString,
-            "FLOW_SOCKET": "/tmp/agent.1.sock",
-            "FLOW_FLW": "/Applications/Flow.app/Contents/Helpers/flw",
-            "FLOW_SHIMS": "/tmp/flow-shims/1",
-        ])
+        XCTAssertEqual(
+            AgentEnvironment.variables(
+                surface: surface, workspace: workspace, socket: "/tmp/agent.1.sock",
+                flw: "/Applications/Flow.app/Contents/Helpers/flw", shims: "/tmp/flow-shims/1"),
+            [
+                "FLOW_SURFACE_ID": surface.uuidString,
+                "FLOW_WORKSPACE_ID": workspace.uuidString,
+                "FLOW_SOCKET": "/tmp/agent.1.sock",
+                "FLOW_FLW": "/Applications/Flow.app/Contents/Helpers/flw",
+                "FLOW_SHIMS": "/tmp/flow-shims/1",
+            ])
     }
 
     func testEachFlowHasItsOwnShims() {
@@ -48,15 +51,19 @@ final class AgentEnvironmentTests: XCTestCase {
     func testShellIntegrationKeepsTheUsersDataDirsAndZdotdir() {
         let directory = "/Applications/Flow.app/Contents/Resources/shell-integration"
 
-        XCTAssertEqual(ShellIntegration.environment(directory: directory, current: [:]), [
-            "XDG_DATA_DIRS": directory + ":/usr/local/share:/usr/share",
-            "ZDOTDIR": directory + "/zsh",
-        ])
-        XCTAssertEqual(ShellIntegration.environment(directory: directory, current: ["XDG_DATA_DIRS": "/opt/share", "ZDOTDIR": "/Users/me/.zsh"]), [
-            "XDG_DATA_DIRS": directory + ":/opt/share",
-            "ZDOTDIR": directory + "/zsh",
-            "FLOW_ZSH_ZDOTDIR": "/Users/me/.zsh",
-        ])
+        XCTAssertEqual(
+            ShellIntegration.environment(directory: directory, current: [:]),
+            [
+                "XDG_DATA_DIRS": directory + ":/usr/local/share:/usr/share",
+                "ZDOTDIR": directory + "/zsh",
+            ])
+        XCTAssertEqual(
+            ShellIntegration.environment(directory: directory, current: ["XDG_DATA_DIRS": "/opt/share", "ZDOTDIR": "/Users/me/.zsh"]),
+            [
+                "XDG_DATA_DIRS": directory + ":/opt/share",
+                "ZDOTDIR": directory + "/zsh",
+                "FLOW_ZSH_ZDOTDIR": "/Users/me/.zsh",
+            ])
     }
 }
 

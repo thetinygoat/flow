@@ -24,8 +24,9 @@ final class WindowContentViewControllerTests: XCTestCase {
         let content = NSViewController()
         content.view = NSView()
         let controller = WindowContentViewController(sidebar: sidebar, content: content, defaults: defaults)
-        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 800, height: 600),
-                              styleMask: [.titled, .closable], backing: .buffered, defer: false)
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 800, height: 600),
+            styleMask: [.titled, .closable], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         window.contentViewController = controller
         window.orderFront(nil)
@@ -35,9 +36,11 @@ final class WindowContentViewControllerTests: XCTestCase {
     private func drag(in window: NSWindow, distance: CGFloat, end: Bool = false) throws {
         let handle = try XCTUnwrap(window.contentViewController?.view.subviews.last)
         func event(_ type: NSEvent.EventType, x: CGFloat) throws -> NSEvent {
-            try XCTUnwrap(NSEvent.mouseEvent(with: type, location: NSPoint(x: x, y: 100),
-                                             modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber,
-                                             context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
+            try XCTUnwrap(
+                NSEvent.mouseEvent(
+                    with: type, location: NSPoint(x: x, y: 100),
+                    modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber,
+                    context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
         }
         handle.mouseDown(with: try event(.leftMouseDown, x: 240))
         handle.mouseDragged(with: try event(.leftMouseDragged, x: 240 + distance))

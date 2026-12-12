@@ -34,8 +34,9 @@ enum Keybind: Equatable {
         let triggerText = String(rest[..<equals])
         guard triggerText != "chain" else { return nil }
         let isSequence = triggerText.split(separator: ">").count > 1
-        self = .bind(trigger: isSequence ? nil : KeyTrigger(triggerText), triggerText: triggerText,
-                     action: String(rest[rest.index(after: equals)...]).trimmingCharacters(in: .whitespaces))
+        self = .bind(
+            trigger: isSequence ? nil : KeyTrigger(triggerText), triggerText: triggerText,
+            action: String(rest[rest.index(after: equals)...]).trimmingCharacters(in: .whitespaces))
     }
 
     /// The command Settings can change that the line binds.
@@ -50,7 +51,8 @@ enum Keybind: Equatable {
     /// the press's other spelling.
     static func ghosttyValues(for value: String) -> [String]? {
         guard let keybind = Keybind(value), keybind.command != nil,
-              case .bind(let trigger, let triggerText, _) = keybind else { return nil }
+            case .bind(let trigger, let triggerText, _) = keybind
+        else { return nil }
         let others = trigger.map { trigger in trigger.ghosttySpellings.filter { KeyTrigger($0) != trigger } } ?? []
         return ["\(triggerText)=unbind"] + others.map { "\($0)=unbind" }
     }
@@ -84,8 +86,9 @@ struct KeyBindings: Equatable {
     }
 
     init(document: ConfigDocument, includes: [ConfigDocument] = []) {
-        self.init(lines: document.values(for: "keybind").map { ($0, false) }
-            + includes.flatMap { $0.values(for: "keybind") }.map { ($0, true) })
+        self.init(
+            lines: document.values(for: "keybind").map { ($0, false) }
+                + includes.flatMap { $0.values(for: "keybind") }.map { ($0, true) })
     }
 
     func shortcut(for action: String) -> KeyTrigger? {

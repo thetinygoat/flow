@@ -58,9 +58,12 @@ enum Codex {
         let options = arguments.firstIndex(of: "--").map { arguments[..<$0] } ?? arguments[...]
         let overridden = userOverrides(Array(options))
         let settings = overridden.contains("tui") ? [] : notificationSettings.filter { !overridden.contains($0.key) }
-        let events = overridden.contains("hooks") ? [] : hookEvents.filter { event in
-            !overridden.contains { $0 == "hooks.\(event)" || $0.hasPrefix("hooks.\(event).") }
-        }
+        let events =
+            overridden.contains("hooks")
+            ? []
+            : hookEvents.filter { event in
+                !overridden.contains { $0 == "hooks.\(event)" || $0.hasPrefix("hooks.\(event).") }
+            }
         return settings.flatMap { ["-c", "\($0.key)=\($0.value)"] }
             + events.flatMap { ["-c", override(for: $0, flw: flw)] }
             + arguments

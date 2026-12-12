@@ -85,14 +85,17 @@ final class AgentSessionStore {
         // Each hook reaches the socket in its own process, so a later hook can
         // overtake an earlier one.
         if let previous, event.kind != .sessionStarted, event.at < previous.updatedAt {
-            logger.notice("agent event \(event.kind.rawValue, privacy: .public) ignored: older than the last one for terminal \(surface.uuidString, privacy: .public)")
+            logger.notice(
+                "agent event \(event.kind.rawValue, privacy: .public) ignored: older than the last one for terminal \(surface.uuidString, privacy: .public)")
             return
         }
-        logger.debug("agent event \(event.kind.rawValue, privacy: .public) from \(event.agent, privacy: .public) for terminal \(surface.uuidString, privacy: .public)")
+        logger.debug(
+            "agent event \(event.kind.rawValue, privacy: .public) from \(event.agent, privacy: .public) for terminal \(surface.uuidString, privacy: .public)")
 
         // A session that ended, or was never announced, is started afresh by
         // whatever the agent says next, in case its sessionStarted was missed.
-        var session = previous.flatMap { (event.kind == .sessionStarted && !restatesLiveSession) || $0.state == .ended ? nil : $0 }
+        var session =
+            previous.flatMap { (event.kind == .sessionStarted && !restatesLiveSession) || $0.state == .ended ? nil : $0 }
             ?? Session(agent: event.agent, sessionID: event.sessionID, startedAt: event.at, updatedAt: event.at)
         session.agent = event.agent
         session.sessionID = event.sessionID
@@ -129,10 +132,13 @@ final class AgentSessionStore {
 
     func route(notification message: String, from surface: UUID, workspaceID: UUID?, cwd: String, at: Date) -> NotificationRoute {
         guard let session = sessions[surface], session.state != .ended,
-              let translate = AgentAdapter.named(session.agent)?.translateNotification else { return .post }
+            let translate = AgentAdapter.named(session.agent)?.translateNotification
+        else { return .post }
         guard let (kind, detail) = translate(message) else { return .ignore }
-        return .event(AgentEvent(agent: session.agent, kind: kind, sessionID: session.sessionID, surfaceID: surface,
-                                 workspaceID: workspaceID, cwd: cwd, at: at, detail: detail))
+        return .event(
+            AgentEvent(
+                agent: session.agent, kind: kind, sessionID: session.sessionID, surfaceID: surface,
+                workspaceID: workspaceID, cwd: cwd, at: at, detail: detail))
     }
 
     func markSeen(_ surface: UUID) {

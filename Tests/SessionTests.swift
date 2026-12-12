@@ -30,7 +30,6 @@ final class SessionTests: XCTestCase {
         XCTAssertEqual(store.selected?.id, last.id)
     }
 
-
     func testSavedSessionIsReadableAndDeterministic() throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: directory) }
@@ -119,11 +118,16 @@ final class SessionTests: XCTestCase {
             .appendingPathComponent("session.json")
         let session = Session(windows: [
             .init(
-                workspaces: [.init(id: UUID(), customName: nil, tabs: [.init(layout: .terminal(id: UUID(), workingDirectory: "/x"), zoomedPane: nil)], selectedTab: 0)],
+                workspaces: [
+                    .init(id: UUID(), customName: nil, tabs: [.init(layout: .terminal(id: UUID(), workingDirectory: "/x"), zoomedPane: nil)], selectedTab: 0)
+                ],
                 selectedWorkspace: 0,
                 frame: CGRect(x: 10, y: 20, width: 800, height: 600)),
             .init(
-                workspaces: [.init(id: UUID(), customName: "second", tabs: [.init(layout: .terminal(id: UUID(), workingDirectory: "/y"), zoomedPane: nil)], selectedTab: 0)],
+                workspaces: [
+                    .init(
+                        id: UUID(), customName: "second", tabs: [.init(layout: .terminal(id: UUID(), workingDirectory: "/y"), zoomedPane: nil)], selectedTab: 0)
+                ],
                 selectedWorkspace: 0,
                 frame: nil),
         ])
@@ -156,9 +160,17 @@ final class SessionTests: XCTestCase {
 
     func testOutOfRangeZoomIsIgnored() {
         let window = Session.Window(
-            workspaces: [.init(id: UUID(), customName: nil, tabs: [.init(
-                layout: .split(axis: .horizontal, ratio: 0.5, first: .terminal(id: UUID(), workingDirectory: "/a"), second: .terminal(id: UUID(), workingDirectory: "/b")),
-                zoomedPane: 5)], selectedTab: 0)],
+            workspaces: [
+                .init(
+                    id: UUID(), customName: nil,
+                    tabs: [
+                        .init(
+                            layout: .split(
+                                axis: .horizontal, ratio: 0.5, first: .terminal(id: UUID(), workingDirectory: "/a"),
+                                second: .terminal(id: UUID(), workingDirectory: "/b")),
+                            zoomedPane: 5)
+                    ], selectedTab: 0)
+            ],
             selectedWorkspace: 0,
             frame: nil)
         let restored = TestStore()

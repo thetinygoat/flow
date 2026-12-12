@@ -60,10 +60,11 @@ struct CommandFinish {
     }
 
     var body: String {
-        let took = duration.formatted(.units(
-            allowed: [.hours, .minutes, .seconds, .milliseconds],
-            width: .abbreviated,
-            fractionalPart: .hide))
+        let took = duration.formatted(
+            .units(
+                allowed: [.hours, .minutes, .seconds, .milliseconds],
+                width: .abbreviated,
+                fractionalPart: .hide))
         guard let exitCode else { return "Command took \(took)." }
         return "Command took \(took) and exited with code \(exitCode)."
     }

@@ -160,8 +160,9 @@ final class WorkspaceTests: XCTestCase {
         let workTree = try XCTUnwrap(GitRepository(containing: home.path)).workTree
 
         XCTAssertEqual(WorkspaceModel<FakeLeaf>.name(forDirectory: home.appendingPathComponent("Downloads/notes").path, home: workTree), "notes")
-        XCTAssertEqual(WorkspaceModel<FakeLeaf>.name(forDirectory: home.appendingPathComponent("Downloads/notes").path, home: nil), home.lastPathComponent,
-                       "the same repository away from home names the workspace")
+        XCTAssertEqual(
+            WorkspaceModel<FakeLeaf>.name(forDirectory: home.appendingPathComponent("Downloads/notes").path, home: nil), home.lastPathComponent,
+            "the same repository away from home names the workspace")
     }
 
     func testNewWorkspaceGoesRightAfterTheSelectedOne() {
@@ -307,9 +308,11 @@ final class WorkspaceTests: XCTestCase {
 
         XCTAssertTrue(store.move(workspaces[1], toInsertionIndex: 3))
         XCTAssertTrue(store.move(workspaces[2], toInsertionIndex: 0))
-        XCTAssertEqual(observedOrders, [
-            [workspaces[0].id, workspaces[2].id, workspaces[1].id],
-            [workspaces[2].id, workspaces[0].id, workspaces[1].id],
-        ])
+        XCTAssertEqual(
+            observedOrders,
+            [
+                [workspaces[0].id, workspaces[2].id, workspaces[1].id],
+                [workspaces[2].id, workspaces[0].id, workspaces[1].id],
+            ])
     }
 }

@@ -51,7 +51,9 @@ final class WorkspaceMenu: NSObject, NSMenuDelegate {
     /// AppKit does not refill the menu before matching key equivalents,
     /// but it asks this first and then searches the items, so they are
     /// brought up to date here.
-    func menuHasKeyEquivalent(_ menu: NSMenu, for event: NSEvent, target: AutoreleasingUnsafeMutablePointer<AnyObject?>, action: UnsafeMutablePointer<Selector?>) -> Bool {
+    func menuHasKeyEquivalent(
+        _ menu: NSMenu, for event: NSEvent, target: AutoreleasingUnsafeMutablePointer<AnyObject?>, action: UnsafeMutablePointer<Selector?>
+    ) -> Bool {
         menuNeedsUpdate(menu)
         return false
     }

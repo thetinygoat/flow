@@ -29,7 +29,8 @@ enum AgentEnvironment {
         let names = (try? FileManager.default.contentsOfDirectory(atPath: directory.path)) ?? []
         return names.compactMap { name in
             guard name.hasPrefix("agent."), name.hasSuffix(".sock"),
-                  let pid = pid_t(name.dropFirst("agent.".count).dropLast(".sock".count)), pid > 0 else { return nil }
+                let pid = pid_t(name.dropFirst("agent.".count).dropLast(".sock".count)), pid > 0
+            else { return nil }
             return (directory.appendingPathComponent(name), pid)
         }
     }

@@ -91,9 +91,10 @@ final class PaneCardView: NSView {
         header.frame = NSRect(x: 0, y: bounds.height - headerHeight, width: bounds.width, height: headerHeight)
         header.leadingInset = headerLeadingInset
         let insets = Self.terminalInsets
-        surface.frame = NSRect(x: insets.left, y: insets.bottom,
-                               width: max(0, bounds.width - insets.left - insets.right),
-                               height: max(0, bounds.height - headerHeight - insets.top - insets.bottom))
+        surface.frame = NSRect(
+            x: insets.left, y: insets.bottom,
+            width: max(0, bounds.width - insets.left - insets.right),
+            height: max(0, bounds.height - headerHeight - insets.top - insets.bottom))
         needsDisplay = true
     }
 
@@ -185,8 +186,9 @@ private final class PaneHeaderView: NSView {
 
     var isZoomed = false {
         didSet {
-            zoomButton.image = NSImage(systemSymbolName: isZoomed ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right",
-                                       accessibilityDescription: isZoomed ? "Show All Panes" : "Zoom Split")
+            zoomButton.image = NSImage(
+                systemSymbolName: isZoomed ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right",
+                accessibilityDescription: isZoomed ? "Show All Panes" : "Zoom Split")
             zoomButton.toolTip = isZoomed ? "Show All Panes" : "Zoom Split"
             updateColors()
         }

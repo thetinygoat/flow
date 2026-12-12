@@ -23,9 +23,10 @@ extension NSWindow {
     /// middle of the row.
     func placeWindowButtons() {
         guard let frameView = contentView?.superview,
-              frameView.responds(to: NSSelectorFromString("setCustomTitlebarHeight:")),
-              responds(to: NSSelectorFromString("setStandardWindowButtonGroupOffset:")),
-              let close = standardWindowButton(.closeButton) else { return }
+            frameView.responds(to: NSSelectorFromString("setCustomTitlebarHeight:")),
+            responds(to: NSSelectorFromString("setStandardWindowButtonGroupOffset:")),
+            let close = standardWindowButton(.closeButton)
+        else { return }
         frameView.setValue(WindowChrome.rowHeight, forKey: "customTitlebarHeight")
         setValue(NSValue(point: .zero), forKey: "standardWindowButtonGroupOffset")
         frameView.layoutSubtreeIfNeeded()

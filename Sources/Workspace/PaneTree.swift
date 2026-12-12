@@ -123,7 +123,8 @@ final class PaneTreeModel<Leaf: PaneLeaf> {
     /// focus next, or nil when the removed one was the last.
     func remove(_ leaf: Leaf) -> Leaf? {
         guard let node = root.node(for: leaf), let parent = node.parent,
-              let first = parent.first, let second = parent.second else { return nil }
+            let first = parent.first, let second = parent.second
+        else { return nil }
         let sibling = node === first ? second : first
         parent.leaf = sibling.leaf
         parent.axis = sibling.axis

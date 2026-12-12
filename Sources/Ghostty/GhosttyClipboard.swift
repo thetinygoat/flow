@@ -98,9 +98,12 @@ extension NSPasteboard {
     /// what was copied, so the image wins over it.
     func getOpinionatedStringContents() -> String? {
         let urls = readObjects(forClasses: [NSURL.self]) as? [URL] ?? []
-        let urlText = urls.isEmpty ? nil : urls
-            .map { $0.isFileURL ? Ghostty.shellEscape($0.path) : $0.absoluteString }
-            .joined(separator: " ")
+        let urlText =
+            urls.isEmpty
+            ? nil
+            : urls
+                .map { $0.isFileURL ? Ghostty.shellEscape($0.path) : $0.absoluteString }
+                .joined(separator: " ")
         if urls.contains(where: \.isFileURL) || PastedImage.types(in: self).isEmpty {
             return urlText ?? string(forType: .string)
         }

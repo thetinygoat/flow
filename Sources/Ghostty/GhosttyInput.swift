@@ -108,8 +108,9 @@ extension NSEvent {
         // apply an empty modifier set instead.
         keyEvent.unshifted_codepoint = 0
         if type == .keyDown || type == .keyUp,
-           let chars = characters(byApplyingModifiers: []),
-           let codepoint = chars.unicodeScalars.first {
+            let chars = characters(byApplyingModifiers: []),
+            let codepoint = chars.unicodeScalars.first
+        {
             keyEvent.unshifted_codepoint = codepoint.value
         }
 
@@ -138,7 +139,8 @@ enum KeyboardLayout {
     /// Identifier of the current keyboard input source.
     static var id: String? {
         guard let source = TISCopyCurrentKeyboardInputSource()?.takeRetainedValue(),
-              let pointer = TISGetInputSourceProperty(source, kTISPropertyInputSourceID) else {
+            let pointer = TISGetInputSourceProperty(source, kTISPropertyInputSourceID)
+        else {
             return nil
         }
         return unsafeBitCast(pointer, to: CFString.self) as String

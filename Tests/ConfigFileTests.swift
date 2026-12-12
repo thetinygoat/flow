@@ -36,10 +36,12 @@ final class ConfigFileTests: XCTestCase {
     func testMakesRelativeIncludesAbsolute() throws {
         let ghostty = try file("ghostty/config", "config-file = ?keys\nconfig-file = /etc/theme\nconfig-file = ~/colors\nconfig-file = ?\"more\"\n")
         let includes = ConfigDocument(ConfigFile.imported(from: [ghostty])).values(for: "config-file")
-        XCTAssertEqual(includes, [
-            "?" + directory.appendingPathComponent("ghostty/keys").path, "/etc/theme", "~/colors",
-            "?" + directory.appendingPathComponent("ghostty/more").path,
-        ])
+        XCTAssertEqual(
+            includes,
+            [
+                "?" + directory.appendingPathComponent("ghostty/keys").path, "/etc/theme", "~/colors",
+                "?" + directory.appendingPathComponent("ghostty/more").path,
+            ])
     }
 
     func testMakesOtherRelativePathsAbsolute() throws {
@@ -75,8 +77,9 @@ final class ConfigFileTests: XCTestCase {
         var copy: URL?
         ConfigFile.withGhosttyFile(for: config, flowKeys: ["agent-sound"]) { url in
             copy = url
-            XCTAssertEqual(try? String(contentsOf: url, encoding: .utf8),
-                           "\nconfig-file = \(directory.appendingPathComponent("flow/keys").path)\nfont-size = 14\n")
+            XCTAssertEqual(
+                try? String(contentsOf: url, encoding: .utf8),
+                "\nconfig-file = \(directory.appendingPathComponent("flow/keys").path)\nfont-size = 14\n")
         }
         let copied = try XCTUnwrap(copy)
         XCTAssertNotEqual(copied, config)
@@ -134,8 +137,9 @@ final class ConfigFileTests: XCTestCase {
         let copy = directory.appendingPathComponent("flow-debug/config")
         try ConfigFile.copy(original, to: copy)
         let include = try XCTUnwrap(ConfigDocument(try String(contentsOf: copy, encoding: .utf8)).values(for: "config-file").first)
-        XCTAssertEqual(ConfigPath(include)?.resolved(from: copy.deletingLastPathComponent()).standardizedFileURL,
-                       directory.appendingPathComponent("flow/themes/dark").standardizedFileURL)
+        XCTAssertEqual(
+            ConfigPath(include)?.resolved(from: copy.deletingLastPathComponent()).standardizedFileURL,
+            directory.appendingPathComponent("flow/themes/dark").standardizedFileURL)
     }
 
     func testCopiesOnlyOnce() throws {

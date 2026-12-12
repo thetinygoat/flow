@@ -106,10 +106,12 @@ final class AboutWindowController: NSWindowController {
         guard let commit = info["FlowCommit"] as? String else { return value("–") }
         let url = Self.repository.appendingPathComponent("commit").appendingPathComponent(commit)
         let link = value(commit)
-        link.attributedStringValue = NSAttributedString(string: commit, attributes: [
-            .link: url,
-            .font: NSFont.monospacedSystemFont(ofSize: NSFont.systemFontSize, weight: .regular),
-        ])
+        link.attributedStringValue = NSAttributedString(
+            string: commit,
+            attributes: [
+                .link: url,
+                .font: NSFont.monospacedSystemFont(ofSize: NSFont.systemFontSize, weight: .regular),
+            ])
         return link
     }
 

@@ -93,8 +93,9 @@ final class GhosttyRuntime {
         ]
         // libghostty resolves `theme = light:…,dark:…` from the scheme it is told.
         appearanceObserver = NSApp.observe(\.effectiveAppearance, options: [.initial, .new]) { [weak self] app, _ in
-            self?.setColorScheme(app.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
-                ? GHOSTTY_COLOR_SCHEME_DARK : GHOSTTY_COLOR_SCHEME_LIGHT)
+            self?.setColorScheme(
+                app.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+                    ? GHOSTTY_COLOR_SCHEME_DARK : GHOSTTY_COLOR_SCHEME_LIGHT)
         }
     }
 
@@ -137,7 +138,8 @@ final class GhosttyRuntime {
 
     private static func dispatch(app: ghostty_app_t, target: ghostty_target_s, action: ghostty_action_s) -> Bool {
         let runtime = Unmanaged<GhosttyRuntime>.fromOpaque(ghostty_app_userdata(app)!).takeUnretainedValue()
-        let surface: TerminalSurfaceView? = target.tag == GHOSTTY_TARGET_SURFACE
+        let surface: TerminalSurfaceView? =
+            target.tag == GHOSTTY_TARGET_SURFACE
             ? TerminalSurfaceView.from(surface: target.target.surface)
             : nil
         return runtime.handle(action, surface: surface)
@@ -160,11 +162,12 @@ final class GhosttyRuntime {
 
         case GHOSTTY_ACTION_CLOSE_TAB:
             guard let surface else { return false }
-            let mode: TabCloseMode = switch action.action.close_tab_mode {
-            case GHOSTTY_ACTION_CLOSE_TAB_MODE_OTHER: .others
-            case GHOSTTY_ACTION_CLOSE_TAB_MODE_RIGHT: .right
-            default: .this
-            }
+            let mode: TabCloseMode =
+                switch action.action.close_tab_mode {
+                case GHOSTTY_ACTION_CLOSE_TAB_MODE_OTHER: .others
+                case GHOSTTY_ACTION_CLOSE_TAB_MODE_RIGHT: .right
+                default: .this
+                }
             delegate?.runtime(self, wantsCloseTabs: mode, from: surface)
 
         case GHOSTTY_ACTION_CLOSE_WINDOW:
@@ -248,13 +251,15 @@ final class GhosttyRuntime {
         case GHOSTTY_ACTION_OPEN_URL:
             let openURL = action.action.open_url
             guard let bytes = openURL.url,
-                  let string = String(data: Data(bytes: bytes, count: Int(openURL.len)), encoding: .utf8) else { return false }
+                let string = String(data: Data(bytes: bytes, count: Int(openURL.len)), encoding: .utf8)
+            else { return false }
             switch openURL.kind {
             // Only these come from Ghostty itself; any program can print the others.
             case GHOSTTY_ACTION_OPEN_URL_KIND_TEXT, GHOSTTY_ACTION_OPEN_URL_KIND_HTML:
                 guard let url = LinkTarget.url(for: string, relativeTo: surface?.workingDirectory) else { return false }
                 if openURL.kind == GHOSTTY_ACTION_OPEN_URL_KIND_TEXT,
-                   let editor = NSWorkspace.shared.urlForApplication(toOpen: .plainText) {
+                    let editor = NSWorkspace.shared.urlForApplication(toOpen: .plainText)
+                {
                     NSWorkspace.shared.open([url], withApplicationAt: editor, configuration: NSWorkspace.OpenConfiguration())
                 } else {
                     NSWorkspace.shared.open(url)
@@ -375,4 +380,3 @@ extension ghostty_action_secure_input_e {
         }
     }
 }
-

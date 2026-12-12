@@ -57,12 +57,16 @@ enum CommandPalette {
                 let location = "\(workspace.name) › Tab \(index + 1)"
                 let panes = tab.panes.leaves
                 guard panes.count > 1 else {
-                    return [Item(terminal: tab.focusedLeaf.id, terminals: [tab.focusedLeaf.id], title: tab.title, subtitle: workspace.name,
-                                 detail: directory(of: tab.focusedLeaf), location: location, agent: agent(tab.focusedLeaf.id))]
+                    return [
+                        Item(
+                            terminal: tab.focusedLeaf.id, terminals: [tab.focusedLeaf.id], title: tab.title, subtitle: workspace.name,
+                            detail: directory(of: tab.focusedLeaf), location: location, agent: agent(tab.focusedLeaf.id))
+                    ]
                 }
                 return zip(panes, positions(in: tab.panes.root)).map { leaf, position in
-                    Item(terminal: leaf.id, terminals: [leaf.id], title: leaf.displayTitle, subtitle: workspace.name,
-                         detail: directory(of: leaf), location: "\(location) › \(position)", agent: agent(leaf.id))
+                    Item(
+                        terminal: leaf.id, terminals: [leaf.id], title: leaf.displayTitle, subtitle: workspace.name,
+                        detail: directory(of: leaf), location: "\(location) › \(position)", agent: agent(leaf.id))
                 }
             }
         }
@@ -72,8 +76,9 @@ enum CommandPalette {
     static func workspaces<Leaf>(in store: WorkspaceStoreModel<Leaf>) -> [Item] {
         store.workspaces.compactMap { workspace in
             guard let tab = workspace.selectedTab else { return nil }
-            return Item(terminal: tab.focusedLeaf.id, terminals: workspace.tabs.flatMap { $0.panes.leaves.map(\.id) },
-                        title: workspace.name, subtitle: tab.title)
+            return Item(
+                terminal: tab.focusedLeaf.id, terminals: workspace.tabs.flatMap { $0.panes.leaves.map(\.id) },
+                title: workspace.name, subtitle: tab.title)
         }
     }
 

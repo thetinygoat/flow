@@ -27,9 +27,11 @@ enum ConfigBool {
 extension ConfigSetting where Value == Double {
     /// Ghostty reads numbers with a decimal point whatever the user's locale.
     init(_ key: String, default defaultValue: Double) {
-        self.init(key: key, defaultValue: defaultValue, parse: { Double($0) }, format: {
-            $0.formatted(.number.grouping(.never).precision(.fractionLength(0...2)).locale(Locale(identifier: "en_US_POSIX")))
-        })
+        self.init(
+            key: key, defaultValue: defaultValue, parse: { Double($0) },
+            format: {
+                $0.formatted(.number.grouping(.never).precision(.fractionLength(0...2)).locale(Locale(identifier: "en_US_POSIX")))
+            })
     }
 }
 
@@ -43,10 +45,12 @@ extension ConfigSetting where Value == String {
     /// An option with a fixed set of values. Ghostty's other spellings of
     /// true and false read as `true` and `false`.
     init(_ key: String, default defaultValue: String, choices: Set<String>) {
-        self.init(key: key, defaultValue: defaultValue, parse: { text in
-            let value = ConfigBool.parse(text).map(String.init) ?? text
-            return choices.contains(value) ? value : nil
-        }, format: { $0 })
+        self.init(
+            key: key, defaultValue: defaultValue,
+            parse: { text in
+                let value = ConfigBool.parse(text).map(String.init) ?? text
+                return choices.contains(value) ? value : nil
+            }, format: { $0 })
     }
 }
 
@@ -74,7 +78,8 @@ enum ConfigDuration {
             let digits = remaining.prefix(while: \.isNumber)
             remaining = remaining.dropFirst(digits.count)
             guard let amount = Int(digits),
-                  let unit = units.first(where: { remaining.hasPrefix($0.suffix) }) else { return nil }
+                let unit = units.first(where: { remaining.hasPrefix($0.suffix) })
+            else { return nil }
             remaining = remaining.dropFirst(unit.suffix.count)
             total += unit.duration * amount
         }
@@ -142,8 +147,10 @@ enum Option {
         "copy-on-select", default: "none", choices: ["false", "true", "none", "primary", "clipboard", "both"])
     /// The `cursor` switch has the shell set a blinking bar at its prompt,
     /// which overrides `cursor-style` and `cursor-style-blink` there.
-    static let shellIntegrationFeatures = ConfigSetting<ConfigFlags>("shell-integration-features", default: ConfigFlags(
-        names: ["cursor", "sudo", "title", "ssh-env", "ssh-terminfo", "path"], on: ["cursor", "title", "path"]))
+    static let shellIntegrationFeatures = ConfigSetting<ConfigFlags>(
+        "shell-integration-features",
+        default: ConfigFlags(
+            names: ["cursor", "sudo", "title", "ssh-env", "ssh-terminfo", "path"], on: ["cursor", "title", "path"]))
     static let mouseHideWhileTyping = ConfigSetting<Bool>("mouse-hide-while-typing", default: false)
     static let autoSecureInput = ConfigSetting<Bool>("macos-auto-secure-input", default: true)
     static let notifyOnCommandFinish = ConfigSetting<CommandFinish.When>(

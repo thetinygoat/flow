@@ -16,14 +16,19 @@ struct TerminalSurfaceConfiguration {
     func withCValue<T>(view: NSView, _ body: (inout ghostty_surface_config_s) -> T) -> T {
         var config = ghostty_surface_config_new()
         config.platform_tag = GHOSTTY_PLATFORM_MACOS
-        config.platform = ghostty_platform_u(macos: ghostty_platform_macos_s(
-            nsview: Unmanaged.passUnretained(view).toOpaque()))
+        config.platform = ghostty_platform_u(
+            macos: ghostty_platform_macos_s(
+                nsview: Unmanaged.passUnretained(view).toOpaque()))
         config.userdata = Unmanaged.passUnretained(view).toOpaque()
         config.scale_factor = Double(view.window?.backingScaleFactor ?? NSScreen.main?.backingScaleFactor ?? 2)
         config.font_size = fontSize
         config.context = GHOSTTY_SURFACE_CONTEXT_WINDOW
         let strings = environment.map { (key: strdup($0.key), value: strdup($0.value)) }
-        defer { strings.forEach { free($0.key); free($0.value) } }
+        defer {
+            strings.forEach {
+                free($0.key); free($0.value)
+            }
+        }
         var envVars = strings.map { ghostty_env_var_s(key: $0.key, value: $0.value) }
         return workingDirectory.withCString { cwd in
             config.working_directory = cwd
@@ -330,11 +335,12 @@ final class TerminalSurfaceView: NSView {
     override func updateTrackingAreas() {
         trackingAreas.forEach(removeTrackingArea)
         // activeAlways so mouse reports keep flowing to unfocused surfaces.
-        addTrackingArea(NSTrackingArea(
-            rect: frame,
-            options: [.mouseEnteredAndExited, .mouseMoved, .inVisibleRect, .activeAlways],
-            owner: self,
-            userInfo: nil))
+        addTrackingArea(
+            NSTrackingArea(
+                rect: frame,
+                options: [.mouseEnteredAndExited, .mouseMoved, .inVisibleRect, .activeAlways],
+                owner: self,
+                userInfo: nil))
     }
 
     // MARK: Cursor
@@ -444,13 +450,13 @@ final class TerminalSurfaceView: NSView {
 
     override func rightMouseDown(with event: NSEvent) {
         guard let surface,
-              ghostty_surface_mouse_button(surface, GHOSTTY_MOUSE_PRESS, GHOSTTY_MOUSE_RIGHT, Ghostty.ghosttyMods(event.modifierFlags))
+            ghostty_surface_mouse_button(surface, GHOSTTY_MOUSE_PRESS, GHOSTTY_MOUSE_RIGHT, Ghostty.ghosttyMods(event.modifierFlags))
         else { return super.rightMouseDown(with: event) }
     }
 
     override func rightMouseUp(with event: NSEvent) {
         guard let surface,
-              ghostty_surface_mouse_button(surface, GHOSTTY_MOUSE_RELEASE, GHOSTTY_MOUSE_RIGHT, Ghostty.ghosttyMods(event.modifierFlags))
+            ghostty_surface_mouse_button(surface, GHOSTTY_MOUSE_RELEASE, GHOSTTY_MOUSE_RIGHT, Ghostty.ghosttyMods(event.modifierFlags))
         else { return super.rightMouseUp(with: event) }
     }
 
@@ -592,10 +598,12 @@ final class TerminalSurfaceView: NSView {
     }
 
     func insertDropped(from pasteboard: NSPasteboard) -> Bool {
-        guard let text = DropText.text(
-            url: pasteboard.string(forType: .URL),
-            fileURLs: pasteboard.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL] ?? [],
-            string: pasteboard.string(forType: .string)) else { return false }
+        guard
+            let text = DropText.text(
+                url: pasteboard.string(forType: .URL),
+                fileURLs: pasteboard.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL] ?? [],
+                string: pasteboard.string(forType: .string))
+        else { return false }
         insertText(text, replacementRange: NSRange(location: 0, length: 0))
         return true
     }
@@ -679,17 +687,18 @@ final class TerminalSurfaceView: NSView {
         if translationMods == event.modifierFlags {
             translationEvent = event
         } else {
-            translationEvent = NSEvent.keyEvent(
-                with: event.type,
-                location: event.locationInWindow,
-                modifierFlags: translationMods,
-                timestamp: event.timestamp,
-                windowNumber: event.windowNumber,
-                context: nil,
-                characters: event.characters(byApplyingModifiers: translationMods) ?? "",
-                charactersIgnoringModifiers: event.charactersIgnoringModifiers ?? "",
-                isARepeat: event.isARepeat,
-                keyCode: event.keyCode) ?? event
+            translationEvent =
+                NSEvent.keyEvent(
+                    with: event.type,
+                    location: event.locationInWindow,
+                    modifierFlags: translationMods,
+                    timestamp: event.timestamp,
+                    windowNumber: event.windowNumber,
+                    context: nil,
+                    characters: event.characters(byApplyingModifiers: translationMods) ?? "",
+                    charactersIgnoringModifiers: event.charactersIgnoringModifiers ?? "",
+                    isARepeat: event.isARepeat,
+                    keyCode: event.keyCode) ?? event
         }
 
         let action = event.isARepeat ? GHOSTTY_ACTION_REPEAT : GHOSTTY_ACTION_PRESS
@@ -759,7 +768,8 @@ final class TerminalSurfaceView: NSView {
         case "/":
             // Control-/ beeps in AppKit, so it is treated as control-_.
             guard event.modifierFlags.contains(.control),
-                  event.modifierFlags.isDisjoint(with: [.shift, .command, .option]) else { return false }
+                event.modifierFlags.isDisjoint(with: [.shift, .command, .option])
+            else { return false }
             equivalent = "_"
 
         default:
@@ -882,11 +892,12 @@ final class TerminalSurfaceView: NSView {
         guard let confirm = confirm?.pointee else { return ghostty_surface_deny_clipboard_request(surface, state) }
         let contents = ClipboardContent.copy(confirm.contents, count: confirm.contents_len)
         let available = (0..<confirm.available_len).compactMap { confirm.available?[$0].map { String(cString: $0) } }
-        let kind: ClipboardConfirmation.Request = switch request {
-        case GHOSTTY_CLIPBOARD_REQUEST_PASTE: .paste
-        case GHOSTTY_CLIPBOARD_REQUEST_OSC_52_WRITE, GHOSTTY_CLIPBOARD_REQUEST_KITTY_WRITE: .write
-        default: .read
-        }
+        let kind: ClipboardConfirmation.Request =
+            switch request {
+            case GHOSTTY_CLIPBOARD_REQUEST_PASTE: .paste
+            case GHOSTTY_CLIPBOARD_REQUEST_OSC_52_WRITE, GHOSTTY_CLIPBOARD_REQUEST_KITTY_WRITE: .write
+            default: .read
+            }
         ClipboardConfirmation.ask(kind, contents: ClipboardContent.summary(contents), in: window) { [weak self] allowed in
             guard let surface = self?.surface else { return }
             if allowed {
@@ -925,17 +936,50 @@ final class TerminalSurfaceView: NSView {
 /// which include codes from Messages, corrections and Writing Tools. The
 /// setters are part of the protocol; nothing may turn the help back on.
 extension TerminalSurfaceView: NSTextInputTraits {
-    var autocorrectionType: NSTextInputTraitType { get { .no } set {} }
-    var spellCheckingType: NSTextInputTraitType { get { .no } set {} }
-    var grammarCheckingType: NSTextInputTraitType { get { .no } set {} }
-    var smartQuotesType: NSTextInputTraitType { get { .no } set {} }
-    var smartDashesType: NSTextInputTraitType { get { .no } set {} }
-    var smartInsertDeleteType: NSTextInputTraitType { get { .no } set {} }
-    var textReplacementType: NSTextInputTraitType { get { .no } set {} }
-    var textCompletionType: NSTextInputTraitType { get { .no } set {} }
-    var inlinePredictionType: NSTextInputTraitType { get { .no } set {} }
-    var mathExpressionCompletionType: NSTextInputTraitType { get { .no } set {} }
-    var writingToolsBehavior: NSWritingToolsBehavior { get { .none } set {} }
+    var autocorrectionType: NSTextInputTraitType {
+        get { .no }
+        set {}
+    }
+    var spellCheckingType: NSTextInputTraitType {
+        get { .no }
+        set {}
+    }
+    var grammarCheckingType: NSTextInputTraitType {
+        get { .no }
+        set {}
+    }
+    var smartQuotesType: NSTextInputTraitType {
+        get { .no }
+        set {}
+    }
+    var smartDashesType: NSTextInputTraitType {
+        get { .no }
+        set {}
+    }
+    var smartInsertDeleteType: NSTextInputTraitType {
+        get { .no }
+        set {}
+    }
+    var textReplacementType: NSTextInputTraitType {
+        get { .no }
+        set {}
+    }
+    var textCompletionType: NSTextInputTraitType {
+        get { .no }
+        set {}
+    }
+    var inlinePredictionType: NSTextInputTraitType {
+        get { .no }
+        set {}
+    }
+    var mathExpressionCompletionType: NSTextInputTraitType {
+        get { .no }
+        set {}
+    }
+    var writingToolsBehavior: NSWritingToolsBehavior {
+        get { .none }
+        set {}
+    }
 }
 
 // MARK: - NSTextInputClient

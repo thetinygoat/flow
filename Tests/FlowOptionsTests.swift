@@ -57,7 +57,9 @@ final class FlowOptionsTests: XCTestCase {
         defaults.set(false, forKey: "AgentFinishedNotification")
         defaults.set("Glass", forKey: "AgentFinishedSound")
         FlowOption.moveFromDefaults(defaults, domain: domain, to: file)
-        XCTAssertEqual(try String(contentsOf: file, encoding: .utf8), """
+        XCTAssertEqual(
+            try String(contentsOf: file, encoding: .utf8),
+            """
             font-size = 14
             secure-keyboard-entry = true
             agent-needs-input-sound = none

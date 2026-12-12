@@ -136,8 +136,9 @@ private final class TabItemView: NSView {
     }
 
     init() {
-        self.close = NSButton(image: NSImage(systemSymbolName: "xmark", accessibilityDescription: "Close tab")!,
-                              target: nil, action: nil)
+        self.close = NSButton(
+            image: NSImage(systemSymbolName: "xmark", accessibilityDescription: "Close tab")!,
+            target: nil, action: nil)
         super.init(frame: .zero)
 
         updateStyle()

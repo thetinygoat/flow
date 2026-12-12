@@ -19,63 +19,77 @@ enum KeyboardShortcuts {
     }
 
     static let all: [Section] = [
-        Section(title: "Workspaces", shortcuts: [
-            Shortcut(title: "New workspace", keys: ["⌘", "N"]),
-            Shortcut(title: "Switch workspace", keys: ["⌘", "1–8"]),
-            Shortcut(title: "Last workspace", keys: ["⌘", "9"]),
-            Shortcut(title: "Previous workspace", keys: ["⇧", "⌘", "["]),
-            Shortcut(title: "Next workspace", keys: ["⇧", "⌘", "]"]),
-            Shortcut(title: "Rename workspace", keys: ["⇧", "⌘", "R"], action: "rename_workspace"),
-            Shortcut(title: "Show or hide the sidebar", keys: ["⌘", "B"]),
-        ]),
-        Section(title: "Go to", shortcuts: [
-            Shortcut(title: "Go to a workspace", keys: ["⌘", "P"], action: "toggle_workspace_palette"),
-            Shortcut(title: "Go back to the previous workspace", keys: ["⌘", "P", "P"], action: "toggle_workspace_palette", repeats: true),
-            Shortcut(title: "Go to an agent", keys: ["⌘", "I"], action: "toggle_agent_palette"),
-            Shortcut(title: "Go to the agent waiting longest", keys: ["⌘", "I", "I"], action: "toggle_agent_palette", repeats: true),
-            Shortcut(title: "Step up the list, going there on letting go of ⌘", keys: ["⌘", "↑"]),
-            Shortcut(title: "Step down the list, going there on letting go of ⌘", keys: ["⌘", "↓"]),
-        ]),
-        Section(title: "Tabs and panes", shortcuts: [
-            Shortcut(title: "New tab", keys: ["⌘", "T"]),
-            Shortcut(title: "Switch tab", keys: ["⌃", "1–9"]),
-            Shortcut(title: "Split right", keys: ["⌘", "D"]),
-            Shortcut(title: "Split down", keys: ["⇧", "⌘", "D"]),
-            Shortcut(title: "Zoom pane", keys: ["⇧", "⌘", "↩"]),
-            Shortcut(title: "Close pane", keys: ["⌘", "W"]),
-            Shortcut(title: "Close tab", keys: ["⌥", "⌘", "W"]),
-        ]),
-        Section(title: "Windows", shortcuts: [
-            Shortcut(title: "New window", keys: ["⇧", "⌘", "N"]),
-            Shortcut(title: "Close window", keys: ["⇧", "⌘", "W"]),
-            Shortcut(title: "Full screen", keys: ["⌃", "⌘", "F"]),
-        ]),
-        Section(title: "Terminal", shortcuts: [
-            Shortcut(title: "Find", keys: ["⌘", "F"]),
-            Shortcut(title: "Find next", keys: ["⌘", "G"]),
-            Shortcut(title: "Find previous", keys: ["⇧", "⌘", "G"]),
-            Shortcut(title: "Find the selection", keys: ["⌘", "E"]),
-            Shortcut(title: "Bigger text", keys: ["⌘", "="]),
-            Shortcut(title: "Smaller text", keys: ["⌘", "-"]),
-            Shortcut(title: "Reset text size", keys: ["⌘", "0"]),
-        ]),
-        Section(title: "Settings", shortcuts: [
-            Shortcut(title: "Open Settings", keys: ["⌘", ","]),
-            Shortcut(title: "Reload configuration", keys: ["⇧", "⌘", ","]),
-        ]),
+        Section(
+            title: "Workspaces",
+            shortcuts: [
+                Shortcut(title: "New workspace", keys: ["⌘", "N"]),
+                Shortcut(title: "Switch workspace", keys: ["⌘", "1–8"]),
+                Shortcut(title: "Last workspace", keys: ["⌘", "9"]),
+                Shortcut(title: "Previous workspace", keys: ["⇧", "⌘", "["]),
+                Shortcut(title: "Next workspace", keys: ["⇧", "⌘", "]"]),
+                Shortcut(title: "Rename workspace", keys: ["⇧", "⌘", "R"], action: "rename_workspace"),
+                Shortcut(title: "Show or hide the sidebar", keys: ["⌘", "B"]),
+            ]),
+        Section(
+            title: "Go to",
+            shortcuts: [
+                Shortcut(title: "Go to a workspace", keys: ["⌘", "P"], action: "toggle_workspace_palette"),
+                Shortcut(title: "Go back to the previous workspace", keys: ["⌘", "P", "P"], action: "toggle_workspace_palette", repeats: true),
+                Shortcut(title: "Go to an agent", keys: ["⌘", "I"], action: "toggle_agent_palette"),
+                Shortcut(title: "Go to the agent waiting longest", keys: ["⌘", "I", "I"], action: "toggle_agent_palette", repeats: true),
+                Shortcut(title: "Step up the list, going there on letting go of ⌘", keys: ["⌘", "↑"]),
+                Shortcut(title: "Step down the list, going there on letting go of ⌘", keys: ["⌘", "↓"]),
+            ]),
+        Section(
+            title: "Tabs and panes",
+            shortcuts: [
+                Shortcut(title: "New tab", keys: ["⌘", "T"]),
+                Shortcut(title: "Switch tab", keys: ["⌃", "1–9"]),
+                Shortcut(title: "Split right", keys: ["⌘", "D"]),
+                Shortcut(title: "Split down", keys: ["⇧", "⌘", "D"]),
+                Shortcut(title: "Zoom pane", keys: ["⇧", "⌘", "↩"]),
+                Shortcut(title: "Close pane", keys: ["⌘", "W"]),
+                Shortcut(title: "Close tab", keys: ["⌥", "⌘", "W"]),
+            ]),
+        Section(
+            title: "Windows",
+            shortcuts: [
+                Shortcut(title: "New window", keys: ["⇧", "⌘", "N"]),
+                Shortcut(title: "Close window", keys: ["⇧", "⌘", "W"]),
+                Shortcut(title: "Full screen", keys: ["⌃", "⌘", "F"]),
+            ]),
+        Section(
+            title: "Terminal",
+            shortcuts: [
+                Shortcut(title: "Find", keys: ["⌘", "F"]),
+                Shortcut(title: "Find next", keys: ["⌘", "G"]),
+                Shortcut(title: "Find previous", keys: ["⇧", "⌘", "G"]),
+                Shortcut(title: "Find the selection", keys: ["⌘", "E"]),
+                Shortcut(title: "Bigger text", keys: ["⌘", "="]),
+                Shortcut(title: "Smaller text", keys: ["⌘", "-"]),
+                Shortcut(title: "Reset text size", keys: ["⌘", "0"]),
+            ]),
+        Section(
+            title: "Settings",
+            shortcuts: [
+                Shortcut(title: "Open Settings", keys: ["⌘", ","]),
+                Shortcut(title: "Reload configuration", keys: ["⇧", "⌘", ","]),
+            ]),
     ]
 
     /// The list with the keys in effect for the commands Settings can
     /// change. A row whose command has no key is left out.
     static func current(_ bindings: KeyBindings) -> [Section] {
         all.map { section in
-            Section(title: section.title, shortcuts: section.shortcuts.compactMap { shortcut in
-                guard let action = shortcut.action else { return shortcut }
-                guard let key = bindings.shortcut(for: action) else { return nil }
-                var shortcut = shortcut
-                shortcut.keys = key.symbols + (shortcut.repeats ? [key.keySymbol] : [])
-                return shortcut
-            })
+            Section(
+                title: section.title,
+                shortcuts: section.shortcuts.compactMap { shortcut in
+                    guard let action = shortcut.action else { return shortcut }
+                    guard let key = bindings.shortcut(for: action) else { return nil }
+                    var shortcut = shortcut
+                    shortcut.keys = key.symbols + (shortcut.repeats ? [key.keySymbol] : [])
+                    return shortcut
+                })
         }
     }
 

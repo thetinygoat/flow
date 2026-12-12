@@ -23,7 +23,8 @@ enum PastedImage {
 
     static func save(from pasteboard: NSPasteboard) -> URL? {
         if let saved, saved.pasteboard == pasteboard.name, saved.changeCount == pasteboard.changeCount,
-           FileManager.default.fileExists(atPath: saved.url.path) {
+            FileManager.default.fileExists(atPath: saved.url.path)
+        {
             return saved.url
         }
         let changeCount = pasteboard.changeCount

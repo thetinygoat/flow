@@ -67,8 +67,10 @@ final class KeyTriggerTests: XCTestCase {
 
     func testReadsKeysThatTypeNothingFromTheirPlace() throws {
         func event(_ keyCode: UInt16, _ flags: NSEvent.ModifierFlags) throws -> NSEvent {
-            try XCTUnwrap(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: flags, timestamp: 0, windowNumber: 0,
-                                           context: nil, characters: "", charactersIgnoringModifiers: "", isARepeat: false, keyCode: keyCode))
+            try XCTUnwrap(
+                NSEvent.keyEvent(
+                    with: .keyDown, location: .zero, modifierFlags: flags, timestamp: 0, windowNumber: 0,
+                    context: nil, characters: "", charactersIgnoringModifiers: "", isARepeat: false, keyCode: keyCode))
         }
         XCTAssertEqual(KeyTrigger(event: try event(36, [.command, .shift, .capsLock])), KeyTrigger([.super, .shift], "enter"))
         XCTAssertEqual(KeyTrigger(event: try event(126, [.option, .function, .numericPad])), KeyTrigger(.alt, "arrow_up"))

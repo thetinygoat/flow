@@ -74,8 +74,10 @@ final class WorkspaceModel<Leaf: PaneLeaf> {
     private var derivedNames: [String: String] = [:]
     private let resolveName: (String) -> String
 
-    init(id: UUID = UUID(), customName: String? = nil,
-         resolveName: @escaping (String) -> String = { WorkspaceModel<Leaf>.name(forDirectory: $0) }) {
+    init(
+        id: UUID = UUID(), customName: String? = nil,
+        resolveName: @escaping (String) -> String = { WorkspaceModel<Leaf>.name(forDirectory: $0) }
+    ) {
         self.id = id
         self.customName = customName
         self.resolveName = resolveName
@@ -176,7 +178,8 @@ final class WorkspaceStoreModel<Leaf: PaneLeaf> {
     @discardableResult
     func move(_ workspace: WorkspaceModel<Leaf>, toInsertionIndex index: Int) -> Bool {
         guard (0...workspaces.count).contains(index),
-              let source = workspaces.firstIndex(where: { $0 === workspace }) else { return false }
+            let source = workspaces.firstIndex(where: { $0 === workspace })
+        else { return false }
         let destination = index > source ? index - 1 : index
         guard source != destination else { return true }
         workspaces.remove(at: source)
@@ -192,7 +195,6 @@ final class WorkspaceStoreModel<Leaf: PaneLeaf> {
         recentlyFocused.removeAll { $0 == leaf.id || !open.contains($0) }
         recentlyFocused.insert(leaf.id, at: 0)
     }
-
 
     func workspace(containing leaf: Leaf) -> (WorkspaceModel<Leaf>, TabModel<Leaf>)? {
         for workspace in workspaces {

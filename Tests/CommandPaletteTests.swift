@@ -17,12 +17,14 @@ final class CommandPaletteTests: XCTestCase {
         store.addWorkspace(customName: "web").add(TestTab(leaf: d))
 
         let items = CommandPalette.items(in: store)
-        XCTAssertEqual(items.map { "\($0.title) | \($0.subtitle) | \($0.detail) | \($0.location)" }, [
-            "vim | api | /src/api | api › Tab 1",
-            "/src/api | api |  | api › Tab 2 › Left",
-            "logs | api |  | api › Tab 2 › Right",
-            "zsh | web |  | web › Tab 1",
-        ])
+        XCTAssertEqual(
+            items.map { "\($0.title) | \($0.subtitle) | \($0.detail) | \($0.location)" },
+            [
+                "vim | api | /src/api | api › Tab 1",
+                "/src/api | api |  | api › Tab 2 › Left",
+                "logs | api |  | api › Tab 2 › Right",
+                "zsh | web |  | web › Tab 1",
+            ])
         XCTAssertEqual(items.map(\.terminal), [a, b, c, d].map(\.id))
     }
 
@@ -209,17 +211,20 @@ final class CommandPaletteTests: XCTestCase {
     // MARK: Agents
 
     /// The terminals named in `statuses` or `idle` run an agent.
-    private func agents(_ items: [Item], current: Item? = nil, idle: Set<String> = [],
-                        _ statuses: [String: (AgentIndicator, TimeInterval)]) -> [String] {
+    private func agents(
+        _ items: [Item], current: Item? = nil, idle: Set<String> = [],
+        _ statuses: [String: (AgentIndicator, TimeInterval)]
+    ) -> [String] {
         let items = items.map { item in
             var item = item
             item.agent = statuses[item.title] != nil || idle.contains(item.title) ? "agent" : nil
             return item
         }
         let byTitle = Dictionary(uniqueKeysWithValues: items.map { ($0.title, $0.terminal) })
-        let statuses = Dictionary(uniqueKeysWithValues: statuses.map { title, status in
-            (byTitle[title]!, AgentStatus(indicator: status.0, since: Date(timeIntervalSince1970: status.1)))
-        })
+        let statuses = Dictionary(
+            uniqueKeysWithValues: statuses.map { title, status in
+                (byTitle[title]!, AgentStatus(indicator: status.0, since: Date(timeIntervalSince1970: status.1)))
+            })
         return CommandPalette.agents(items, current: current?.terminal, statuses: statuses).map(\.title)
     }
 

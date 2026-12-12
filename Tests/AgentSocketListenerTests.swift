@@ -45,7 +45,9 @@ final class AgentSocketListenerTests: XCTestCase {
 
         let surface = UUID()
         let sent = (0..<50).map { index in
-            AgentEvent(agent: "test", kind: index.isMultiple(of: 2) ? .working : .turnEnded, sessionID: "\(index)", surfaceID: surface, workspaceID: nil, cwd: "/", at: Date(timeIntervalSince1970: 0))
+            AgentEvent(
+                agent: "test", kind: index.isMultiple(of: 2) ? .working : .turnEnded, sessionID: "\(index)", surfaceID: surface, workspaceID: nil, cwd: "/",
+                at: Date(timeIntervalSince1970: 0))
         }
         for event in sent {
             let fd = try XCTUnwrap(UnixSocket.connect(to: url.path))

@@ -26,8 +26,9 @@ final class TerminalSurfaceTests: XCTestCase {
     }
 
     private func window() -> NSWindow {
-        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 800, height: 600),
-                              styleMask: [.titled], backing: .buffered, defer: false)
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 800, height: 600),
+            styleMask: [.titled], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         return window
     }
@@ -151,17 +152,24 @@ final class TerminalSurfaceTests: XCTestCase {
     func testRestoreStartsOnlyDisplayedPanesAndPreservesUnopenedLayout() throws {
         try withRuntime { runtime in
             let a = UUID(), b = UUID(), c = UUID(), d = UUID()
-            let saved = Session.Window(workspaces: [
-                .init(id: UUID(), customName: "first", tabs: [
-                    .init(layout: .split(axis: .horizontal, ratio: 0.3,
-                                        first: .terminal(id: a, workingDirectory: "/tmp"),
-                                        second: .terminal(id: b, workingDirectory: "/")), zoomedPane: 1),
-                    .init(layout: .terminal(id: c, workingDirectory: "/tmp"), zoomedPane: nil),
-                ], selectedTab: 0),
-                .init(id: UUID(), customName: "second", tabs: [
-                    .init(layout: .terminal(id: d, workingDirectory: "/"), zoomedPane: nil),
-                ], selectedTab: 0),
-            ], selectedWorkspace: 0, frame: nil)
+            let saved = Session.Window(
+                workspaces: [
+                    .init(
+                        id: UUID(), customName: "first",
+                        tabs: [
+                            .init(
+                                layout: .split(
+                                    axis: .horizontal, ratio: 0.3,
+                                    first: .terminal(id: a, workingDirectory: "/tmp"),
+                                    second: .terminal(id: b, workingDirectory: "/")), zoomedPane: 1),
+                            .init(layout: .terminal(id: c, workingDirectory: "/tmp"), zoomedPane: nil),
+                        ], selectedTab: 0),
+                    .init(
+                        id: UUID(), customName: "second",
+                        tabs: [
+                            .init(layout: .terminal(id: d, workingDirectory: "/"), zoomedPane: nil)
+                        ], selectedTab: 0),
+                ], selectedWorkspace: 0, frame: nil)
             let store = WorkspaceStore()
             store.restore(saved) { id, directory, _ in terminal(runtime, id: id, directory: directory) }
             let views = store.workspaces.flatMap(\.surfaces)

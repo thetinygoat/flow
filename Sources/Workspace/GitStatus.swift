@@ -30,7 +30,8 @@ struct GitRepository: Hashable {
             if FileManager.default.fileExists(atPath: dotGit, isDirectory: &isDirectory) {
                 let gitDir = isDirectory.boolValue ? dotGit : Self.linkedGitDir(dotGit, relativeTo: current)
                 if let gitDir = gitDir.flatMap(Self.realPath),
-                   FileManager.default.fileExists(atPath: gitDir + "/HEAD") {
+                    FileManager.default.fileExists(atPath: gitDir + "/HEAD")
+                {
                     let common = Self.contents(of: gitDir + "/commondir").map { Self.absolute($0, relativeTo: gitDir) }
                     self.init(workTree: current, gitDir: gitDir, commonDir: common.flatMap(Self.realPath) ?? gitDir)
                     return
@@ -175,7 +176,8 @@ final class GitStatusMonitor {
 
     func status(for directory: String) -> GitStatus? {
         guard let repository = repositories[directory] ?? nil, let state = watched[repository],
-              let branch = state.branch ?? state.gitBranch else { return nil }
+            let branch = state.branch ?? state.gitBranch
+        else { return nil }
         return GitStatus(branch: branch, isDirty: state.isDirty ?? false)
     }
 
@@ -251,12 +253,17 @@ final class GitStatusMonitor {
     /// every status. When the config cannot be read, nothing is run.
     static func read(_ directory: String) -> GitStatus? {
         guard let keys = git(["-C", directory, "config", "--list", "--null", "--name-only"]) else { return nil }
-        let arguments = ["-C", directory, "--no-optional-locks", "-c", "core.fsmonitor=false",
-                         "status", "--porcelain=v1", "--branch", "--ignore-submodules=all",
-                         "--no-ahead-behind", "--no-renames"]
+        let arguments = [
+            "-C", directory, "--no-optional-locks", "-c", "core.fsmonitor=false",
+            "status", "--porcelain=v1", "--branch", "--ignore-submodules=all",
+            "--no-ahead-behind", "--no-renames",
+        ]
         var parser = GitStatusParser()
-        guard git(arguments, config: filterOverrides(keys.split(separator: "\0").map(String.init)),
-                  consume: { parser.append($0) }) != nil else { return nil }
+        guard
+            git(
+                arguments, config: filterOverrides(keys.split(separator: "\0").map(String.init)),
+                consume: { parser.append($0) }) != nil
+        else { return nil }
         return parser.status
     }
 
@@ -303,7 +310,8 @@ final class GitStatusMonitor {
 
     /// Standard output of a successful run, or nil. A run that outlasts the
     /// timeout is stopped and counts as failed.
-    private static func output(of executable: String, _ arguments: [String], environment: [String: String]? = nil, consume: ((Data) -> Void)? = nil) -> String? {
+    private static func output(of executable: String, _ arguments: [String], environment: [String: String]? = nil, consume: ((Data) -> Void)? = nil) -> String?
+    {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: executable)
         process.arguments = arguments
@@ -354,9 +362,12 @@ private final class FileEvents {
             events.handler(Unmanaged<CFArray>.fromOpaque(paths).takeUnretainedValue() as? [String] ?? [])
         }
         let flags = kFSEventStreamCreateFlagUseCFTypes | kFSEventStreamCreateFlagFileEvents | kFSEventStreamCreateFlagNoDefer
-        guard let stream = FSEventStreamCreate(nil, callback, &context, paths as CFArray,
-                                               FSEventStreamEventId(kFSEventStreamEventIdSinceNow), 0.3,
-                                               FSEventStreamCreateFlags(flags)) else { return }
+        guard
+            let stream = FSEventStreamCreate(
+                nil, callback, &context, paths as CFArray,
+                FSEventStreamEventId(kFSEventStreamEventIdSinceNow), 0.3,
+                FSEventStreamCreateFlags(flags))
+        else { return }
         FSEventStreamSetDispatchQueue(stream, Self.queue)
         FSEventStreamStart(stream)
         self.stream = stream
@@ -429,7 +440,8 @@ struct GitStatusParser {
 
     var status: GitStatus? {
         guard !invalid, let text = String(data: header, encoding: .utf8),
-              let branch = GitStatus.branch(fromHeader: text) else { return nil }
+            let branch = GitStatus.branch(fromHeader: text)
+        else { return nil }
         return GitStatus(branch: branch, isDirty: isDirty)
     }
 }

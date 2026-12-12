@@ -69,13 +69,15 @@ final class SidebarViewController: NSViewController, NSTableViewDataSource, NSTa
         // A connected mouse switches the system to always-visible scrollers,
         // which would take width from the rows.
         scrollView.scrollerStyle = .overlay
-        NotificationCenter.default.addObserver(self, selector: #selector(keepOverlayScroller), name: NSScroller.preferredScrollerStyleDidChangeNotification, object: nil)
+        NotificationCenter.default.addObserver(
+            self, selector: #selector(keepOverlayScroller), name: NSScroller.preferredScrollerStyleDidChangeNotification, object: nil)
         scrollView.automaticallyAdjustsContentInsets = false
         scrollView.translatesAutoresizingMaskIntoConstraints = false
         // Scrolling moves rows under a still pointer, so the hovered row is
         // worked out again from where the pointer is.
         scrollView.contentView.postsBoundsChangedNotifications = true
-        NotificationCenter.default.addObserver(self, selector: #selector(updateHoveredRow), name: NSView.boundsDidChangeNotification, object: scrollView.contentView)
+        NotificationCenter.default.addObserver(
+            self, selector: #selector(updateHoveredRow), name: NSView.boundsDidChangeNotification, object: scrollView.contentView)
         tableView.onPointerMove = { [weak self] in self?.updateHoveredRow() }
 
         titlebarRow.translatesAutoresizingMaskIntoConstraints = false
@@ -156,7 +158,8 @@ final class SidebarViewController: NSViewController, NSTableViewDataSource, NSTa
             tableView.reloadData()
         }
         if let selected = store.selected,
-           let row = row(of: selected) {
+            let row = row(of: selected)
+        {
             tableView.selectRowIndexes([row], byExtendingSelection: false)
         }
     }
@@ -165,15 +168,17 @@ final class SidebarViewController: NSViewController, NSTableViewDataSource, NSTa
     /// the dots are updated.
     func updateAgentIndicator(for workspace: Workspace) {
         guard let row = row(of: workspace),
-              row < tableView.numberOfRows,
-              let cell = tableView.view(atColumn: 0, row: row, makeIfNecessary: false) as? WorkspaceCellView else { return }
+            row < tableView.numberOfRows,
+            let cell = tableView.view(atColumn: 0, row: row, makeIfNecessary: false) as? WorkspaceCellView
+        else { return }
         cell.agentIndicator = agentIndicator(workspace)
     }
 
     func updateTitle(for workspace: Workspace) {
         guard let row = row(of: workspace),
-              row < tableView.numberOfRows,
-              let cell = tableView.view(atColumn: 0, row: row, makeIfNecessary: false) as? WorkspaceCellView else { return }
+            row < tableView.numberOfRows,
+            let cell = tableView.view(atColumn: 0, row: row, makeIfNecessary: false) as? WorkspaceCellView
+        else { return }
         cell.subtitleLabel.stringValue = workspace.selectedTab?.title ?? ""
     }
 
@@ -246,19 +251,24 @@ final class SidebarViewController: NSViewController, NSTableViewDataSource, NSTa
         return item
     }
 
-    func tableView(_ tableView: NSTableView, draggingSession session: NSDraggingSession,
-                   willBeginAt screenPoint: NSPoint, forRowIndexes rowIndexes: IndexSet) {
+    func tableView(
+        _ tableView: NSTableView, draggingSession session: NSDraggingSession,
+        willBeginAt screenPoint: NSPoint, forRowIndexes rowIndexes: IndexSet
+    ) {
         draggingWorkspace = rowIndexes.first.flatMap { workspace(at: $0) }
     }
 
     private func draggedWorkspace(_ info: NSDraggingInfo) -> Workspace? {
         guard let source = info.draggingSource as? NSTableView, source === tableView,
-              let draggingWorkspace, store.workspaces.contains(where: { $0 === draggingWorkspace }) else { return nil }
+            let draggingWorkspace, store.workspaces.contains(where: { $0 === draggingWorkspace })
+        else { return nil }
         return draggingWorkspace
     }
 
-    func tableView(_ tableView: NSTableView, validateDrop info: NSDraggingInfo,
-                   proposedRow row: Int, proposedDropOperation dropOperation: NSTableView.DropOperation) -> NSDragOperation {
+    func tableView(
+        _ tableView: NSTableView, validateDrop info: NSDraggingInfo,
+        proposedRow row: Int, proposedDropOperation dropOperation: NSTableView.DropOperation
+    ) -> NSDragOperation {
         guard draggedWorkspace(info) != nil, (0...store.workspaces.count).contains(row) else { return [] }
         var index = row
         if dropOperation == .on {
@@ -272,14 +282,18 @@ final class SidebarViewController: NSViewController, NSTableViewDataSource, NSTa
         return .move
     }
 
-    func tableView(_ tableView: NSTableView, acceptDrop info: NSDraggingInfo,
-                   row: Int, dropOperation: NSTableView.DropOperation) -> Bool {
+    func tableView(
+        _ tableView: NSTableView, acceptDrop info: NSDraggingInfo,
+        row: Int, dropOperation: NSTableView.DropOperation
+    ) -> Bool {
         guard dropOperation == .above, let workspace = draggedWorkspace(info) else { return false }
         return store.move(workspace, toInsertionIndex: row)
     }
 
-    func tableView(_ tableView: NSTableView, draggingSession session: NSDraggingSession,
-                   endedAt screenPoint: NSPoint, operation: NSDragOperation) {
+    func tableView(
+        _ tableView: NSTableView, draggingSession session: NSDraggingSession,
+        endedAt screenPoint: NSPoint, operation: NSDragOperation
+    ) {
         draggingWorkspace = nil
         self.tableView.refreshPointer(at: screenPoint)
     }
@@ -304,11 +318,13 @@ final class SidebarViewController: NSViewController, NSTableViewDataSource, NSTa
     func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
         guard let workspace = workspace(at: row) else { return nil }
         let identifier = NSUserInterfaceItemIdentifier("workspaceCell")
-        let cell = tableView.makeView(withIdentifier: identifier, owner: nil) as? WorkspaceCellView ?? {
-            let cell = WorkspaceCellView()
-            cell.identifier = identifier
-            return cell
-        }()
+        let cell =
+            tableView.makeView(withIdentifier: identifier, owner: nil) as? WorkspaceCellView
+            ?? {
+                let cell = WorkspaceCellView()
+                cell.identifier = identifier
+                return cell
+            }()
         cell.colors = colors
         cell.titleLabel.stringValue = workspace.name
         cell.subtitleLabel.stringValue = workspace.selectedTab?.title ?? ""
@@ -330,7 +346,8 @@ final class SidebarViewController: NSViewController, NSTableViewDataSource, NSTa
 
     func tableViewSelectionDidChange(_ notification: Notification) {
         guard !isReloading, !tableView.isHandlingMouseDown,
-              let workspace = workspace(at: tableView.selectedRow) else { return }
+            let workspace = workspace(at: tableView.selectedRow)
+        else { return }
         guard workspace !== store.selected else { return }
         delegate?.sidebar(self, didSelect: workspace)
     }
@@ -564,7 +581,8 @@ private final class WorkspaceCellView: NSTableCellView, NSTextFieldDelegate {
         // take keyboard focus, so on their own they would leave the field open.
         clickMonitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] event in
             guard let self else { return event }
-            let inField = event.window === window
+            let inField =
+                event.window === window
                 && titleLabel.bounds.contains(titleLabel.convert(event.locationInWindow, from: nil))
             if !inField { window?.makeFirstResponder(nil) }
             return event

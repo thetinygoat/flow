@@ -2,25 +2,38 @@ import XCTest
 
 /// Hook input recorded from Claude Code 2.1.283.
 enum ClaudeHookFixtures {
-    static let sessionStart = #"{"session_id":"62dfedaf-72b8-418a-a11c-30c406412c34","transcript_path":"/Users/me/.claude/projects/-Users-me-project/62dfedaf-72b8-418a-a11c-30c406412c34.jsonl","cwd":"/Users/me/project","hook_event_name":"SessionStart","source":"startup"}"#
-    static let userPromptSubmit = #"{"session_id":"62dfedaf-72b8-418a-a11c-30c406412c34","transcript_path":"/Users/me/.claude/projects/-Users-me-project/62dfedaf-72b8-418a-a11c-30c406412c34.jsonl","cwd":"/Users/me/project","prompt_id":"f7775cc5-c1db-4737-8ed2-2d010c75f921","permission_mode":"default","hook_event_name":"UserPromptSubmit","prompt":"First run the shell command 'echo hi' with the Bash tool. Then use the Agent/Task tool to launch a general-purpose subagent that runs 'echo sub' with Bash. Then reply with the single word ok."}"#
-    static let preToolUse = #"{"session_id":"62dfedaf-72b8-418a-a11c-30c406412c34","transcript_path":"/Users/me/.claude/projects/-Users-me-project/62dfedaf-72b8-418a-a11c-30c406412c34.jsonl","cwd":"/Users/me/project","prompt_id":"f7775cc5-c1db-4737-8ed2-2d010c75f921","permission_mode":"default","hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":"echo hi","description":"Echo hi to test bash tool"},"tool_use_id":"toolu_01Qh7rZi5PRxMyHKtJ554mnq"}"#
-    static let postToolUse = #"{"session_id":"62dfedaf-72b8-418a-a11c-30c406412c34","transcript_path":"/Users/me/.claude/projects/-Users-me-project/62dfedaf-72b8-418a-a11c-30c406412c34.jsonl","cwd":"/Users/me/project","prompt_id":"f7775cc5-c1db-4737-8ed2-2d010c75f921","permission_mode":"default","hook_event_name":"PostToolUse","tool_name":"Bash","tool_input":{"command":"echo hi","description":"Echo hi to test bash tool"},"tool_response":{"stdout":"hi","stderr":"","interrupted":false,"isImage":false,"noOutputExpected":false},"tool_use_id":"toolu_01Qh7rZi5PRxMyHKtJ554mnq","duration_ms":31}"#
-    static let subagentPreToolUse = #"{"session_id":"62dfedaf-72b8-418a-a11c-30c406412c34","transcript_path":"/Users/me/.claude/projects/-Users-me-project/62dfedaf-72b8-418a-a11c-30c406412c34.jsonl","cwd":"/Users/me/project","prompt_id":"f7775cc5-c1db-4737-8ed2-2d010c75f921","permission_mode":"default","agent_id":"af40843b4cd16fa52","agent_type":"general-purpose","hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":"echo sub","description":"Run echo sub command"},"tool_use_id":"toolu_01BKzNHaTX38cP1a2Szfxivm"}"#
-    static let subagentStop = #"{"session_id":"62dfedaf-72b8-418a-a11c-30c406412c34","transcript_path":"/Users/me/.claude/projects/-Users-me-project/62dfedaf-72b8-418a-a11c-30c406412c34.jsonl","cwd":"/Users/me/project","prompt_id":"f7775cc5-c1db-4737-8ed2-2d010c75f921","permission_mode":"default","agent_id":"af40843b4cd16fa52","agent_type":"general-purpose","hook_event_name":"SubagentStop","stop_hook_active":false,"agent_transcript_path":"/Users/me/.claude/projects/-Users-me-project/62dfedaf-72b8-418a-a11c-30c406412c34/subagents/agent-af40843b4cd16fa52.jsonl","last_assistant_message":"The command `echo sub` executed successfully. The output is:\n\n```\nsub\n```","background_tasks":[{"id":"af40843b4cd16fa52","type":"subagent","status":"running","description":"Run echo sub command","agent_type":"general-purpose"}],"session_crons":[]}"#
-    static let stop = #"{"session_id":"62dfedaf-72b8-418a-a11c-30c406412c34","transcript_path":"/Users/me/.claude/projects/-Users-me-project/62dfedaf-72b8-418a-a11c-30c406412c34.jsonl","cwd":"/Users/me/project","prompt_id":"f7775cc5-c1db-4737-8ed2-2d010c75f921","permission_mode":"default","hook_event_name":"Stop","stop_hook_active":false,"last_assistant_message":"ok","background_tasks":[{"id":"af40843b4cd16fa52","type":"subagent","status":"running","description":"Run echo sub command","agent_type":"general-purpose"}],"session_crons":[]}"#
-    static let stopWithoutMessage = #"{"session_id":"62dfedaf-72b8-418a-a11c-30c406412c34","transcript_path":"/Users/me/.claude/projects/-Users-me-project/62dfedaf-72b8-418a-a11c-30c406412c34.jsonl","cwd":"/Users/me/project","prompt_id":"1f4a6a5c-83ab-4093-a210-4c6eb238314e","permission_mode":"default","hook_event_name":"Stop","stop_hook_active":false,"background_tasks":[],"session_crons":[]}"#
-    static let sessionEnd = #"{"session_id":"62dfedaf-72b8-418a-a11c-30c406412c34","transcript_path":"/Users/me/.claude/projects/-Users-me-project/62dfedaf-72b8-418a-a11c-30c406412c34.jsonl","cwd":"/Users/me/project","prompt_id":"1f4a6a5c-83ab-4093-a210-4c6eb238314e","hook_event_name":"SessionEnd","reason":"other"}"#
+    static let sessionStart =
+        #"{"session_id":"62dfedaf-72b8-418a-a11c-30c406412c34","transcript_path":"/Users/me/.claude/projects/-Users-me-project/62dfedaf-72b8-418a-a11c-30c406412c34.jsonl","cwd":"/Users/me/project","hook_event_name":"SessionStart","source":"startup"}"#
+    static let userPromptSubmit =
+        #"{"session_id":"62dfedaf-72b8-418a-a11c-30c406412c34","transcript_path":"/Users/me/.claude/projects/-Users-me-project/62dfedaf-72b8-418a-a11c-30c406412c34.jsonl","cwd":"/Users/me/project","prompt_id":"f7775cc5-c1db-4737-8ed2-2d010c75f921","permission_mode":"default","hook_event_name":"UserPromptSubmit","prompt":"First run the shell command 'echo hi' with the Bash tool. Then use the Agent/Task tool to launch a general-purpose subagent that runs 'echo sub' with Bash. Then reply with the single word ok."}"#
+    static let preToolUse =
+        #"{"session_id":"62dfedaf-72b8-418a-a11c-30c406412c34","transcript_path":"/Users/me/.claude/projects/-Users-me-project/62dfedaf-72b8-418a-a11c-30c406412c34.jsonl","cwd":"/Users/me/project","prompt_id":"f7775cc5-c1db-4737-8ed2-2d010c75f921","permission_mode":"default","hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":"echo hi","description":"Echo hi to test bash tool"},"tool_use_id":"toolu_01Qh7rZi5PRxMyHKtJ554mnq"}"#
+    static let postToolUse =
+        #"{"session_id":"62dfedaf-72b8-418a-a11c-30c406412c34","transcript_path":"/Users/me/.claude/projects/-Users-me-project/62dfedaf-72b8-418a-a11c-30c406412c34.jsonl","cwd":"/Users/me/project","prompt_id":"f7775cc5-c1db-4737-8ed2-2d010c75f921","permission_mode":"default","hook_event_name":"PostToolUse","tool_name":"Bash","tool_input":{"command":"echo hi","description":"Echo hi to test bash tool"},"tool_response":{"stdout":"hi","stderr":"","interrupted":false,"isImage":false,"noOutputExpected":false},"tool_use_id":"toolu_01Qh7rZi5PRxMyHKtJ554mnq","duration_ms":31}"#
+    static let subagentPreToolUse =
+        #"{"session_id":"62dfedaf-72b8-418a-a11c-30c406412c34","transcript_path":"/Users/me/.claude/projects/-Users-me-project/62dfedaf-72b8-418a-a11c-30c406412c34.jsonl","cwd":"/Users/me/project","prompt_id":"f7775cc5-c1db-4737-8ed2-2d010c75f921","permission_mode":"default","agent_id":"af40843b4cd16fa52","agent_type":"general-purpose","hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":"echo sub","description":"Run echo sub command"},"tool_use_id":"toolu_01BKzNHaTX38cP1a2Szfxivm"}"#
+    static let subagentStop =
+        #"{"session_id":"62dfedaf-72b8-418a-a11c-30c406412c34","transcript_path":"/Users/me/.claude/projects/-Users-me-project/62dfedaf-72b8-418a-a11c-30c406412c34.jsonl","cwd":"/Users/me/project","prompt_id":"f7775cc5-c1db-4737-8ed2-2d010c75f921","permission_mode":"default","agent_id":"af40843b4cd16fa52","agent_type":"general-purpose","hook_event_name":"SubagentStop","stop_hook_active":false,"agent_transcript_path":"/Users/me/.claude/projects/-Users-me-project/62dfedaf-72b8-418a-a11c-30c406412c34/subagents/agent-af40843b4cd16fa52.jsonl","last_assistant_message":"The command `echo sub` executed successfully. The output is:\n\n```\nsub\n```","background_tasks":[{"id":"af40843b4cd16fa52","type":"subagent","status":"running","description":"Run echo sub command","agent_type":"general-purpose"}],"session_crons":[]}"#
+    static let stop =
+        #"{"session_id":"62dfedaf-72b8-418a-a11c-30c406412c34","transcript_path":"/Users/me/.claude/projects/-Users-me-project/62dfedaf-72b8-418a-a11c-30c406412c34.jsonl","cwd":"/Users/me/project","prompt_id":"f7775cc5-c1db-4737-8ed2-2d010c75f921","permission_mode":"default","hook_event_name":"Stop","stop_hook_active":false,"last_assistant_message":"ok","background_tasks":[{"id":"af40843b4cd16fa52","type":"subagent","status":"running","description":"Run echo sub command","agent_type":"general-purpose"}],"session_crons":[]}"#
+    static let stopWithoutMessage =
+        #"{"session_id":"62dfedaf-72b8-418a-a11c-30c406412c34","transcript_path":"/Users/me/.claude/projects/-Users-me-project/62dfedaf-72b8-418a-a11c-30c406412c34.jsonl","cwd":"/Users/me/project","prompt_id":"1f4a6a5c-83ab-4093-a210-4c6eb238314e","permission_mode":"default","hook_event_name":"Stop","stop_hook_active":false,"background_tasks":[],"session_crons":[]}"#
+    static let sessionEnd =
+        #"{"session_id":"62dfedaf-72b8-418a-a11c-30c406412c34","transcript_path":"/Users/me/.claude/projects/-Users-me-project/62dfedaf-72b8-418a-a11c-30c406412c34.jsonl","cwd":"/Users/me/project","prompt_id":"1f4a6a5c-83ab-4093-a210-4c6eb238314e","hook_event_name":"SessionEnd","reason":"other"}"#
 
     // Print mode never notifies and the PushNotification tool is behind a
     // feature flag, so these follow the documented shape instead.
-    static let permissionPrompt = #"{"session_id":"62dfedaf-72b8-418a-a11c-30c406412c34","transcript_path":"/Users/me/.claude/projects/-Users-me-project/62dfedaf-72b8-418a-a11c-30c406412c34.jsonl","cwd":"/Users/me/project","hook_event_name":"Notification","message":"Claude needs your permission to use Bash","notification_type":"permission_prompt"}"#
-    static let authSuccess = #"{"session_id":"62dfedaf-72b8-418a-a11c-30c406412c34","cwd":"/Users/me/project","hook_event_name":"Notification","message":"Authenticated","notification_type":"auth_success"}"#
-    static let pushNotification = #"{"session_id":"62dfedaf-72b8-418a-a11c-30c406412c34","cwd":"/Users/me/project","hook_event_name":"PostToolUse","tool_name":"PushNotification","tool_input":{"message":"Build finished","status":"proactive"},"tool_response":{},"tool_use_id":"toolu_01"}"#
+    static let permissionPrompt =
+        #"{"session_id":"62dfedaf-72b8-418a-a11c-30c406412c34","transcript_path":"/Users/me/.claude/projects/-Users-me-project/62dfedaf-72b8-418a-a11c-30c406412c34.jsonl","cwd":"/Users/me/project","hook_event_name":"Notification","message":"Claude needs your permission to use Bash","notification_type":"permission_prompt"}"#
+    static let authSuccess =
+        #"{"session_id":"62dfedaf-72b8-418a-a11c-30c406412c34","cwd":"/Users/me/project","hook_event_name":"Notification","message":"Authenticated","notification_type":"auth_success"}"#
+    static let pushNotification =
+        #"{"session_id":"62dfedaf-72b8-418a-a11c-30c406412c34","cwd":"/Users/me/project","hook_event_name":"PostToolUse","tool_name":"PushNotification","tool_input":{"message":"Build finished","status":"proactive"},"tool_response":{},"tool_use_id":"toolu_01"}"#
 
     // A failed API call cannot be forced on demand, so this follows the
     // documented shape too.
-    static let stopFailure = #"{"session_id":"62dfedaf-72b8-418a-a11c-30c406412c34","transcript_path":"/Users/me/.claude/projects/-Users-me-project/62dfedaf-72b8-418a-a11c-30c406412c34.jsonl","cwd":"/Users/me/project","hook_event_name":"StopFailure","error":"rate_limit","error_details":"429 Too Many Requests","last_assistant_message":"API Error: Rate limit reached"}"#
+    static let stopFailure =
+        #"{"session_id":"62dfedaf-72b8-418a-a11c-30c406412c34","transcript_path":"/Users/me/.claude/projects/-Users-me-project/62dfedaf-72b8-418a-a11c-30c406412c34.jsonl","cwd":"/Users/me/project","hook_event_name":"StopFailure","error":"rate_limit","error_details":"429 Too Many Requests","last_assistant_message":"API Error: Rate limit reached"}"#
 }
 
 final class AgentAdapterTests: XCTestCase {
@@ -49,16 +62,18 @@ final class ClaudeCodeTests: XCTestCase {
     let session = "62dfedaf-72b8-418a-a11c-30c406412c34"
 
     func translate(_ json: String) throws -> AgentEvent? {
-        let payload = try XCTUnwrap(HookPayload(
-            json: Data(json.utf8), agent: "claude",
-            environment: ["FLOW_SURFACE_ID": surface.uuidString, "FLOW_WORKSPACE_ID": workspace.uuidString], now: now
-        ))
+        let payload = try XCTUnwrap(
+            HookPayload(
+                json: Data(json.utf8), agent: "claude",
+                environment: ["FLOW_SURFACE_ID": surface.uuidString, "FLOW_WORKSPACE_ID": workspace.uuidString], now: now
+            ))
         return ClaudeCode.translate(payload)
     }
 
     func expected(_ kind: AgentEvent.Kind, _ detail: String? = nil) -> AgentEvent {
-        AgentEvent(agent: "claude", kind: kind, sessionID: session, surfaceID: surface, workspaceID: workspace,
-                   cwd: "/Users/me/project", at: now, detail: detail)
+        AgentEvent(
+            agent: "claude", kind: kind, sessionID: session, surfaceID: surface, workspaceID: workspace,
+            cwd: "/Users/me/project", at: now, detail: detail)
     }
 
     func testTranslatesTheSessionLifecycle() throws {
@@ -88,7 +103,8 @@ final class ClaudeCodeTests: XCTestCase {
         let typeOnly = withoutMessage.replacingOccurrences(of: #","error_details":"429 Too Many Requests""#, with: "")
         XCTAssertEqual(try translate(typeOnly), expected(.turnEnded, "rate_limit"))
         let long = String(repeating: "overloaded ", count: 50)
-        let detail = try XCTUnwrap(try translate(ClaudeHookFixtures.stopFailure.replacingOccurrences(of: "API Error: Rate limit reached", with: #"API Error:\n\#(long)"#))?.detail)
+        let detail = try XCTUnwrap(
+            try translate(ClaudeHookFixtures.stopFailure.replacingOccurrences(of: "API Error: Rate limit reached", with: #"API Error:\n\#(long)"#))?.detail)
         XCTAssertEqual(detail.count, HookPayload.detailLimit)
         XCTAssertFalse(detail.contains("\n"))
     }
@@ -145,7 +161,8 @@ final class ClaudeCodeTests: XCTestCase {
     }
 
     func testMergesIntoTheUsersInlineSettings() throws {
-        let user = #"{"model":"opus","hooks":{"Stop":[{"hooks":[{"type":"command","command":"say done"}]}],"PreCompact":[{"hooks":[{"type":"command","command":"true"}]}]}}"#
+        let user =
+            #"{"model":"opus","hooks":{"Stop":[{"hooks":[{"type":"command","command":"say done"}]}],"PreCompact":[{"hooks":[{"type":"command","command":"true"}]}]}}"#
         let arguments = ClaudeCode.arguments(["--model", "haiku", "--settings", user, "-p", "hi"], flw: flw)
         XCTAssertEqual(Array(arguments.suffix(4)), ["--model", "haiku", "-p", "hi"])
         let settings = try settings(in: arguments)
@@ -181,17 +198,28 @@ final class ClaudeCodeTests: XCTestCase {
 /// Hook input recorded from Codex 0.156.1: an interactive session, and a
 /// `codex exec` run that started a subagent, given the one session id.
 enum CodexHookFixtures {
-    static let sessionStart = #"{"session_id":"01a0e974-84c5-74f1-bbf6-676b95c1bea9","transcript_path":"/Users/me/.codex/sessions/2026/09/29/rollout-2026-09-29T00-48-42-01a0e974-84c5-74f1-bbf6-676b95c1bea9.jsonl","cwd":"/Users/me/project","hook_event_name":"SessionStart","model":"gpt-6-sol","permission_mode":"default","source":"startup"}"#
-    static let userPromptSubmit = #"{"session_id":"01a0e974-84c5-74f1-bbf6-676b95c1bea9","turn_id":"01a0e974-a74b-7461-b482-a7cc53047f22","transcript_path":"/Users/me/.codex/sessions/2026/09/29/rollout-2026-09-29T00-48-42-01a0e974-84c5-74f1-bbf6-676b95c1bea9.jsonl","cwd":"/Users/me/project","hook_event_name":"UserPromptSubmit","model":"gpt-6-sol","permission_mode":"default","prompt":"Create a file named made.txt containing hi, using the shell command: echo hi > made.txt"}"#
-    static let preToolUse = #"{"session_id":"01a0e974-84c5-74f1-bbf6-676b95c1bea9","turn_id":"01a0e974-a74b-7461-b482-a7cc53047f22","transcript_path":"/Users/me/.codex/sessions/2026/09/29/rollout-2026-09-29T00-48-42-01a0e974-84c5-74f1-bbf6-676b95c1bea9.jsonl","cwd":"/Users/me/project","hook_event_name":"PreToolUse","model":"gpt-6-sol","permission_mode":"default","tool_name":"Bash","tool_input":{"command":"echo hi > made.txt"},"tool_use_id":"exec-61b6fa80-9fbb-4ff0-9bcc-380bbc1f7f39"}"#
-    static let postToolUse = #"{"session_id":"01a0e974-84c5-74f1-bbf6-676b95c1bea9","turn_id":"01a0e974-a74b-7461-b482-a7cc53047f22","transcript_path":"/Users/me/.codex/sessions/2026/09/29/rollout-2026-09-29T00-48-42-01a0e974-84c5-74f1-bbf6-676b95c1bea9.jsonl","cwd":"/Users/me/project","hook_event_name":"PostToolUse","model":"gpt-6-sol","permission_mode":"default","tool_name":"Bash","tool_input":{"command":"echo hi > made.txt"},"tool_response":"zsh:1: operation not permitted: made.txt\n","tool_use_id":"exec-61b6fa80-9fbb-4ff0-9bcc-380bbc1f7f39"}"#
-    static let permissionRequest = #"{"session_id":"01a0e974-84c5-74f1-bbf6-676b95c1bea9","turn_id":"01a0e974-a74b-7461-b482-a7cc53047f22","transcript_path":"/Users/me/.codex/sessions/2026/09/29/rollout-2026-09-29T00-48-42-01a0e974-84c5-74f1-bbf6-676b95c1bea9.jsonl","cwd":"/Users/me/project","hook_event_name":"PermissionRequest","model":"gpt-6-sol","permission_mode":"default","tool_name":"Bash","tool_input":{"command":"echo hi > made.txt","description":"May I run the requested shell command to create made.txt in this read-only workspace?"}}"#
-    static let interrupt = #"{"session_id":"01a0e974-84c5-74f1-bbf6-676b95c1bea9","turn_id":"01a0e974-a74b-7461-b482-a7cc53047f22","transcript_path":"/Users/me/.codex/sessions/2026/09/29/rollout-2026-09-29T00-48-42-01a0e974-84c5-74f1-bbf6-676b95c1bea9.jsonl","cwd":"/Users/me/project","hook_event_name":"Interrupt","model":"gpt-6-sol","permission_mode":"default"}"#
-    static let sessionEnd = #"{"session_id":"01a0e974-84c5-74f1-bbf6-676b95c1bea9","transcript_path":"/Users/me/.codex/sessions/2026/09/29/rollout-2026-09-29T00-48-42-01a0e974-84c5-74f1-bbf6-676b95c1bea9.jsonl","cwd":"/Users/me/project","hook_event_name":"SessionEnd","reason":"other"}"#
-    static let stop = #"{"session_id":"01a0e974-84c5-74f1-bbf6-676b95c1bea9","turn_id":"01a0e973-c23e-7501-9e2d-856004adec92","transcript_path":"/Users/me/.codex/sessions/2026/09/29/rollout-2026-09-29T00-47-52-01a0e974-84c5-74f1-bbf6-676b95c1bea9.jsonl","cwd":"/Users/me/project","hook_event_name":"Stop","model":"gpt-6-sol","permission_mode":"bypassPermissions","stop_hook_active":false,"last_assistant_message":"ok"}"#
-    static let subagentStart = #"{"session_id":"01a0e974-84c5-74f1-bbf6-676b95c1bea9","turn_id":"01a0e973-ebdd-7b32-8014-35e396e79b91","transcript_path":"/Users/me/.codex/sessions/2026/09/29/rollout-2026-09-29T00-48-03-01a0e973-ebd2-7993-b9a3-1b1ffd4d0634.jsonl","cwd":"/Users/me/project","hook_event_name":"SubagentStart","model":"gpt-6-sol","permission_mode":"bypassPermissions","agent_id":"01a0e973-ebd2-7993-b9a3-1b1ffd4d0634","agent_type":"default"}"#
-    static let subagentPreToolUse = #"{"session_id":"01a0e974-84c5-74f1-bbf6-676b95c1bea9","turn_id":"01a0e973-ebdd-7b32-8014-35e396e79b91","agent_id":"01a0e973-ebd2-7993-b9a3-1b1ffd4d0634","agent_type":"default","transcript_path":"/Users/me/.codex/sessions/2026/09/29/rollout-2026-09-29T00-48-03-01a0e973-ebd2-7993-b9a3-1b1ffd4d0634.jsonl","cwd":"/Users/me/project","hook_event_name":"PreToolUse","model":"gpt-6-sol","permission_mode":"bypassPermissions","tool_name":"Bash","tool_input":{"command":"echo sub"},"tool_use_id":"exec-19b92c86-9faf-405c-b14d-dafe66874e66"}"#
-    static let subagentStop = #"{"session_id":"01a0e974-84c5-74f1-bbf6-676b95c1bea9","turn_id":"01a0e973-ebdd-7b32-8014-35e396e79b91","transcript_path":"/Users/me/.codex/sessions/2026/09/29/rollout-2026-09-29T00-47-52-01a0e974-84c5-74f1-bbf6-676b95c1bea9.jsonl","agent_transcript_path":"/Users/me/.codex/sessions/2026/09/29/rollout-2026-09-29T00-48-03-01a0e973-ebd2-7993-b9a3-1b1ffd4d0634.jsonl","cwd":"/Users/me/project","hook_event_name":"SubagentStop","model":"gpt-6-sol","permission_mode":"bypassPermissions","stop_hook_active":false,"agent_id":"01a0e973-ebd2-7993-b9a3-1b1ffd4d0634","agent_type":"default","last_assistant_message":"sub"}"#
+    static let sessionStart =
+        #"{"session_id":"01a0e974-84c5-74f1-bbf6-676b95c1bea9","transcript_path":"/Users/me/.codex/sessions/2026/09/29/rollout-2026-09-29T00-48-42-01a0e974-84c5-74f1-bbf6-676b95c1bea9.jsonl","cwd":"/Users/me/project","hook_event_name":"SessionStart","model":"gpt-6-sol","permission_mode":"default","source":"startup"}"#
+    static let userPromptSubmit =
+        #"{"session_id":"01a0e974-84c5-74f1-bbf6-676b95c1bea9","turn_id":"01a0e974-a74b-7461-b482-a7cc53047f22","transcript_path":"/Users/me/.codex/sessions/2026/09/29/rollout-2026-09-29T00-48-42-01a0e974-84c5-74f1-bbf6-676b95c1bea9.jsonl","cwd":"/Users/me/project","hook_event_name":"UserPromptSubmit","model":"gpt-6-sol","permission_mode":"default","prompt":"Create a file named made.txt containing hi, using the shell command: echo hi > made.txt"}"#
+    static let preToolUse =
+        #"{"session_id":"01a0e974-84c5-74f1-bbf6-676b95c1bea9","turn_id":"01a0e974-a74b-7461-b482-a7cc53047f22","transcript_path":"/Users/me/.codex/sessions/2026/09/29/rollout-2026-09-29T00-48-42-01a0e974-84c5-74f1-bbf6-676b95c1bea9.jsonl","cwd":"/Users/me/project","hook_event_name":"PreToolUse","model":"gpt-6-sol","permission_mode":"default","tool_name":"Bash","tool_input":{"command":"echo hi > made.txt"},"tool_use_id":"exec-61b6fa80-9fbb-4ff0-9bcc-380bbc1f7f39"}"#
+    static let postToolUse =
+        #"{"session_id":"01a0e974-84c5-74f1-bbf6-676b95c1bea9","turn_id":"01a0e974-a74b-7461-b482-a7cc53047f22","transcript_path":"/Users/me/.codex/sessions/2026/09/29/rollout-2026-09-29T00-48-42-01a0e974-84c5-74f1-bbf6-676b95c1bea9.jsonl","cwd":"/Users/me/project","hook_event_name":"PostToolUse","model":"gpt-6-sol","permission_mode":"default","tool_name":"Bash","tool_input":{"command":"echo hi > made.txt"},"tool_response":"zsh:1: operation not permitted: made.txt\n","tool_use_id":"exec-61b6fa80-9fbb-4ff0-9bcc-380bbc1f7f39"}"#
+    static let permissionRequest =
+        #"{"session_id":"01a0e974-84c5-74f1-bbf6-676b95c1bea9","turn_id":"01a0e974-a74b-7461-b482-a7cc53047f22","transcript_path":"/Users/me/.codex/sessions/2026/09/29/rollout-2026-09-29T00-48-42-01a0e974-84c5-74f1-bbf6-676b95c1bea9.jsonl","cwd":"/Users/me/project","hook_event_name":"PermissionRequest","model":"gpt-6-sol","permission_mode":"default","tool_name":"Bash","tool_input":{"command":"echo hi > made.txt","description":"May I run the requested shell command to create made.txt in this read-only workspace?"}}"#
+    static let interrupt =
+        #"{"session_id":"01a0e974-84c5-74f1-bbf6-676b95c1bea9","turn_id":"01a0e974-a74b-7461-b482-a7cc53047f22","transcript_path":"/Users/me/.codex/sessions/2026/09/29/rollout-2026-09-29T00-48-42-01a0e974-84c5-74f1-bbf6-676b95c1bea9.jsonl","cwd":"/Users/me/project","hook_event_name":"Interrupt","model":"gpt-6-sol","permission_mode":"default"}"#
+    static let sessionEnd =
+        #"{"session_id":"01a0e974-84c5-74f1-bbf6-676b95c1bea9","transcript_path":"/Users/me/.codex/sessions/2026/09/29/rollout-2026-09-29T00-48-42-01a0e974-84c5-74f1-bbf6-676b95c1bea9.jsonl","cwd":"/Users/me/project","hook_event_name":"SessionEnd","reason":"other"}"#
+    static let stop =
+        #"{"session_id":"01a0e974-84c5-74f1-bbf6-676b95c1bea9","turn_id":"01a0e973-c23e-7501-9e2d-856004adec92","transcript_path":"/Users/me/.codex/sessions/2026/09/29/rollout-2026-09-29T00-47-52-01a0e974-84c5-74f1-bbf6-676b95c1bea9.jsonl","cwd":"/Users/me/project","hook_event_name":"Stop","model":"gpt-6-sol","permission_mode":"bypassPermissions","stop_hook_active":false,"last_assistant_message":"ok"}"#
+    static let subagentStart =
+        #"{"session_id":"01a0e974-84c5-74f1-bbf6-676b95c1bea9","turn_id":"01a0e973-ebdd-7b32-8014-35e396e79b91","transcript_path":"/Users/me/.codex/sessions/2026/09/29/rollout-2026-09-29T00-48-03-01a0e973-ebd2-7993-b9a3-1b1ffd4d0634.jsonl","cwd":"/Users/me/project","hook_event_name":"SubagentStart","model":"gpt-6-sol","permission_mode":"bypassPermissions","agent_id":"01a0e973-ebd2-7993-b9a3-1b1ffd4d0634","agent_type":"default"}"#
+    static let subagentPreToolUse =
+        #"{"session_id":"01a0e974-84c5-74f1-bbf6-676b95c1bea9","turn_id":"01a0e973-ebdd-7b32-8014-35e396e79b91","agent_id":"01a0e973-ebd2-7993-b9a3-1b1ffd4d0634","agent_type":"default","transcript_path":"/Users/me/.codex/sessions/2026/09/29/rollout-2026-09-29T00-48-03-01a0e973-ebd2-7993-b9a3-1b1ffd4d0634.jsonl","cwd":"/Users/me/project","hook_event_name":"PreToolUse","model":"gpt-6-sol","permission_mode":"bypassPermissions","tool_name":"Bash","tool_input":{"command":"echo sub"},"tool_use_id":"exec-19b92c86-9faf-405c-b14d-dafe66874e66"}"#
+    static let subagentStop =
+        #"{"session_id":"01a0e974-84c5-74f1-bbf6-676b95c1bea9","turn_id":"01a0e973-ebdd-7b32-8014-35e396e79b91","transcript_path":"/Users/me/.codex/sessions/2026/09/29/rollout-2026-09-29T00-47-52-01a0e974-84c5-74f1-bbf6-676b95c1bea9.jsonl","agent_transcript_path":"/Users/me/.codex/sessions/2026/09/29/rollout-2026-09-29T00-48-03-01a0e973-ebd2-7993-b9a3-1b1ffd4d0634.jsonl","cwd":"/Users/me/project","hook_event_name":"SubagentStop","model":"gpt-6-sol","permission_mode":"bypassPermissions","stop_hook_active":false,"agent_id":"01a0e973-ebd2-7993-b9a3-1b1ffd4d0634","agent_type":"default","last_assistant_message":"sub"}"#
 }
 
 final class CodexTests: XCTestCase {
@@ -201,16 +229,18 @@ final class CodexTests: XCTestCase {
     let flw = "/Applications/Flow Beta.app/Contents/Helpers/flw"
 
     func translate(_ json: String) throws -> AgentEvent? {
-        let payload = try XCTUnwrap(HookPayload(
-            json: Data(json.utf8), agent: "codex",
-            environment: ["FLOW_SURFACE_ID": surface.uuidString, "FLOW_WORKSPACE_ID": workspace.uuidString], now: now
-        ))
+        let payload = try XCTUnwrap(
+            HookPayload(
+                json: Data(json.utf8), agent: "codex",
+                environment: ["FLOW_SURFACE_ID": surface.uuidString, "FLOW_WORKSPACE_ID": workspace.uuidString], now: now
+            ))
         return Codex.translate(payload)
     }
 
     func expected(_ kind: AgentEvent.Kind, _ detail: String? = nil) -> AgentEvent {
-        AgentEvent(agent: "codex", kind: kind, sessionID: session, surfaceID: surface, workspaceID: workspace,
-                   cwd: "/Users/me/project", at: now, detail: detail)
+        AgentEvent(
+            agent: "codex", kind: kind, sessionID: session, surfaceID: surface, workspaceID: workspace,
+            cwd: "/Users/me/project", at: now, detail: detail)
     }
 
     func testTranslatesTheSessionLifecycle() throws {
@@ -247,8 +277,10 @@ final class CodexTests: XCTestCase {
     // MARK: Notifications
 
     func testNotificationsThatPutSomethingToTheUserNeedInput() throws {
-        for message in ["Approval requested: echo hi > made.txt", "Codex wants to edit made.txt", "Codex wants to edit 3 files",
-                        "Approval requested by github", "Plan mode prompt: Implement this plan?", "Question: Which branch?"] {
+        for message in [
+            "Approval requested: echo hi > made.txt", "Codex wants to edit made.txt", "Codex wants to edit 3 files",
+            "Approval requested by github", "Plan mode prompt: Implement this plan?", "Question: Which branch?",
+        ] {
             let translated = try XCTUnwrap(Codex.translateNotification(message), message)
             XCTAssertEqual(translated.kind, .needsInput)
             XCTAssertEqual(translated.detail, message)
@@ -271,7 +303,10 @@ final class CodexTests: XCTestCase {
 
     // MARK: Arguments
 
-    let settings = ["tui.notifications": #"["approval-requested","plan-mode-prompt","async-question"]"#, "tui.notification_method": #""osc9""#, "tui.notification_condition": #""always""#]
+    let settings = [
+        "tui.notifications": #"["approval-requested","plan-mode-prompt","async-question"]"#, "tui.notification_method": #""osc9""#,
+        "tui.notification_condition": #""always""#,
+    ]
 
     let hook = #"command="'/Applications/Flow Beta.app/Contents/Helpers/flw' hook codex""#
 
@@ -295,15 +330,20 @@ final class CodexTests: XCTestCase {
 
     func testForcesCodexsNotificationsFirst() {
         let arguments = Codex.arguments(["exec", "hi"], flw: flw)
-        XCTAssertEqual(Array(arguments.prefix(6)), ["-c", #"tui.notifications=["approval-requested","plan-mode-prompt","async-question"]"#, "-c", #"tui.notification_method="osc9""#,
-                                                    "-c", #"tui.notification_condition="always""#])
+        XCTAssertEqual(
+            Array(arguments.prefix(6)),
+            [
+                "-c", #"tui.notifications=["approval-requested","plan-mode-prompt","async-question"]"#, "-c", #"tui.notification_method="osc9""#,
+                "-c", #"tui.notification_condition="always""#,
+            ])
     }
 
     func testLeavesNotificationSettingsTheUserOverridesToThem() {
         let user = ["-c", #"tui.notification_condition="unfocused""#, #"--config="tui.notification_method"=bel"#]
         let arguments = Codex.arguments(user, flw: flw)
         XCTAssertEqual(Array(arguments.suffix(user.count)), user)
-        XCTAssertEqual(overrides(Array(arguments.dropLast(user.count))).filter { $0.key.hasPrefix("tui.") }, ["tui.notifications": settings["tui.notifications"]!])
+        XCTAssertEqual(
+            overrides(Array(arguments.dropLast(user.count))).filter { $0.key.hasPrefix("tui.") }, ["tui.notifications": settings["tui.notifications"]!])
 
         let table = ["-c", "tui={notifications=false}"]
         XCTAssertEqual(overrides(Codex.arguments(table, flw: flw)).filter { settings[$0.key] != nil }, [:])
@@ -315,16 +355,21 @@ final class CodexTests: XCTestCase {
     }
 
     func testQuotesTheCommandForToml() {
-        XCTAssertEqual(Codex.override(for: "Stop", flw: #"/a"b\c/flw"#),
-                       #"hooks.Stop=[{hooks=[{type="command",command="'/a\"b\\c/flw' hook codex"}]}]"#)
+        XCTAssertEqual(
+            Codex.override(for: "Stop", flw: #"/a"b\c/flw"#),
+            #"hooks.Stop=[{hooks=[{type="command",command="'/a\"b\\c/flw' hook codex"}]}]"#)
     }
 
     func testLeavesEventsTheUserSetsHooksForToThem() {
-        let user = ["-c", "hooks.Stop=[]", "--config=hooks.PreToolUse=[]", #"-chooks."Interrupt"=[]"#, "--config", "hooks.SessionStart.0.matcher='x'", "-c", "model=\"o3\""]
+        let user = [
+            "-c", "hooks.Stop=[]", "--config=hooks.PreToolUse=[]", #"-chooks."Interrupt"=[]"#, "--config", "hooks.SessionStart.0.matcher='x'", "-c",
+            "model=\"o3\"",
+        ]
         let arguments = Codex.arguments(user, flw: flw)
         XCTAssertEqual(Array(arguments.suffix(user.count)), user)
-        XCTAssertEqual(Set(overrides(Array(arguments.dropLast(user.count))).keys),
-                       Set(["hooks.UserPromptSubmit", "hooks.PostToolUse", "hooks.PermissionRequest", "hooks.SessionEnd"]).union(settings.keys))
+        XCTAssertEqual(
+            Set(overrides(Array(arguments.dropLast(user.count))).keys),
+            Set(["hooks.UserPromptSubmit", "hooks.PostToolUse", "hooks.PermissionRequest", "hooks.SessionEnd"]).union(settings.keys))
         XCTAssertEqual(Set(overrides(Codex.arguments(["-c", "hooks={}"], flw: flw)).keys), Set(settings.keys).union(["hooks"]))
     }
 
@@ -352,9 +397,11 @@ final class OpenCodeTests: XCTestCase {
     }
 
     func testNamesOnlyTheFlowPlugin() throws {
-        XCTAssertEqual(OpenCode.environment(["HOME": "/Users/me"], flw: flw), [
-            "OPENCODE_CONFIG_CONTENT": #"{"plugin":["\#(plugin)"]}"#,
-        ])
+        XCTAssertEqual(
+            OpenCode.environment(["HOME": "/Users/me"], flw: flw),
+            [
+                "OPENCODE_CONFIG_CONTENT": #"{"plugin":["\#(plugin)"]}"#
+            ])
         XCTAssertEqual(try config(["OPENCODE_CONFIG_CONTENT": " "])?["plugin"] as? [String], [plugin])
     }
 
@@ -376,7 +423,8 @@ final class OpenCodeTests: XCTestCase {
         let bin = FileManager.default.temporaryDirectory.appendingPathComponent("flow-opencode-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: bin, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: bin) }
-        FileManager.default.createFile(atPath: bin.appendingPathComponent("opencode").path, contents: Data("#!/bin/sh\n".utf8), attributes: [.posixPermissions: 0o755])
+        FileManager.default.createFile(
+            atPath: bin.appendingPathComponent("opencode").path, contents: Data("#!/bin/sh\n".utf8), attributes: [.posixPermissions: 0o755])
 
         let launcher = try XCTUnwrap(AgentLauncher(.openCode, arguments: ["run", "hi"], environment: ["PATH": bin.path], flw: flw))
 
@@ -440,15 +488,19 @@ final class AgentLauncherTests: XCTestCase {
     func testOtherLaunchKinds() throws {
         let real = try makeExecutable("bin", "agent")
         let translate: (HookPayload) -> AgentEvent? = { _ in nil }
-        let byEnvironment = AgentAdapter(name: "agent", binary: "agent", launch: .environment { environment, flw in
-            ["AGENT_HOOKS": "\(environment["AGENT_HOOKS"] ?? "on") \(flw)"]
-        }, translate: translate)
+        let byEnvironment = AgentAdapter(
+            name: "agent", binary: "agent",
+            launch: .environment { environment, flw in
+                ["AGENT_HOOKS": "\(environment["AGENT_HOOKS"] ?? "on") \(flw)"]
+            }, translate: translate)
         let untouched = AgentAdapter(name: "agent", binary: "agent", launch: .none, translate: translate)
 
-        XCTAssertEqual(AgentLauncher(byEnvironment, arguments: ["x"], environment: ["PATH": path("bin")], flw: "/flw"),
-                       AgentLauncher(untouched, arguments: ["x"], environment: ["PATH": path("bin"), "AGENT_HOOKS": "on /flw"], flw: "/flw"))
-        XCTAssertEqual(AgentLauncher(byEnvironment, arguments: [], environment: ["PATH": path("bin"), "AGENT_HOOKS": "off"], flw: "/flw")?.environment["AGENT_HOOKS"],
-                       "off /flw")
+        XCTAssertEqual(
+            AgentLauncher(byEnvironment, arguments: ["x"], environment: ["PATH": path("bin")], flw: "/flw"),
+            AgentLauncher(untouched, arguments: ["x"], environment: ["PATH": path("bin"), "AGENT_HOOKS": "on /flw"], flw: "/flw"))
+        XCTAssertEqual(
+            AgentLauncher(byEnvironment, arguments: [], environment: ["PATH": path("bin"), "AGENT_HOOKS": "off"], flw: "/flw")?.environment["AGENT_HOOKS"],
+            "off /flw")
         XCTAssertEqual(AgentLauncher(untouched, arguments: ["x"], environment: ["PATH": path("bin")], flw: "/flw")?.arguments, ["agent", "x"])
         XCTAssertEqual(AgentLauncher(untouched, arguments: [], environment: ["PATH": path("bin")], flw: "/flw")?.executable, real)
     }
@@ -474,7 +526,9 @@ final class AgentLauncherTests: XCTestCase {
         try AgentShims.install(in: shims, path: shims + ":" + path("bin"), flw: flw)
 
         let shim = shims + "/claude"
-        XCTAssertEqual(String(decoding: try Data(contentsOf: URL(fileURLWithPath: shim)), as: UTF8.self), """
+        XCTAssertEqual(
+            String(decoding: try Data(contentsOf: URL(fileURLWithPath: shim)), as: UTF8.self),
+            """
             #!/bin/sh
             FLOW_SHIM_DIR='\(shims)' exec '\(flw)' launch claude "$@"
 
@@ -512,8 +566,9 @@ final class AgentLauncherTests: XCTestCase {
 
         AgentShims.removeStale(temporaryDirectory: root.path, pid: own) { $0 == live }
 
-        XCTAssertEqual(Set(try files.contentsOfDirectory(atPath: root.appendingPathComponent("flow-shims").path)),
-                       ["\(own)", "\(running)", closed.uuidString])
+        XCTAssertEqual(
+            Set(try files.contentsOfDirectory(atPath: root.appendingPathComponent("flow-shims").path)),
+            ["\(own)", "\(running)", closed.uuidString])
         XCTAssertEqual(try files.contentsOfDirectory(atPath: AgentShims.root(pid: own, temporaryDirectory: root.path)), [live.uuidString])
         XCTAssertEqual(try files.contentsOfDirectory(atPath: AgentShims.root(pid: running, temporaryDirectory: root.path)), [closed.uuidString])
     }
@@ -521,12 +576,15 @@ final class AgentLauncherTests: XCTestCase {
 
 final class HookSummaryTests: XCTestCase {
     func testSummaryMatchesWhitespaceAndUnicodeBoundaries() throws {
-        for message in ["  one\n\t two  ", String(repeating: "é", count: 200),
-                        String(repeating: "👩🏽‍💻 ", count: 10000), String(repeating: "a", count: 199) + " b"] {
+        for message in [
+            "  one\n\t two  ", String(repeating: "é", count: 200),
+            String(repeating: "👩🏽‍💻 ", count: 10000), String(repeating: "a", count: 199) + " b",
+        ] {
             let input = try JSONSerialization.data(withJSONObject: ["message": message])
             let payload = try XCTUnwrap(HookPayload(json: input, agent: "test", environment: [:], now: Date()))
             let normalized = message.split(whereSeparator: \.isWhitespace).joined(separator: " ")
-            let expected = normalized.count > HookPayload.detailLimit
+            let expected =
+                normalized.count > HookPayload.detailLimit
                 ? String(normalized.prefix(HookPayload.detailLimit - 1)) + "…" : normalized
             XCTAssertEqual(payload.summary("message"), expected)
         }

@@ -188,6 +188,7 @@ private final class PaneHeaderView: NSView {
             zoomButton.image = NSImage(systemSymbolName: isZoomed ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right",
                                        accessibilityDescription: isZoomed ? "Show All Panes" : "Zoom Split")
             zoomButton.toolTip = isZoomed ? "Show All Panes" : "Zoom Split"
+            updateColors()
         }
     }
 
@@ -272,6 +273,7 @@ private final class PaneHeaderView: NSView {
         for case let button as NSButton in buttons.arrangedSubviews {
             button.contentTintColor = secondary
         }
+        if isZoomed { zoomButton.contentTintColor = colors?.accent ?? .controlAccentColor }
     }
 
     override func mouseDown(with event: NSEvent) {

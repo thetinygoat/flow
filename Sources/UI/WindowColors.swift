@@ -16,11 +16,14 @@ struct WindowColors {
     let hover: NSColor
     let text: NSColor
     let secondaryText: NSColor
+    /// Marks a control that is switched on. Themes name no accent of their
+    /// own, so it is their blue, which most of them use as one.
+    let accent: NSColor
 
     static let canvasOpacity: CGFloat = 0.8
 
     /// `opacity` is the terminals' own, which leaves the backdrop's tint alone.
-    init(background: NSColor, foreground: NSColor, opacity: Double) {
+    init(background: NSColor, foreground: NSColor, accent: NSColor? = nil, opacity: Double) {
         let background = background.usingColorSpace(.sRGB) ?? background
         let foreground = foreground.usingColorSpace(.sRGB) ?? foreground
         canvas = background.withAlphaComponent(Self.canvasOpacity)
@@ -38,10 +41,14 @@ struct WindowColors {
         // pushed out until they stay readable over it.
         text = foreground.reaching(contrast: 5.2, against: background, toward: foreground)
         secondaryText = background.mixed(0.6, with: foreground).reaching(contrast: 3.6, against: background, toward: text)
+        let accent = accent?.usingColorSpace(.sRGB) ?? foreground
+        self.accent = accent.reaching(contrast: 3.6, against: background, toward: text)
     }
 
     init(config: GhosttyConfig) {
-        self.init(background: config.backgroundColor, foreground: config.foregroundColor, opacity: config.backgroundOpacity)
+        let palette = config.palette
+        self.init(background: config.backgroundColor, foreground: config.foregroundColor,
+                  accent: palette.indices.contains(4) ? palette[4] : nil, opacity: config.backgroundOpacity)
     }
 }
 

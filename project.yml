@@ -11,7 +11,6 @@ settings:
     CODE_SIGN_IDENTITY: "-"
     CODE_SIGN_STYLE: Manual
     DEVELOPMENT_TEAM: ""
-    OTHER_LDFLAGS: -lstdc++
     DEAD_CODE_STRIPPING: YES
   configs:
     # Not in Release, so a new Xcode's deprecation warning can't block a release.
@@ -68,7 +67,7 @@ targets:
         CFBundleDisplayName: $(FLOW_DISPLAY_NAME)
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
-        LSMinimumSystemVersion: "26.0"
+        LSMinimumSystemVersion: $(MACOSX_DEPLOYMENT_TARGET)
         NSHighResolutionCapable: true
         NSPrincipalClass: NSApplication
         LSApplicationCategoryType: public.app-category.developer-tools
@@ -110,6 +109,8 @@ targets:
     settings:
       base:
         PRODUCT_NAME: Flow
+        # libghostty is C++ underneath.
+        OTHER_LDFLAGS: -lstdc++
         # Placeholders; the stamp-version script writes the real values from git.
         MARKETING_VERSION: 0.0.0
         CURRENT_PROJECT_VERSION: "0"
@@ -186,3 +187,4 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: dev.thetinygoat.flowTests
         GENERATE_INFOPLIST_FILE: YES
+        OTHER_LDFLAGS: -lstdc++

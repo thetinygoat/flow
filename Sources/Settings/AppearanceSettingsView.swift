@@ -5,8 +5,9 @@ struct AppearanceSettingsView: View {
     let store: SettingsStore
 
     private var theme: Binding<ThemeChoice> {
-        Binding(get: { ThemeChoice(store.values(for: Option.theme).last) },
-                set: { store.setValues($0.value.map { [$0] } ?? [], for: Option.theme) })
+        Binding(
+            get: { ThemeChoice(store.values(for: Option.theme).last) },
+            set: { store.setValues($0.value.map { [$0] } ?? [], for: Option.theme) })
     }
 
     private var fontFamily: Binding<String> {
@@ -22,18 +23,22 @@ struct AppearanceSettingsView: View {
     var body: some View {
         Form {
             Section("Colors") {
-                ThemePicker(title: "Light mode", selection: Binding(
-                    get: { theme.wrappedValue.light },
-                    set: { light in
-                        let choice = theme.wrappedValue
-                        theme.wrappedValue = ThemeChoice(light: light, dark: choice.followsAppearance ? choice.dark : light)
-                    }), none: "Default")
-                ThemePicker(title: "Dark mode", selection: Binding(
-                    get: { theme.wrappedValue.followsAppearance ? theme.wrappedValue.dark : nil },
-                    set: { dark in
-                        let light = theme.wrappedValue.light
-                        theme.wrappedValue = ThemeChoice(light: light, dark: dark ?? light)
-                    }), none: "Same as light mode")
+                ThemePicker(
+                    title: "Light mode",
+                    selection: Binding(
+                        get: { theme.wrappedValue.light },
+                        set: { light in
+                            let choice = theme.wrappedValue
+                            theme.wrappedValue = ThemeChoice(light: light, dark: choice.followsAppearance ? choice.dark : light)
+                        }), none: "Default")
+                ThemePicker(
+                    title: "Dark mode",
+                    selection: Binding(
+                        get: { theme.wrappedValue.followsAppearance ? theme.wrappedValue.dark : nil },
+                        set: { dark in
+                            let light = theme.wrappedValue.light
+                            theme.wrappedValue = ThemeChoice(light: light, dark: dark ?? light)
+                        }), none: "Same as light mode")
                 ThemePreview(choice: theme.wrappedValue)
             }
 
@@ -70,8 +75,10 @@ struct AppearanceSettingsView: View {
             } header: {
                 Text("Cursor")
             } footer: {
-                Text("Bar at shell prompts: the shell shows a blinking bar at its prompt instead of this shape. It affects terminals opened after the change; shape and blink apply immediately.")
-                    .settingsFooter()
+                Text(
+                    "Bar at shell prompts: the shell shows a blinking bar at its prompt instead of this shape. It affects terminals opened after the change; shape and blink apply immediately."
+                )
+                .settingsFooter()
             }
 
             Section("Window") {
@@ -79,13 +86,17 @@ struct AppearanceSettingsView: View {
                     SavedOnReleaseSlider(title: "Background opacity", value: store.binding(Option.backgroundOpacity), range: 0.2...1)
                 }
                 LabeledContent("Dim unfocused panes") {
-                    SavedOnReleaseSlider(title: "Dim unfocused panes", value: Binding(
-                        get: { 1 - store.value(Option.unfocusedSplitOpacity) },
-                        set: { store.set(Option.unfocusedSplitOpacity, ((1 - $0) * 100).rounded() / 100) }), range: 0...0.85)
+                    SavedOnReleaseSlider(
+                        title: "Dim unfocused panes",
+                        value: Binding(
+                            get: { 1 - store.value(Option.unfocusedSplitOpacity) },
+                            set: { store.set(Option.unfocusedSplitOpacity, ((1 - $0) * 100).rounded() / 100) }), range: 0...0.85)
                 }
-                Toggle("Show scroll bar", isOn: Binding(
-                    get: { store.value(Option.scrollbar) != "never" },
-                    set: { store.set(Option.scrollbar, $0 ? "system" : "never") }))
+                Toggle(
+                    "Show scroll bar",
+                    isOn: Binding(
+                        get: { store.value(Option.scrollbar) != "never" },
+                        set: { store.set(Option.scrollbar, $0 ? "system" : "never") }))
             }
         }
         .formStyle(.grouped)
@@ -145,8 +156,9 @@ private struct AppKitSlider: NSViewRepresentable {
     }
 
     func makeNSView(context: Context) -> NSSlider {
-        let slider = NSSlider(value: value, minValue: range.lowerBound, maxValue: range.upperBound,
-                              target: context.coordinator, action: #selector(Coordinator.changed(_:)))
+        let slider = NSSlider(
+            value: value, minValue: range.lowerBound, maxValue: range.upperBound,
+            target: context.coordinator, action: #selector(Coordinator.changed(_:)))
         slider.isContinuous = true
         slider.setAccessibilityLabel(title)
         return slider

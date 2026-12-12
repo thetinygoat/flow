@@ -23,12 +23,14 @@ final class TelemetryTests: XCTestCase {
     }
 
     private func telemetry(enabled: Bool = true) -> Telemetry {
-        let telemetry = Telemetry(defaults: defaults, now: { self.date }, send: { request in
-            try await MainActor.run {
-                self.requests.append(request)
-                if let failure = self.failure { throw failure }
-            }
-        })
+        let telemetry = Telemetry(
+            defaults: defaults, now: { self.date },
+            send: { request in
+                try await MainActor.run {
+                    self.requests.append(request)
+                    if let failure = self.failure { throw failure }
+                }
+            })
         telemetry.isEnabled = enabled
         return telemetry
     }
@@ -74,9 +76,11 @@ final class TelemetryTests: XCTestCase {
     }
 
     func testTurningOffCancelsASendUnderWay() async {
-        let telemetry = Telemetry(defaults: defaults, now: { self.date }, send: { _ in
-            try await Task.sleep(for: .seconds(60))
-        })
+        let telemetry = Telemetry(
+            defaults: defaults, now: { self.date },
+            send: { _ in
+                try await Task.sleep(for: .seconds(60))
+            })
         telemetry.isEnabled = true
         let sending = telemetry.recordActivity()
         telemetry.isEnabled = false

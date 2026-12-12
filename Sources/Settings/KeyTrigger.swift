@@ -73,8 +73,9 @@ struct KeyTrigger: Hashable {
         // Keys AppKit reports in the private use area, such as Help, have no
         // name Ghostty shares.
         guard let characters = event.characters(byApplyingModifiers: []), characters.count == 1,
-              let scalar = characters.unicodeScalars.first, scalar.value >= 0x20, !(0xE000...0xF8FF).contains(scalar.value),
-              let key = Self.canonicalKey(characters) else { return nil }
+            let scalar = characters.unicodeScalars.first, scalar.value >= 0x20, !(0xE000...0xF8FF).contains(scalar.value),
+            let key = Self.canonicalKey(characters)
+        else { return nil }
         self.init(modifiers, key)
     }
 

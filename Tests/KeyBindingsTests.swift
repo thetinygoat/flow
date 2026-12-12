@@ -30,8 +30,9 @@ final class KeyBindingsTests: XCTestCase {
         XCTAssertNil(moved.shortcut(for: "toggle_workspace_palette"))
         XCTAssertNil(bindings("keybind = super+p=new_tab\n").shortcut(for: "toggle_workspace_palette"), "taken by another action")
         XCTAssertNil(bindings("keybind = super+key_p=new_tab\n").shortcut(for: "toggle_workspace_palette"), "the same press by its place")
-        XCTAssertEqual(bindings("keybind = super+key_p=new_tab\nkeybind = super+p=toggle_workspace_palette\n")
-            .shortcut(for: "toggle_workspace_palette"), key("super+p"))
+        XCTAssertEqual(
+            bindings("keybind = super+key_p=new_tab\nkeybind = super+p=toggle_workspace_palette\n")
+                .shortcut(for: "toggle_workspace_palette"), key("super+p"))
         XCTAssertNil(bindings("keybind = shift+super+r=unbind\n").shortcut(for: "rename_workspace"))
         XCTAssertNil(bindings("keybind = clear\n").shortcut(for: "toggle_agent_palette"))
     }
@@ -103,11 +104,14 @@ final class KeyBindingsTests: XCTestCase {
         }
         XCTAssertTrue(try isBound("goto_tab:1", after: ""))
         XCTAssertFalse(try isBound("goto_tab:1", after: "keybind = super+digit_1=toggle_agent_palette\n"))
-        XCTAssertFalse(try isBound("new_tab", after: """
-            keybind = super+t=unbind
-            keybind = super+key_p=new_tab
-            keybind = super+p=toggle_workspace_palette
+        XCTAssertFalse(
+            try isBound(
+                "new_tab",
+                after: """
+                    keybind = super+t=unbind
+                    keybind = super+key_p=new_tab
+                    keybind = super+p=toggle_workspace_palette
 
-            """))
+                    """))
     }
 }

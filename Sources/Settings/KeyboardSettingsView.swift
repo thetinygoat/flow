@@ -35,8 +35,10 @@ struct KeyboardSettingsView: View {
                 button("xmark.circle.fill", help: "Remove the shortcut", enabled: key != nil) {
                     set(nil, for: command, bindings: bindings)
                 }
-                button("arrow.uturn.backward.circle.fill", help: "Use the default shortcut",
-                       enabled: store.document.hasShortcutLines(for: command)) {
+                button(
+                    "arrow.uturn.backward.circle.fill", help: "Use the default shortcut",
+                    enabled: store.document.hasShortcutLines(for: command)
+                ) {
                     note = nil
                     store.update { $0.resetShortcut(for: command) }
                 }

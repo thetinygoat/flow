@@ -56,7 +56,8 @@ struct ConfigDocument: Equatable {
     mutating func anchorPaths(at directory: URL) {
         for index in lines.indices {
             guard let entry = Self.entry(lines[index]), Self.pathKeys.contains(entry.key),
-                  var path = ConfigPath(entry.value), path.isRelative else { continue }
+                var path = ConfigPath(entry.value), path.isRelative
+            else { continue }
             path.path = path.resolved(from: directory).path
             lines[index] = line(entry.key, path.value, endingLike: lines[index])
         }

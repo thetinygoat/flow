@@ -40,7 +40,8 @@ enum Themes {
     /// The themes Ghostty finds by name: the user's own, then the ones Flow
     /// ships with.
     static let names: [String] = {
-        let home = ProcessInfo.processInfo.environment["XDG_CONFIG_HOME"].map { URL(fileURLWithPath: $0) }
+        let home =
+            ProcessInfo.processInfo.environment["XDG_CONFIG_HOME"].map { URL(fileURLWithPath: $0) }
             ?? FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".config")
         let directories = [home.appendingPathComponent("ghostty/themes"), Bundle.main.resourceURL?.appendingPathComponent("ghostty/themes")]
         let names = directories.compactMap { $0 }.flatMap { directory in
@@ -53,7 +54,8 @@ enum Themes {
     /// user's theme of that name before the bundled one.
     static func file(named theme: String) -> URL? {
         if theme.hasPrefix("/") { return URL(fileURLWithPath: theme) }
-        let home = ProcessInfo.processInfo.environment["XDG_CONFIG_HOME"].map { URL(fileURLWithPath: $0) }
+        let home =
+            ProcessInfo.processInfo.environment["XDG_CONFIG_HOME"].map { URL(fileURLWithPath: $0) }
             ?? FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".config")
         return [home.appendingPathComponent("ghostty/themes"), Bundle.main.resourceURL?.appendingPathComponent("ghostty/themes")]
             .compactMap { $0?.appendingPathComponent(theme) }
@@ -76,7 +78,8 @@ enum Themes {
         defer { try? FileManager.default.removeItem(at: file) }
         let contents = theme.map { "theme = \($0)\n" } ?? ""
         guard (try? contents.write(to: file, atomically: true, encoding: .utf8)) != nil,
-              let config = try? GhosttyConfig(file: file), config.palette.count == 16 else { return nil }
+            let config = try? GhosttyConfig(file: file), config.palette.count == 16
+        else { return nil }
         let colors = Colors(background: config.backgroundColor, foreground: config.foregroundColor, palette: config.palette)
         previews[key] = colors
         return colors

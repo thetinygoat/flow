@@ -38,9 +38,11 @@ struct GeneralSettingsView: View {
                     Text("With a running process").tag("true")
                     Text("Always").tag("always")
                 }
-                Toggle("Copy on select", isOn: Binding(
-                    get: { ["true", "clipboard", "both"].contains(store.value(Option.copyOnSelect)) },
-                    set: { store.set(Option.copyOnSelect, $0 ? "clipboard" : "none") }))
+                Toggle(
+                    "Copy on select",
+                    isOn: Binding(
+                        get: { ["true", "clipboard", "both"].contains(store.value(Option.copyOnSelect)) },
+                        set: { store.set(Option.copyOnSelect, $0 ? "clipboard" : "none") }))
                 Toggle("Hide mouse pointer while typing", isOn: store.binding(Option.mouseHideWhileTyping))
             }
 
@@ -56,9 +58,11 @@ struct GeneralSettingsView: View {
             }
 
             Section("Updates") {
-                Toggle("Check for updates automatically", isOn: Binding(
-                    get: { checksForUpdates },
-                    set: { updater.automaticallyChecksForUpdates = $0 }))
+                Toggle(
+                    "Check for updates automatically",
+                    isOn: Binding(
+                        get: { checksForUpdates },
+                        set: { updater.automaticallyChecksForUpdates = $0 }))
                 LabeledContent {
                     Button("Check Now") { updater.checkForUpdates() }
                         .disabled(!canCheckForUpdates)

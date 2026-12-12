@@ -15,10 +15,14 @@ final class AgentSessionStoreTests: XCTestCase {
         store.onUpdate = { [unowned self] in self.updates.append($0) }
     }
 
-    func send(_ kind: AgentEvent.Kind, detail: String? = nil, session: String = "s1", to surface: UUID? = nil, at: Date = Date(),
-              agent: String = "test") {
-        store.apply(AgentEvent(agent: agent, kind: kind, sessionID: session, surfaceID: surface ?? self.surface,
-                               workspaceID: nil, cwd: "/", at: at, detail: detail))
+    func send(
+        _ kind: AgentEvent.Kind, detail: String? = nil, session: String = "s1", to surface: UUID? = nil, at: Date = Date(),
+        agent: String = "test"
+    ) {
+        store.apply(
+            AgentEvent(
+                agent: agent, kind: kind, sessionID: session, surfaceID: surface ?? self.surface,
+                workspaceID: nil, cwd: "/", at: at, detail: detail))
     }
 
     var session: AgentSessionStore.Session? { store.sessions[surface] }
@@ -260,8 +264,12 @@ final class AgentSessionStoreTests: XCTestCase {
     func testAnApprovalCodexShowsTheUserWaitsOnThem() {
         send(.turnStarted, at: Date(timeIntervalSince1970: 1), agent: "codex")
         let route = route("Approval requested: x")
-        XCTAssertEqual(route, .event(AgentEvent(agent: "codex", kind: .needsInput, sessionID: "s1", surfaceID: surface,
-                                                workspaceID: workspace, cwd: "/project", at: now, detail: "Approval requested: x")))
+        XCTAssertEqual(
+            route,
+            .event(
+                AgentEvent(
+                    agent: "codex", kind: .needsInput, sessionID: "s1", surfaceID: surface,
+                    workspaceID: workspace, cwd: "/project", at: now, detail: "Approval requested: x")))
         if case .event(let event) = route { store.apply(event) }
         XCTAssertEqual(session?.state, .waiting)
         XCTAssertEqual(session?.detail, "Approval requested: x")
@@ -293,8 +301,10 @@ final class AgentRefreshTests: XCTestCase {
         store.onChange = { changes.append($0) }
         store.onUpdate = { updates.append($0) }
         func send(_ kind: AgentEvent.Kind, detail: String? = nil) {
-            store.apply(AgentEvent(agent: "test", kind: kind, surfaceID: id, workspaceID: nil,
-                                   cwd: "/", at: Date(), detail: detail))
+            store.apply(
+                AgentEvent(
+                    agent: "test", kind: kind, surfaceID: id, workspaceID: nil,
+                    cwd: "/", at: Date(), detail: detail))
         }
         send(.sessionStarted)
         send(.turnStarted)

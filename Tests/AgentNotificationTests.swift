@@ -4,8 +4,10 @@ import XCTest
 final class AgentNotificationTests: XCTestCase {
     let surface = UUID()
 
-    func update(_ kind: AgentEvent.Kind, from previous: AgentSessionStore.State? = .working, previousDetail: String? = nil,
-                state: AgentSessionStore.State, detail: String? = nil, attention: String? = nil) -> AgentSessionStore.Update {
+    func update(
+        _ kind: AgentEvent.Kind, from previous: AgentSessionStore.State? = .working, previousDetail: String? = nil,
+        state: AgentSessionStore.State, detail: String? = nil, attention: String? = nil
+    ) -> AgentSessionStore.Update {
         let at = Date()
         let old = previous.map { AgentSessionStore.Session(agent: "test", sessionID: "s", state: $0, detail: previousDetail, startedAt: at, updatedAt: at) }
         let new = AgentSessionStore.Session(agent: "test", sessionID: "s", state: state, detail: detail, attention: attention, startedAt: at, updatedAt: at)
@@ -17,8 +19,10 @@ final class AgentNotificationTests: XCTestCase {
     }
 
     func testAlertClassificationMatchesNotificationAndSoundEligibility() {
-        let kinds: [AgentEvent.Kind] = [.sessionStarted, .turnStarted, .working, .needsInput,
-                                       .turnEnded, .sessionEnded, .attention, .unknown]
+        let kinds: [AgentEvent.Kind] = [
+            .sessionStarted, .turnStarted, .working, .needsInput,
+            .turnEnded, .sessionEnded, .attention, .unknown,
+        ]
         for kind in kinds {
             let event = update(kind, state: .working, attention: "look here")
             let canNotify = event.alerts
@@ -28,8 +32,9 @@ final class AgentNotificationTests: XCTestCase {
     }
 
     func testWaitingNamesTheReasonWhenItKnowsIt() {
-        XCTAssertEqual(notification(update(.needsInput, state: .waiting, detail: "permission_prompt")),
-                       AgentNotification(title: "~/Code/flow", body: "Needs permission"))
+        XCTAssertEqual(
+            notification(update(.needsInput, state: .waiting, detail: "permission_prompt")),
+            AgentNotification(title: "~/Code/flow", body: "Needs permission"))
         XCTAssertEqual(notification(update(.needsInput, state: .waiting, detail: "permission"))?.body, "Needs permission")
         XCTAssertEqual(notification(update(.needsInput, state: .waiting, detail: "agent_needs_input"))?.body, "Waiting for your input")
         XCTAssertEqual(notification(update(.needsInput, state: .waiting, detail: "question"))?.body, "Waiting for your input")
@@ -38,8 +43,9 @@ final class AgentNotificationTests: XCTestCase {
     }
 
     func testWaitingShowsAReasonGivenInWords() {
-        XCTAssertEqual(notification(update(.needsInput, state: .waiting, detail: "Approval requested: git push origin main")),
-                       AgentNotification(title: "~/Code/flow", body: "Approval requested: git push origin main"))
+        XCTAssertEqual(
+            notification(update(.needsInput, state: .waiting, detail: "Approval requested: git push origin main")),
+            AgentNotification(title: "~/Code/flow", body: "Approval requested: git push origin main"))
     }
 
     func testClaudesReasonsKeepTheirWording() {
@@ -49,8 +55,9 @@ final class AgentNotificationTests: XCTestCase {
 
     func testTheSameWaitIsNotRepeated() {
         XCTAssertNil(notification(update(.needsInput, from: .waiting, previousDetail: "agent_needs_input", state: .waiting, detail: "agent_needs_input")))
-        XCTAssertEqual(notification(update(.needsInput, from: .waiting, previousDetail: "agent_needs_input", state: .waiting, detail: "permission_prompt"))?.body,
-                       "Needs permission")
+        XCTAssertEqual(
+            notification(update(.needsInput, from: .waiting, previousDetail: "agent_needs_input", state: .waiting, detail: "permission_prompt"))?.body,
+            "Needs permission")
     }
 
     func testAFinishedTurnShowsTheLastMessage() {

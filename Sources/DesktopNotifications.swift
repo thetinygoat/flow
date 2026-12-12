@@ -24,8 +24,10 @@ final class DesktopNotifications: NSObject, UNUserNotificationCenterDelegate {
     /// A notification posted with the `replacing` key of one still delivered
     /// takes its place, so a terminal shows only the latest of that kind.
     /// Callers that play their own sound post it `silent`.
-    func post(title: String, body: String, subtitle: String, from terminal: UUID, evenIfInView: Bool = false,
-              replacing key: String? = nil, silent: Bool = false) {
+    func post(
+        title: String, body: String, subtitle: String, from terminal: UUID, evenIfInView: Bool = false,
+        replacing key: String? = nil, silent: Bool = false
+    ) {
         guard evenIfInView || isInView?(terminal) != true else { return }
         // Closed terminals are forgotten here rather than on every close path;
         // their notifications could no longer bring anything to the front.
@@ -81,7 +83,8 @@ final class DesktopNotifications: NSObject, UNUserNotificationCenterDelegate {
     ) {
         DispatchQueue.main.async {
             if response.actionIdentifier == UNNotificationDefaultActionIdentifier,
-               let terminal = Self.terminal(of: response.notification) {
+                let terminal = Self.terminal(of: response.notification)
+            {
                 self.onOpen?(terminal)
             }
             completionHandler()

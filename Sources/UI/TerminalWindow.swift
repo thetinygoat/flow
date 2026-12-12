@@ -128,7 +128,8 @@ final class TerminalWindow: NSObject, NSWindowDelegate {
 
     func cycleWorkspace(by offset: Int) {
         guard let selected = store.selected,
-              let index = store.workspaces.firstIndex(where: { $0 === selected }) else { return }
+            let index = store.workspaces.firstIndex(where: { $0 === selected })
+        else { return }
         let count = store.workspaces.count
         selectWorkspace(at: ((index + offset) % count + count) % count)
     }
@@ -179,8 +180,10 @@ final class TerminalWindow: NSObject, NSWindowDelegate {
     /// Opens the palette, or steps to its next item when one of the same mode
     /// is open; one of another mode is cancelled first. `reveal` goes to the
     /// chosen item, in whichever window holds it.
-    func showCommandPalette(_ mode: CommandPalette.Mode, items: @autoclosure () -> [CommandPalette.Item],
-                            reveal: @escaping (CommandPalette.Item) -> Void) {
+    func showCommandPalette(
+        _ mode: CommandPalette.Mode, items: @autoclosure () -> [CommandPalette.Item],
+        reveal: @escaping (CommandPalette.Item) -> Void
+    ) {
         if let open = controller.commandPalette {
             guard open.mode != mode else { return open.selectNext() }
             open.cancel()

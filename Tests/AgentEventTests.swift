@@ -14,8 +14,9 @@ final class AgentEventTests: XCTestCase {
     }
 
     func testTimesTravelToTheMillisecond() throws {
-        let event = AgentEvent(agent: "test", kind: .working, surfaceID: nil, workspaceID: nil, cwd: "/",
-                               at: Date(timeIntervalSince1970: 1_790_000_000.125))
+        let event = AgentEvent(
+            agent: "test", kind: .working, surfaceID: nil, workspaceID: nil, cwd: "/",
+            at: Date(timeIntervalSince1970: 1_790_000_000.125))
         let line = String(decoding: try event.line(), as: UTF8.self)
 
         XCTAssertTrue(line.contains(#""at":"2026-09-21T14:13:20.125Z""#), line)
@@ -57,27 +58,36 @@ final class FlwCommandTests: XCTestCase {
     let surface = UUID(), workspace = UUID()
 
     func parse(_ arguments: [String], environment: [String: String]? = nil) throws -> FlwCommand {
-        let environment = environment ?? [
-            "FLOW_SURFACE_ID": surface.uuidString,
-            "FLOW_WORKSPACE_ID": workspace.uuidString,
-            "FLOW_SOCKET": "/tmp/flow.sock",
-        ]
+        let environment =
+            environment ?? [
+                "FLOW_SURFACE_ID": surface.uuidString,
+                "FLOW_WORKSPACE_ID": workspace.uuidString,
+                "FLOW_SOCKET": "/tmp/flow.sock",
+            ]
         return try FlwCommand.parse(arguments, environment: environment, currentDirectory: "/work", now: now)
     }
 
     func testEventDefaultsToTheTerminalItRunsIn() throws {
-        XCTAssertEqual(try parse(["event", "turnEnded", "--agent", "test", "--detail", "hi"]), .event(AgentEvent(
-            agent: "test", kind: .turnEnded, surfaceID: surface, workspaceID: workspace, cwd: "/work", at: now, detail: "hi"
-        ), socket: "/tmp/flow.sock"))
+        XCTAssertEqual(
+            try parse(["event", "turnEnded", "--agent", "test", "--detail", "hi"]),
+            .event(
+                AgentEvent(
+                    agent: "test", kind: .turnEnded, surfaceID: surface, workspaceID: workspace, cwd: "/work", at: now, detail: "hi"
+                ), socket: "/tmp/flow.sock"))
     }
 
     func testOptionsOverrideTheEnvironment() throws {
         let other = UUID(), otherWorkspace = UUID()
-        let command = try parse(["event", "working", "--surface", other.uuidString, "--workspace", otherWorkspace.uuidString,
-                                 "--cwd", "/elsewhere", "--session", "s1"])
-        XCTAssertEqual(command, .event(AgentEvent(
-            agent: "", kind: .working, sessionID: "s1", surfaceID: other, workspaceID: otherWorkspace, cwd: "/elsewhere", at: now
-        ), socket: "/tmp/flow.sock"))
+        let command = try parse([
+            "event", "working", "--surface", other.uuidString, "--workspace", otherWorkspace.uuidString,
+            "--cwd", "/elsewhere", "--session", "s1",
+        ])
+        XCTAssertEqual(
+            command,
+            .event(
+                AgentEvent(
+                    agent: "", kind: .working, sessionID: "s1", surfaceID: other, workspaceID: otherWorkspace, cwd: "/elsewhere", at: now
+                ), socket: "/tmp/flow.sock"))
     }
 
     func testOutsideFlowLeavesTheSocketToFindAndNoTerminal() throws {
@@ -109,14 +119,19 @@ final class FlwCommandTests: XCTestCase {
 
     func testRefreshPrintsTheSnippetForTheUsersShell() throws {
         guard case let .refreshAgents(posix) = try parse(["agents", "refresh"], environment: ["SHELL": "/bin/zsh"]),
-              case let .refreshAgents(fish) = try parse(["agents", "refresh"], environment: ["SHELL": "/opt/homebrew/bin/fish"]) else {
+            case let .refreshAgents(fish) = try parse(["agents", "refresh"], environment: ["SHELL": "/opt/homebrew/bin/fish"])
+        else {
             return XCTFail()
         }
-        XCTAssertEqual(posix, #"""
+        XCTAssertEqual(
+            posix,
+            #"""
             dir="$FLOW_SHIMS/$FLOW_SURFACE_ID"
             "$FLOW_FLW" shims "$dir" && PATH="$dir:$PATH"
             """#)
-        XCTAssertEqual(fish, #"""
+        XCTAssertEqual(
+            fish,
+            #"""
             set dir $FLOW_SHIMS/$FLOW_SURFACE_ID
             "$FLOW_FLW" shims $dir; and set -gx --prepend PATH $dir
             """#)

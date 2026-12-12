@@ -5,8 +5,10 @@ import XCTest
 final class AgentSoundTests: XCTestCase {
     let surface = UUID()
 
-    func update(_ kind: AgentEvent.Kind, from previous: AgentSessionStore.State? = .working, previousDetail: String? = nil,
-                state: AgentSessionStore.State, detail: String? = nil, attention: String? = nil) -> AgentSessionStore.Update {
+    func update(
+        _ kind: AgentEvent.Kind, from previous: AgentSessionStore.State? = .working, previousDetail: String? = nil,
+        state: AgentSessionStore.State, detail: String? = nil, attention: String? = nil
+    ) -> AgentSessionStore.Update {
         let at = Date()
         let old = previous.map { AgentSessionStore.Session(agent: "test", sessionID: "s", state: $0, detail: previousDetail, startedAt: at, updatedAt: at) }
         let new = AgentSessionStore.Session(agent: "test", sessionID: "s", state: state, detail: detail, attention: attention, startedAt: at, updatedAt: at)
@@ -19,9 +21,13 @@ final class AgentSoundTests: XCTestCase {
     }
 
     func testTheSameWaitIsSilent() {
-        XCTAssertNil(AgentSound.make(for: update(.needsInput, from: .waiting, previousDetail: "permission_prompt", state: .waiting, detail: "permission_prompt"), isVisible: false))
-        XCTAssertEqual(AgentSound.make(for: update(.needsInput, from: .waiting, previousDetail: "agent_needs_input", state: .waiting, detail: "permission_prompt"), isVisible: false),
-                       .needsInput)
+        XCTAssertNil(
+            AgentSound.make(
+                for: update(.needsInput, from: .waiting, previousDetail: "permission_prompt", state: .waiting, detail: "permission_prompt"), isVisible: false))
+        XCTAssertEqual(
+            AgentSound.make(
+                for: update(.needsInput, from: .waiting, previousDetail: "agent_needs_input", state: .waiting, detail: "permission_prompt"), isVisible: false),
+            .needsInput)
     }
 
     func testAFinishedTurnSoundsOnlyOutOfView() {

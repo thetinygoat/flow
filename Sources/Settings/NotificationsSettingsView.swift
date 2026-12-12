@@ -31,9 +31,11 @@ struct NotificationsSettingsView: View {
                 }
                 Group {
                     LabeledContent("Minimum duration") {
-                        Stepper(value: Binding(
-                            get: { Int(store.value(Option.notifyOnCommandFinishAfter).components.seconds) },
-                            set: { store.set(Option.notifyOnCommandFinishAfter, .seconds($0)) }), in: 1...3600) {
+                        Stepper(
+                            value: Binding(
+                                get: { Int(store.value(Option.notifyOnCommandFinishAfter).components.seconds) },
+                                set: { store.set(Option.notifyOnCommandFinishAfter, .seconds($0)) }), in: 1...3600
+                        ) {
                             Text(store.value(Option.notifyOnCommandFinishAfter).formatted(.units(allowed: [.minutes, .seconds, .milliseconds], width: .wide)))
                         }
                     }
@@ -49,12 +51,13 @@ struct NotificationsSettingsView: View {
     }
 
     private func action(_ action: CommandFinish.Actions) -> Binding<Bool> {
-        Binding(get: { commandActions.wrappedValue.contains(action) },
-                set: { on in
-                    var actions = commandActions.wrappedValue
-                    if on { actions.insert(action) } else { actions.remove(action) }
-                    commandActions.wrappedValue = actions
-                })
+        Binding(
+            get: { commandActions.wrappedValue.contains(action) },
+            set: { on in
+                var actions = commandActions.wrappedValue
+                if on { actions.insert(action) } else { actions.remove(action) }
+                commandActions.wrappedValue = actions
+            })
     }
 }
 

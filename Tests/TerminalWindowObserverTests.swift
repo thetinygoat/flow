@@ -11,13 +11,16 @@ final class TerminalWindowObserverTests: XCTestCase {
         let center = NotificationCenter()
         let first = NSWindow(), second = NSWindow()
         var screenChanges = 0, focusChanges = 0, occlusionChanges = 0
-        let observer = TerminalWindowObserver(center: center,
+        let observer = TerminalWindowObserver(
+            center: center,
             screenChanged: { screenChanges += 1 }, focusChanged: { focusChanges += 1 },
             occlusionChanged: { occlusionChanges += 1 })
 
         func postAll(_ window: NSWindow) {
-            for name in [NSWindow.didChangeScreenNotification, NSWindow.didBecomeKeyNotification,
-                         NSWindow.didResignKeyNotification, NSWindow.didChangeOcclusionStateNotification] {
+            for name in [
+                NSWindow.didChangeScreenNotification, NSWindow.didBecomeKeyNotification,
+                NSWindow.didResignKeyNotification, NSWindow.didChangeOcclusionStateNotification,
+            ] {
                 center.post(name: name, object: window)
             }
         }
@@ -55,7 +58,8 @@ final class TerminalWindowObserverTests: XCTestCase {
         let center = NotificationCenter()
         let window = NSWindow()
         var callbacks = 0
-        var observer: TerminalWindowObserver? = TerminalWindowObserver(center: center,
+        var observer: TerminalWindowObserver? = TerminalWindowObserver(
+            center: center,
             screenChanged: { callbacks += 1 }, focusChanged: { callbacks += 1 },
             occlusionChanged: { callbacks += 1 })
         observer?.observe(window)

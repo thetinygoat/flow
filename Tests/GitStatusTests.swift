@@ -31,7 +31,8 @@ final class GitStatusTests: XCTestCase {
         let repo = root.appendingPathComponent("repo")
         try FileManager.default.createDirectory(at: repo, withIntermediateDirectories: true)
         addTeardownBlock { try? FileManager.default.removeItem(at: root) }
-        try shell("git init -q -b main && git config user.email t@t && git config user.name t && echo a > f.txt && git add . && git commit -q -m init", in: repo)
+        try shell(
+            "git init -q -b main && git config user.email t@t && git config user.name t && echo a > f.txt && git add . && git commit -q -m init", in: repo)
         return (repo, root)
     }
 
@@ -61,7 +62,8 @@ final class GitStatusTests: XCTestCase {
         let process = sentinels.appendingPathComponent("process-ran").path
         // Everything is committed before the traps are set, so only the read
         // under test can trigger them.
-        try shell("""
+        try shell(
+            """
             echo x > notes.md && git add notes.md && git commit -q -m notes
             git config core.fsmonitor 'touch \(fsmonitor); false'
             git config filter.evil.clean 'touch \(clean); cat'
@@ -84,11 +86,13 @@ final class GitStatusTests: XCTestCase {
             "user.name", "filter.lfs.clean", "filter.lfs.smudge", "filter.lfs.process", "filter.lfs.required",
             "filter.x=y.clean", "filter.a.b.process",
         ])
-        XCTAssertEqual(overrides.map(\.key), [
-            "filter.lfs.clean", "filter.lfs.process", "filter.lfs.required",
-            "filter.x=y.clean", "filter.x=y.process", "filter.x=y.required",
-            "filter.a.b.clean", "filter.a.b.process", "filter.a.b.required",
-        ])
+        XCTAssertEqual(
+            overrides.map(\.key),
+            [
+                "filter.lfs.clean", "filter.lfs.process", "filter.lfs.required",
+                "filter.x=y.clean", "filter.x=y.process", "filter.x=y.required",
+                "filter.a.b.clean", "filter.a.b.process", "filter.a.b.required",
+            ])
         XCTAssertEqual(Set(overrides.map(\.value)), ["", "false"])
     }
 
@@ -97,7 +101,8 @@ final class GitStatusTests: XCTestCase {
     func testFilterNameWithEqualsCannotRunCommands() throws {
         let (repo, sentinels) = try makeRepository()
         let clean = sentinels.appendingPathComponent("clean-ran").path
-        try shell("""
+        try shell(
+            """
             git config 'filter.x=y.clean' 'touch \(clean); cat'
             echo '* filter=x=y' > .gitattributes && echo b > f.txt
             """, in: repo)
@@ -111,7 +116,8 @@ final class GitStatusTests: XCTestCase {
     func testRequiredFilterIsSkippedNotRun() throws {
         let (repo, sentinels) = try makeRepository()
         let clean = sentinels.appendingPathComponent("clean-ran").path
-        try shell("""
+        try shell(
+            """
             git config filter.lfs.clean 'touch \(clean); cat'
             git config filter.lfs.required true
             echo '*.txt filter=lfs' > .gitattributes && echo b > f.txt
@@ -175,12 +181,16 @@ final class GitStatusTests: XCTestCase {
 
     func testOnlyHeadIndexAndRefsMatterInsideGit() {
         let repository = GitRepository(workTree: "/r", gitDir: "/r/.git/worktrees/w", commonDir: "/r/.git")
-        for path in ["/r/src/a.swift", "/r", "/r/.git/worktrees/w/HEAD", "/r/.git/worktrees/w/index",
-                     "/r/.git/refs/heads/main", "/r/.git/packed-refs"] {
+        for path in [
+            "/r/src/a.swift", "/r", "/r/.git/worktrees/w/HEAD", "/r/.git/worktrees/w/index",
+            "/r/.git/refs/heads/main", "/r/.git/packed-refs",
+        ] {
             XCTAssertTrue(repository.isRelevant(path), path)
         }
-        for path in ["/r/.git/objects/ab/cdef", "/r/.git/index.lock", "/r/.git/logs/HEAD",
-                     "/r/.git/worktrees/other/HEAD", "/r/.git/HEAD", "/elsewhere/a", "/rr/a"] {
+        for path in [
+            "/r/.git/objects/ab/cdef", "/r/.git/index.lock", "/r/.git/logs/HEAD",
+            "/r/.git/worktrees/other/HEAD", "/r/.git/HEAD", "/elsewhere/a", "/rr/a",
+        ] {
             XCTAssertFalse(repository.isRelevant(path), path)
         }
     }
@@ -195,8 +205,10 @@ final class GitStatusTests: XCTestCase {
         XCTAssertEqual(monitor.finishedChecks, count, file: file, line: line)
     }
 
-    private func waitForStatus(_ monitor: GitStatusMonitor, _ directory: String, toBe expected: GitStatus,
-                               file: StaticString = #filePath, line: UInt = #line) {
+    private func waitForStatus(
+        _ monitor: GitStatusMonitor, _ directory: String, toBe expected: GitStatus,
+        file: StaticString = #filePath, line: UInt = #line
+    ) {
         let deadline = Date() + 5
         while monitor.status(for: directory) != expected, Date() < deadline {
             RunLoop.main.run(until: Date() + 0.05)
@@ -301,8 +313,9 @@ final class GitStatusTests: XCTestCase {
     func testAvoidsTheInstallPromptWithoutDeveloperTools() {
         let homebrew: Set = ["/opt/homebrew/bin/git"]
         XCTAssertEqual(GitStatusMonitor.findGit(developerDirectory: nil, isExecutable: homebrew.contains), "/opt/homebrew/bin/git")
-        XCTAssertEqual(GitStatusMonitor.findGit(developerDirectory: "/Applications/Xcode.app/Contents/Developer", isExecutable: homebrew.contains),
-                       "/opt/homebrew/bin/git", "a selected directory that was deleted")
+        XCTAssertEqual(
+            GitStatusMonitor.findGit(developerDirectory: "/Applications/Xcode.app/Contents/Developer", isExecutable: homebrew.contains),
+            "/opt/homebrew/bin/git", "a selected directory that was deleted")
         XCTAssertEqual(GitStatusMonitor.findGit(developerDirectory: nil, isExecutable: ["/usr/local/bin/git"].contains), "/usr/local/bin/git")
         XCTAssertNil(GitStatusMonitor.findGit(developerDirectory: nil, isExecutable: { _ in false }))
     }
@@ -321,9 +334,11 @@ final class GitStatusTests: XCTestCase {
 
 final class GitStatusParserTests: XCTestCase {
     func testHeaderFormsPreserveBranchAndDirtyFlag() {
-        for (header, branch) in [("## main...origin/main [ahead 1]", "main"),
-                                 ("## HEAD (no branch)", "detached"),
-                                 ("## No commits yet on feature/日本語", "feature/日本語")] {
+        for (header, branch) in [
+            ("## main...origin/main [ahead 1]", "main"),
+            ("## HEAD (no branch)", "detached"),
+            ("## No commits yet on feature/日本語", "feature/日本語"),
+        ] {
             for dirty in [false, true] {
                 var parser = GitStatusParser()
                 for byte in (header + "\n" + (dirty ? "?? file\n" : "")).utf8 {

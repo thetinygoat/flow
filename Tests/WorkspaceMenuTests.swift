@@ -67,8 +67,9 @@ final class MenuReuseTests: XCTestCase {
             return "repository"
         })
         workspace.add(TestTab(leaf: FakeLeaf(workingDirectory: "/repo/subdirectory")))
-        let menu = WorkspaceMenu(title: "Workspace", fixedItems: [], target: NSObject(),
-                                 selectWorkspace: Selector(("workspace:")), selectTab: Selector(("tab:")))
+        let menu = WorkspaceMenu(
+            title: "Workspace", fixedItems: [], target: NSObject(),
+            selectWorkspace: Selector(("workspace:")), selectTab: Selector(("tab:")))
         menu.contents = {
             .init(workspaces: .init(names: [workspace.name], selected: 0), tabs: .init(names: [], selected: nil))
         }
@@ -80,12 +81,14 @@ final class MenuReuseTests: XCTestCase {
     }
 
     func testUnchangedMenuKeepsItemsAndSelectionChangesStillApply() {
-        let menu = WorkspaceMenu(title: "Workspace", fixedItems: [], target: NSObject(),
-                                 selectWorkspace: Selector(("workspace:")), selectTab: Selector(("tab:")))
+        let menu = WorkspaceMenu(
+            title: "Workspace", fixedItems: [], target: NSObject(),
+            selectWorkspace: Selector(("workspace:")), selectTab: Selector(("tab:")))
         var selection = 0
         menu.contents = {
-            .init(workspaces: .init(names: ["one", "two"], selected: selection),
-                  tabs: .init(names: [], selected: nil))
+            .init(
+                workspaces: .init(names: ["one", "two"], selected: selection),
+                tabs: .init(names: [], selected: nil))
         }
         menu.menuNeedsUpdate(menu.menu)
         let original = menu.menu.items

@@ -24,9 +24,11 @@ final class Telemetry {
     private var sending: Task<Void, Never>?
     private var retryAfter: Date?
 
-    init(defaults: UserDefaults = .standard,
-         now: @escaping () -> Date = { Date() },
-         send: @escaping (URLRequest) async throws -> Void = Telemetry.post) {
+    init(
+        defaults: UserDefaults = .standard,
+        now: @escaping () -> Date = { Date() },
+        send: @escaping (URLRequest) async throws -> Void = Telemetry.post
+    ) {
         self.defaults = defaults
         self.now = now
         self.send = send

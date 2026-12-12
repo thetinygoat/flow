@@ -23,9 +23,10 @@ enum FlowOption {
     /// A sound's name, or `none` for silence, which reads as no name. An empty
     /// value goes back to the default, as it does for Ghostty's options.
     private static func sound(_ key: String, default defaultValue: String) -> ConfigSetting<String> {
-        ConfigSetting(key: key, defaultValue: defaultValue,
-                      parse: { $0.isEmpty ? nil : $0 == "none" ? "" : $0 },
-                      format: { $0.isEmpty ? "none" : $0 })
+        ConfigSetting(
+            key: key, defaultValue: defaultValue,
+            parse: { $0.isEmpty ? nil : $0 == "none" ? "" : $0 },
+            format: { $0.isEmpty ? "none" : $0 })
     }
 
     /// The alert sounds macOS offers and the user's own, the places

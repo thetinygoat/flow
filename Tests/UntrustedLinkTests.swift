@@ -76,11 +76,13 @@ final class UntrustedLinkTests: XCTestCase {
         try "safe".write(to: directory.appending(path: "notes.md"), atomically: true, encoding: .utf8)
         try "#!/bin/sh\n".write(to: directory.appending(path: "run.command"), atomically: true, encoding: .utf8)
 
-        XCTAssertEqual(UntrustedLink.matched("notes.md", relativeTo: directory.path).decision,
-                       .open(directory.appending(path: "notes.md").resolvingSymlinksInPath()))
+        XCTAssertEqual(
+            UntrustedLink.matched("notes.md", relativeTo: directory.path).decision,
+            .open(directory.appending(path: "notes.md").resolvingSymlinksInPath()))
         XCTAssertEqual(UntrustedLink.matched("run.command", relativeTo: directory.path).decision, .block(.unsafeFile))
-        XCTAssertEqual(UntrustedLink.matched("https://example.com", relativeTo: directory.path).decision,
-                       .open(URL(string: "https://example.com")!))
+        XCTAssertEqual(
+            UntrustedLink.matched("https://example.com", relativeTo: directory.path).decision,
+            .open(URL(string: "https://example.com")!))
         XCTAssertEqual(UntrustedLink.matched("notes\u{202E}.md", relativeTo: directory.path).decision, .block(.unsafeCharacters))
     }
 

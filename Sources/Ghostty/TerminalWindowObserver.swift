@@ -9,8 +9,10 @@ final class TerminalWindowObserver {
     private let occlusionChanged: () -> Void
     private var observers: [NSObjectProtocol] = []
 
-    init(center: NotificationCenter = .default, screenChanged: @escaping () -> Void,
-         focusChanged: @escaping () -> Void, occlusionChanged: @escaping () -> Void) {
+    init(
+        center: NotificationCenter = .default, screenChanged: @escaping () -> Void,
+        focusChanged: @escaping () -> Void, occlusionChanged: @escaping () -> Void
+    ) {
         self.center = center
         self.screenChanged = screenChanged
         self.focusChanged = focusChanged

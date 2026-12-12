@@ -8,7 +8,8 @@ enum UntrustedLinkAlert {
         case .open(let url):
             NSWorkspace.shared.open(url)
         case .confirm(let url):
-            let app = NSWorkspace.shared.urlForApplication(toOpen: url)
+            let app =
+                NSWorkspace.shared.urlForApplication(toOpen: url)
                 .map { "\u{201C}\($0.deletingPathExtension().lastPathComponent)\u{201D}" } ?? "the default app"
             let alert = makeAlert("Open Link from Terminal Output?", "The link opens in \(app).", target: link.displayString)
             // Cancel comes first, so Return doesn't open the link.

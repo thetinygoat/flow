@@ -64,15 +64,17 @@ struct WindowColors {
         let vivid = accents.map { $0.usingColorSpace(.sRGB) ?? $0 }.filter { $0.saturationComponent >= 0.35 }
         // Lightened or darkened on its own rather than toward the text, which
         // would take its colour away and leave it looking like any other icon.
-        accent = vivid.first { $0.contrast(with: background) >= Self.accentContrast }
+        accent =
+            vivid.first { $0.contrast(with: background) >= Self.accentContrast }
             ?? vivid.first.map { $0.reaching(contrast: Self.accentContrast, against: background, toward: $0) }
             ?? text
     }
 
     init(config: GhosttyConfig) {
         let palette = config.palette
-        self.init(background: config.backgroundColor, foreground: config.foregroundColor,
-                  accents: Self.accentOrder.filter(palette.indices.contains).map { palette[$0] }, opacity: config.backgroundOpacity)
+        self.init(
+            background: config.backgroundColor, foreground: config.foregroundColor,
+            accents: Self.accentOrder.filter(palette.indices.contains).map { palette[$0] }, opacity: config.backgroundOpacity)
     }
 }
 

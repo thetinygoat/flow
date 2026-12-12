@@ -81,7 +81,8 @@ final class WindowColorsTests: XCTestCase {
         let rgb = dark.usingColorSpace(.sRGB)!
         XCTAssertGreaterThan(rgb.blueComponent, rgb.redComponent + 0.2, "lightened, and still blue")
 
-        XCTAssertEqual(accent([0x888888, 0xaaaaaa]), WindowColors(background: black, foreground: .white, opacity: 1).text,
-                       "a theme without colours")
+        XCTAssertEqual(
+            accent([0x888888, 0xaaaaaa]), WindowColors(background: black, foreground: .white, opacity: 1).text,
+            "a theme without colours")
     }
 }

@@ -32,10 +32,11 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
     /// Every pane is the same size, so the window doesn't jump between tabs
     /// and a long pane scrolls instead of growing past the screen.
     private static func pane(_ title: String, symbol: String, store: SettingsStore, _ view: some View) -> NSTabViewItem {
-        let controller = NSHostingController(rootView: VStack(spacing: 0) {
-            SaveErrorBanner(store: store)
-            view
-        }
+        let controller = NSHostingController(
+            rootView: VStack(spacing: 0) {
+                SaveErrorBanner(store: store)
+                view
+            }
             .frame(width: size.width, height: size.height))
         controller.sizingOptions = .preferredContentSize
         controller.title = title

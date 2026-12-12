@@ -10,7 +10,8 @@ enum LinkTarget {
         // Something like `notes.txt:12` parses as a URL with the scheme
         // "notes.txt", so a matching file wins over the scheme.
         if let candidate = URL(string: text), candidate.scheme != nil,
-           !FileManager.default.fileExists(atPath: path) {
+            !FileManager.default.fileExists(atPath: path)
+        {
             return candidate
         }
         return path.isEmpty ? nil : URL(filePath: path)

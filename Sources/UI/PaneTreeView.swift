@@ -19,8 +19,10 @@ final class PaneTreeView: NSView {
     }
     /// Room around the panes, with the tab bar laid over this view above
     /// them when there is one.
-    var insets = NSEdgeInsets(top: WindowChrome.margin, left: WindowChrome.margin,
-                              bottom: WindowChrome.margin, right: WindowChrome.margin) {
+    var insets = NSEdgeInsets(
+        top: WindowChrome.margin, left: WindowChrome.margin,
+        bottom: WindowChrome.margin, right: WindowChrome.margin)
+    {
         didSet { if !NSEdgeInsetsEqual(insets, oldValue) { needsLayout = true } }
     }
     var titlebarInset: CGFloat = 0 {
@@ -51,9 +53,10 @@ final class PaneTreeView: NSView {
 
     override func layout() {
         super.layout()
-        subviews.first?.frame = NSRect(x: insets.left, y: insets.bottom,
-                                       width: max(0, bounds.width - insets.left - insets.right),
-                                       height: max(0, bounds.height - insets.top - insets.bottom))
+        subviews.first?.frame = NSRect(
+            x: insets.left, y: insets.bottom,
+            width: max(0, bounds.width - insets.left - insets.right),
+            height: max(0, bounds.height - insets.top - insets.bottom))
     }
 
     /// The space around the panes is the window's chrome.
@@ -137,7 +140,8 @@ final class PaneTreeView: NSView {
         let towardSecond = direction == .right || direction == .down
         while let parent = child.parent {
             if (parent.axis == .horizontal) == horizontal, (child === parent.first) == towardSecond,
-               let split = splitViews[ObjectIdentifier(parent)] {
+                let split = splitViews[ObjectIdentifier(parent)]
+            {
                 split.setPosition((split.dividerPosition + (towardSecond ? amount : -amount)).rounded(), ofDividerAt: 0)
                 return
             }

@@ -50,10 +50,12 @@ final class CommandPaletteView: NSView, NSTextFieldDelegate, NSTableViewDataSour
             guard let colors else { return }
             panel.colors = colors
             field.textColor = colors.text
-            field.placeholderAttributedString = NSAttributedString(string: mode.placeholder, attributes: [
-                .foregroundColor: colors.secondaryText,
-                .font: field.font as Any,
-            ])
+            field.placeholderAttributedString = NSAttributedString(
+                string: mode.placeholder,
+                attributes: [
+                    .foregroundColor: colors.secondaryText,
+                    .font: field.font as Any,
+                ])
             field.caretColor = colors.text
             divider.color = colors.border
             message.textColor = colors.secondaryText
@@ -64,8 +66,10 @@ final class CommandPaletteView: NSView, NSTextFieldDelegate, NSTableViewDataSour
         }
     }
 
-    init(_ mode: CommandPalette.Mode, items: [CommandPalette.Item], current: UUID?,
-         agentIndicator: @escaping @MainActor ([UUID]) -> AgentIndicator?) {
+    init(
+        _ mode: CommandPalette.Mode, items: [CommandPalette.Item], current: UUID?,
+        agentIndicator: @escaping @MainActor ([UUID]) -> AgentIndicator?
+    ) {
         self.mode = mode
         self.current = current
         self.items = items

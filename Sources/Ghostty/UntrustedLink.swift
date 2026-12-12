@@ -40,7 +40,8 @@ struct UntrustedLink: Equatable {
     /// so it is resolved against the terminal's directory before the checks.
     static func matched(_ text: String, relativeTo directory: String?) -> UntrustedLink {
         guard !containsUnsafeCharacters(text),
-              let url = LinkTarget.url(for: text, relativeTo: directory), url.isFileURL else {
+            let url = LinkTarget.url(for: text, relativeTo: directory), url.isFileURL
+        else {
             return UntrustedLink(text)
         }
         return UntrustedLink(url.absoluteString)
@@ -62,7 +63,8 @@ struct UntrustedLink: Equatable {
             return .open(url)
         case "mailto":
             guard let components = URLComponents(url: url, resolvingAgainstBaseURL: false),
-                  !components.path.isEmpty else { return .block(.malformedURL) }
+                !components.path.isEmpty
+            else { return .block(.malformedURL) }
             return .open(url)
         case "file":
             return fileDecision(for: url)
@@ -110,7 +112,8 @@ private extension UntrustedLink {
         // Judge what the link really points at, not how it is spelled.
         let target = url.standardizedFileURL.resolvingSymlinksInPath()
         guard let values = try? target.resourceValues(forKeys: [.contentTypeKey, .isDirectoryKey, .isExecutableKey, .isRegularFileKey]),
-              values.isDirectory == true || values.isRegularFile == true else {
+            values.isDirectory == true || values.isRegularFile == true
+        else {
             return .block(.inaccessibleFile)
         }
         guard !Self.isUnsafeFile(target, values: values) else { return .block(.unsafeFile) }

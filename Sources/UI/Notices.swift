@@ -13,9 +13,10 @@ struct Notice: Equatable {
     /// Every notice, oldest first. Add one here when a release changes
     /// something people already know.
     static let all = [
-        Notice(id: "new-app-icon", title: "Flow Has a Fresh New Look!",
-               message: "A brand-new icon arrives with this release. Same Flow, now with a little more personality.",
-               showsAppIcon: true),
+        Notice(
+            id: "new-app-icon", title: "Flow Has a Fresh New Look!",
+            message: "A brand-new icon arrives with this release. Same Flow, now with a little more personality.",
+            showsAppIcon: true)
     ]
 }
 

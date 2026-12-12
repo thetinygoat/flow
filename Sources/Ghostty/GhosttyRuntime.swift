@@ -313,10 +313,17 @@ final class GhosttyRuntime {
 
         // A soft reload, sent when the light or dark theme takes effect, wants
         // the config already loaded back, which libghostty resolves for the
-        // new theme. It comes before the delegate is set at launch too.
+        // new theme. It comes before the delegate is set at launch too. Each
+        // terminal sends its own, for itself alone.
         case GHOSTTY_ACTION_RELOAD_CONFIG:
             if action.action.reload_config.soft {
-                withExtendedLifetime(config) { ghostty_app_update_config(app, $0.cValue) }
+                withExtendedLifetime(config) { config in
+                    if let surface {
+                        surface.surface.map { ghostty_surface_update_config($0, config.cValue) }
+                    } else {
+                        ghostty_app_update_config(app, config.cValue)
+                    }
+                }
             } else {
                 delegate?.runtimeWantsReloadConfig(self)
             }

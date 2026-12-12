@@ -60,7 +60,7 @@ final class PaneTreeView: NSView {
     /// pane, and otherwise those not below another.
     static func topRow<Leaf>(of tree: PaneTreeModel<Leaf>) -> [Leaf] {
         if let zoomed = tree.zoomed { return [zoomed] }
-        return tree.frames().filter { abs($0.frame.maxY - 1) < 1e-9 }.map(\.leaf)
+        return tree.frames().filter { abs($0.frame.maxY - 1) < PaneTreeModel<Leaf>.tolerance }.map(\.leaf)
     }
 
     private func updateTitlebarRow() {
@@ -150,7 +150,11 @@ final class PaneTreeView: NSView {
     static func dividerRange(available: CGFloat) -> ClosedRange<CGFloat> {
         let available = max(0, available)
         let minimum = min(80, (available / 2).rounded(.down))
-        return minimum...(available - minimum)
+        // Within the ratios a pane may hold, so the tree keeps what is shown.
+        let ratios = Pane.ratios
+        let lower = max(minimum, (ratios.lowerBound * available).rounded(.up))
+        let upper = min(available - minimum, (ratios.upperBound * available).rounded(.down))
+        return lower <= upper ? lower...upper : minimum...(available - minimum)
     }
 
     /// How a split of the given length is shared by its two panes once the

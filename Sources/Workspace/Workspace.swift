@@ -25,9 +25,10 @@ extension PaneLeaf {
     }
 }
 
-/// Notifications from a model and the models inside it, coalesced while
-/// one of its own methods runs so each method reports once. The model calls
-/// `onChange` itself, outside any access to this.
+/// A tab's change notifications, its panes' included, coalesced while one
+/// of its own methods runs so each method reports once. The tab calls
+/// `onChange` itself, outside any access to this. Layout changes pass
+/// straight through.
 private struct ChangeReporter {
     var onChange: (() -> Void)?
     var onLayoutChange: (() -> Void)?
@@ -136,19 +137,10 @@ final class WorkspaceModel<Leaf: PaneLeaf> {
     private(set) var customName: String?
     private(set) var tabs: [TabModel<Leaf>] = []
     private(set) var selectedTab: TabModel<Leaf>?
-    private var reporter = ChangeReporter()
-
     /// After each change to the workspace, its tabs included.
-    var onChange: (() -> Void)? {
-        get { reporter.onChange }
-        set { reporter.onChange = newValue }
-    }
-
+    var onChange: (() -> Void)?
     /// After a divider in one of its tabs moves.
-    var onLayoutChange: (() -> Void)? {
-        get { reporter.onLayoutChange }
-        set { reporter.onLayoutChange = newValue }
-    }
+    var onLayoutChange: (() -> Void)?
     /// By directory, so going back to a tab or pane looks nothing up again.
     private var derivedNames: [String: String] = [:]
     private let resolveName: (String) -> String
@@ -183,7 +175,7 @@ final class WorkspaceModel<Leaf: PaneLeaf> {
     }
 
     private func changed() {
-        if reporter.noteChange() { reporter.onChange?() }
+        onChange?()
     }
 
     /// Inside a repository the workspace is named after it, so it keeps its
@@ -199,7 +191,7 @@ final class WorkspaceModel<Leaf: PaneLeaf> {
     /// The tab is added at the end and selected.
     func add(_ tab: TabModel<Leaf>) {
         tab.onChange = { [weak self] in self?.changed() }
-        tab.onLayoutChange = { [weak self] in self?.reporter.onLayoutChange?() }
+        tab.onLayoutChange = { [weak self] in self?.onLayoutChange?() }
         tabs.append(tab)
         selectedTab = tab
         changed()

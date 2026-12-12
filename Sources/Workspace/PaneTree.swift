@@ -190,6 +190,7 @@ final class PaneTreeModel<Leaf: PaneLeaf> {
         let sibling = node === first ? second : first
         parent.replace(with: sibling.content, ratio: sibling.ratio)
         node.parent = nil
+        sibling.parent = nil
         zoomed = nil
         changed()
         return parent.leaves.first
@@ -231,6 +232,9 @@ final class PaneTreeModel<Leaf: PaneLeaf> {
     /// Where each terminal sits in the unit square, with y pointing up: in a
     /// side-by-side split the first pane is on the left, and in a stacked
     /// one it is on top. Zoom doesn't change the geometry.
+    /// How far apart two edges of `frames()` may be and still meet.
+    static var tolerance: CGFloat { 1e-6 }
+
     func frames() -> [(leaf: Leaf, frame: CGRect)] {
         var result: [(leaf: Leaf, frame: CGRect)] = []
         func visit(_ node: PaneNode<Leaf>, in frame: CGRect) {
@@ -266,7 +270,6 @@ final class PaneTreeModel<Leaf: PaneLeaf> {
     private func spatialNeighbor(of leaf: Leaf, direction: PaneNavigation) -> Leaf? {
         let frames = frames()
         guard let origin = frames.first(where: { $0.leaf === leaf })?.frame else { return nil }
-        let tolerance: CGFloat = 1e-6
         var best: (leaf: Leaf, distance: CGFloat, overlap: CGFloat)?
         for (other, candidate) in frames where other !== leaf {
             let distance: CGFloat
@@ -287,7 +290,7 @@ final class PaneTreeModel<Leaf: PaneLeaf> {
             case .previous, .next:
                 return nil
             }
-            guard distance >= -tolerance, overlap > tolerance else { continue }
+            guard distance >= -Self.tolerance, overlap > Self.tolerance else { continue }
             if let current = best, (distance, -overlap) >= (current.distance, -current.overlap) { continue }
             best = (other, distance, overlap)
         }

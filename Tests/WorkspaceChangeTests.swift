@@ -38,9 +38,11 @@ final class WorkspaceChangeTests: XCTestCase {
         assertOneChange("remove focused pane") { tab.removePane(c) }
         assertOneChange("remove other pane") {
             tab.split(b, direction: .down, with: c)
+            tab.focus(a)
             changes = 0
             tab.removePane(c)
         }
+        XCTAssertTrue(tab.focusedLeaf === a, "a pane closing in the background leaves focus where it was")
         assertOneChange("toggle zoom") { tab.panes.toggleZoom(a) }
         assertOneChange("unzoom") { tab.panes.unzoom() }
         tab.panes.root.setRatio(0.3)
@@ -109,7 +111,7 @@ final class WorkspaceChangeTests: XCTestCase {
         removedTab.panes.split(removedTab.focusedLeaf, direction: .right, with: FakeLeaf("e"))
         removedTab.panes.root.setRatio(0.2)
         second.rename(to: "gone")
-        inSecond.focus(inSecond.focusedLeaf)
+        inSecond.split(inSecond.focusedLeaf, direction: .down, with: FakeLeaf("f"))
         XCTAssertEqual(changes, 0)
         XCTAssertEqual(layoutChanges, 0)
     }

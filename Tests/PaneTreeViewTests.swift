@@ -79,4 +79,20 @@ final class PaneTreeViewTests: XCTestCase {
         }
         withExtendedLifetime(runtime) {}
     }
+
+    func testATabBarTakesTheTopRowFromThePanes() throws {
+        let runtime = try TestGhostty.runtime()
+        autoreleasepool {
+            let area = TerminalAreaViewController()
+            area.loadView()
+            let workspace = Workspace()
+            workspace.add(TerminalTab(leaf: TerminalSurfaceView(runtime: runtime, startImmediately: false)))
+            area.show(workspace)
+            XCTAssertTrue(area.paneTreeView.reachesTitlebarRow)
+            workspace.add(TerminalTab(leaf: TerminalSurfaceView(runtime: runtime, startImmediately: false)))
+            area.show(workspace)
+            XCTAssertFalse(area.paneTreeView.reachesTitlebarRow)
+        }
+        withExtendedLifetime(runtime) {}
+    }
 }

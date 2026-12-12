@@ -54,7 +54,9 @@ final class SearchBarView: NSView, NSTextFieldDelegate {
         fieldBox.addSubview(count)
         NSLayoutConstraint.activate([
             field.leadingAnchor.constraint(equalTo: fieldBox.leadingAnchor, constant: 8),
-            field.trailingAnchor.constraint(equalTo: fieldBox.trailingAnchor, constant: -50),
+            // The box grows with a long count rather than draw it over the text.
+            field.trailingAnchor.constraint(equalTo: count.leadingAnchor, constant: -6),
+            count.widthAnchor.constraint(greaterThanOrEqualToConstant: 36),
             field.topAnchor.constraint(equalTo: fieldBox.topAnchor, constant: 6),
             field.bottomAnchor.constraint(equalTo: fieldBox.bottomAnchor, constant: -6),
             field.widthAnchor.constraint(equalToConstant: 180),

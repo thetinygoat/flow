@@ -1,9 +1,16 @@
 import AppKit
 
+/// How a rename ended: a new name, an emptied field that gives the workspace
+/// its automatic name back, or Escape and anything else that abandons it.
+enum RenameOutcome: Equatable {
+    case renamed(String)
+    case cleared
+    case cancelled
+}
+
 protocol SidebarViewControllerDelegate: AnyObject {
     func sidebar(_ sidebar: SidebarViewController, didSelect workspace: Workspace)
-    /// The name is nil when the rename was abandoned.
-    func sidebar(_ sidebar: SidebarViewController, didFinishRenaming workspace: Workspace, to name: String?)
+    func sidebar(_ sidebar: SidebarViewController, didFinishRenaming workspace: Workspace, with outcome: RenameOutcome)
     func sidebar(_ sidebar: SidebarViewController, wantsClose workspace: Workspace)
 }
 
@@ -211,11 +218,11 @@ final class SidebarViewController: NSViewController, NSTableViewDataSource, NSTa
         tableView.scrollRowToVisible(row)
         guard let cell = tableView.view(atColumn: 0, row: row, makeIfNecessary: true) as? WorkspaceCellView else { return }
         renaming = workspace
-        cell.beginRenaming { [weak self] name in
+        cell.beginRenaming { [weak self] outcome in
             guard let self else { return }
             self.renaming = nil
             let exists = self.store.workspaces.contains { $0 === workspace }
-            self.delegate?.sidebar(self, didFinishRenaming: workspace, to: name.isEmpty || !exists ? nil : name)
+            self.delegate?.sidebar(self, didFinishRenaming: workspace, with: exists ? outcome : .cancelled)
         }
     }
 
@@ -439,7 +446,7 @@ private final class WorkspaceCellView: NSTableCellView, NSTextFieldDelegate {
     private let gitLabel = NSTextField(labelWithString: "")
     private let closeButton = NSButton(image: NSImage(systemSymbolName: "xmark", accessibilityDescription: "Close workspace")!, target: nil, action: nil)
     private let agentMark = AgentMarkView()
-    private var onRename: ((String) -> Void)?
+    private var onRename: ((RenameOutcome) -> Void)?
     private var nameBeforeRenaming = ""
     private var clickMonitor: Any?
     var onClose: (() -> Void)?
@@ -564,10 +571,10 @@ private final class WorkspaceCellView: NSTableCellView, NSTextFieldDelegate {
         fatalError("init(coder:) is not supported")
     }
 
-    /// Return or a click anywhere outside the field keeps the new name and
-    /// Escape restores the old one, as renaming works in Finder. The completion
-    /// gets the new name, or an empty one when the rename was abandoned.
-    func beginRenaming(_ completion: @escaping (String) -> Void) {
+    /// Return or a click anywhere outside the field keeps the new name, an
+    /// empty one included, and Escape restores the old one, as renaming works
+    /// in Finder. The cell leaving its window or being reused abandons it.
+    func beginRenaming(_ completion: @escaping (RenameOutcome) -> Void) {
         onRename = completion
         nameBeforeRenaming = titleLabel.stringValue
         titleLabel.isEditable = true
@@ -595,21 +602,35 @@ private final class WorkspaceCellView: NSTableCellView, NSTextFieldDelegate {
         endRenaming(keepingName: false)
     }
 
-    func control(_ control: NSControl, textView: NSTextView, doCommandBy commandSelector: Selector) -> Bool {
-        guard commandSelector == #selector(NSResponder.cancelOperation(_:)) else { return false }
-        let completion = onRename
+    override func viewWillMove(toWindow newWindow: NSWindow?) {
+        super.viewWillMove(toWindow: newWindow)
+        if newWindow == nil { abandonRenaming() }
+    }
+
+    override func prepareForReuse() {
+        super.prepareForReuse()
+        abandonRenaming()
+    }
+
+    private func abandonRenaming() {
+        guard let completion = onRename else { return }
         onRename = nil
         endRenaming(keepingName: false)
-        completion?("")
+        completion(.cancelled)
+    }
+
+    func control(_ control: NSControl, textView: NSTextView, doCommandBy commandSelector: Selector) -> Bool {
+        guard commandSelector == #selector(NSResponder.cancelOperation(_:)) else { return false }
+        abandonRenaming()
         return true
     }
 
     func controlTextDidEndEditing(_ notification: Notification) {
-        let completion = onRename
+        guard let completion = onRename else { return }
         onRename = nil
         let name = titleLabel.stringValue.trimmingCharacters(in: .whitespaces)
         endRenaming(keepingName: true)
-        completion?(name)
+        completion(name.isEmpty ? .cleared : .renamed(name))
     }
 
     private func endRenaming(keepingName: Bool) {

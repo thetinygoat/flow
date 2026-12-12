@@ -11,13 +11,13 @@
    ```
 
    Plain `open` and `osascript ... activate` both pass the caller's environment to the app. Match the whole path in `pkill`, from this checkout's `BUILT_PRODUCTS_DIR` to `Contents/MacOS/Flow Debug`: without the directory it also kills the debug builds of other checkouts, which another session may be using, a shorter pattern also kills agents started in the debug build, whose arguments carry its `flw` path, and `pkill -x Flow` kills the installed Flow too.
-4. every keyboard shortcut Flow adds must be listed in the Keyboard Shortcuts window (the ? button in the title bar). The list is written by hand in `KeyboardShortcuts.all`, so add the new shortcut there whenever you add, change or remove one, named for what it does and in the section it belongs to. Open the window to check it, and add the shortcut to the site's keyboard shortcuts page at the next release.
+4. every keyboard shortcut Flow adds must be listed in the Keyboard Shortcuts window (the ? button in the title bar). The list is written by hand in `KeyboardShortcuts.all`, so add the new shortcut there whenever you add, change or remove one, named for what it does and in the section it belongs to. Open the window to check it, and add the shortcut to the site's keyboard shortcuts page at the next release. `Tests/MainMenuTests.swift` fails when a menu shortcut and the list disagree.
 
 # code
 
 1. a bug fix comes with a test that failed before it. if no test is possible, say why and give the steps you ran by hand.
 2. before fixing something a review or audit found, reproduce it or show the path that reaches it. a finding you cannot reach is not a bug.
-3. one place for each fact. a number, option key, shortcut or rule written twice will drift: give it one home and refer to it.
+3. one place for each fact. a number, option key, shortcut or rule written twice will drift: give it one home and refer to it. the menu's shortcuts are checked against the shortcuts list by a test.
 4. a model tells its observers when it changes. never follow a change with a notify or refresh call from outside; if a change is not noticed, fix the model.
 5. make the wrong state impossible instead of checking for it. an enum, not a set of optionals that must agree. `!` only on a constant that cannot fail.
 6. nothing slow on the main thread: no files, processes or sockets in view code, property getters, `layout()` or `draw(_:)`.

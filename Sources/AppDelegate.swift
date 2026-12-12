@@ -525,95 +525,29 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     // MARK: Menu
 
+    private static let menuActions = MainMenu.Actions(
+        about: #selector(showAbout),
+        checkForUpdates: #selector(SPUStandardUpdaterController.checkForUpdates(_:)),
+        settings: #selector(showSettings),
+        reloadConfig: #selector(reloadConfig),
+        secureKeyboardEntry: #selector(toggleSecureKeyboardEntry),
+        newWindow: #selector(newWindow),
+        newWorkspace: #selector(newWorkspace),
+        newTab: #selector(newTab),
+        closePane: #selector(closePane),
+        closeTab: #selector(closeTab),
+        splitRight: #selector(splitRight),
+        splitDown: #selector(splitDown),
+        showWorkspaces: #selector(showWorkspaces),
+        showAgents: #selector(showAgents),
+        previousWorkspace: #selector(previousWorkspace),
+        nextWorkspace: #selector(nextWorkspace),
+        renameWorkspace: #selector(renameWorkspace),
+        selectWorkspace: #selector(selectWorkspace(_:)),
+        selectTab: #selector(selectTab(_:)))
+
     private func buildMainMenu() -> NSMenu {
-        let mainMenu = NSMenu()
-
-        let appMenu = NSMenu()
-        appMenu.addItem(withTitle: "About Flow", action: #selector(showAbout), keyEquivalent: "")
-        appMenu.addItem(withTitle: "Check for Updates…", action: #selector(SPUStandardUpdaterController.checkForUpdates(_:)), keyEquivalent: "").target =
-            updater
-        appMenu.addItem(.separator())
-        appMenu.addItem(withTitle: "Settings…", action: #selector(showSettings), keyEquivalent: ",")
-        let reloadItem = appMenu.addItem(withTitle: "Reload Configuration", action: #selector(reloadConfig), keyEquivalent: ",")
-        reloadItem.keyEquivalentModifierMask = [.command, .shift]
-        appMenu.addItem(.separator())
-        appMenu.addItem(withTitle: "Secure Keyboard Entry", action: #selector(toggleSecureKeyboardEntry), keyEquivalent: "")
-        appMenu.addItem(.separator())
-        let servicesMenu = NSMenu(title: "Services")
-        appMenu.addItem(submenu: servicesMenu, title: "Services")
-        NSApp.servicesMenu = servicesMenu
-        appMenu.addItem(.separator())
-        appMenu.addItem(withTitle: "Hide Flow", action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")
-        let hideOthers = appMenu.addItem(withTitle: "Hide Others", action: #selector(NSApplication.hideOtherApplications(_:)), keyEquivalent: "h")
-        hideOthers.keyEquivalentModifierMask = [.command, .option]
-        appMenu.addItem(withTitle: "Show All", action: #selector(NSApplication.unhideAllApplications(_:)), keyEquivalent: "")
-        appMenu.addItem(.separator())
-        appMenu.addItem(withTitle: "Quit Flow", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
-        mainMenu.addItem(submenu: appMenu, title: "Flow")
-
-        let fileMenu = NSMenu(title: "File")
-        let newWindowItem = fileMenu.addItem(withTitle: "New Window", action: #selector(newWindow), keyEquivalent: "n")
-        newWindowItem.keyEquivalentModifierMask = [.command, .shift]
-        fileMenu.addItem(withTitle: "New Workspace", action: #selector(newWorkspace), keyEquivalent: "n")
-        fileMenu.addItem(withTitle: "New Tab", action: #selector(newTab), keyEquivalent: "t")
-        fileMenu.addItem(.separator())
-        fileMenu.addItem(withTitle: "Close", action: #selector(closePane), keyEquivalent: "w")
-        let closeTabItem = fileMenu.addItem(withTitle: "Close Tab", action: #selector(closeTab), keyEquivalent: "w")
-        closeTabItem.keyEquivalentModifierMask = [.command, .option]
-        let closeWindowItem = fileMenu.addItem(withTitle: "Close Window", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
-        closeWindowItem.keyEquivalentModifierMask = [.command, .shift]
-        fileMenu.addItem(.separator())
-        fileMenu.addItem(withTitle: "Split Right", action: #selector(splitRight), keyEquivalent: "d")
-        let splitDownItem = fileMenu.addItem(withTitle: "Split Down", action: #selector(splitDown), keyEquivalent: "d")
-        splitDownItem.keyEquivalentModifierMask = [.command, .shift]
-        mainMenu.addItem(submenu: fileMenu, title: "File")
-
-        let editMenu = NSMenu(title: "Edit")
-        editMenu.addItem(withTitle: "Copy", action: #selector(NSText.copy(_:)), keyEquivalent: "c")
-        editMenu.addItem(withTitle: "Paste", action: #selector(NSText.paste(_:)), keyEquivalent: "v")
-        editMenu.addItem(withTitle: "Select All", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
-        editMenu.addItem(.separator())
-        let findMenu = NSMenu(title: "Find")
-        findMenu.addItem(withTitle: "Find…", action: #selector(TerminalSurfaceView.findInScrollback(_:)), keyEquivalent: "f")
-        findMenu.addItem(withTitle: "Find Next", action: #selector(TerminalSurfaceView.findNext(_:)), keyEquivalent: "g")
-        let findPrevious = findMenu.addItem(withTitle: "Find Previous", action: #selector(TerminalSurfaceView.findPrevious(_:)), keyEquivalent: "g")
-        findPrevious.keyEquivalentModifierMask = [.command, .shift]
-        findMenu.addItem(withTitle: "Use Selection for Find", action: #selector(TerminalSurfaceView.useSelectionForFind(_:)), keyEquivalent: "e")
-        editMenu.addItem(submenu: findMenu, title: "Find")
-        mainMenu.addItem(submenu: editMenu, title: "Edit")
-
-        let viewMenu = NSMenu(title: "View")
-        viewMenu.addItem(withTitle: "Increase Font Size", action: #selector(TerminalSurfaceView.increaseFontSize(_:)), keyEquivalent: "=")
-        viewMenu.addItem(withTitle: "Decrease Font Size", action: #selector(TerminalSurfaceView.decreaseFontSize(_:)), keyEquivalent: "-")
-        viewMenu.addItem(withTitle: "Reset Font Size", action: #selector(TerminalSurfaceView.resetFontSize(_:)), keyEquivalent: "0")
-        viewMenu.addItem(.separator())
-        let zoomItem = viewMenu.addItem(withTitle: "Zoom Split", action: #selector(TerminalSurfaceView.toggleSplitZoom(_:)), keyEquivalent: "\r")
-        zoomItem.keyEquivalentModifierMask = [.command, .shift]
-        viewMenu.addItem(.separator())
-        viewMenu.addItem(withTitle: "Toggle Sidebar", action: #selector(MainWindowController.toggleWorkspaceSidebar(_:)), keyEquivalent: "b")
-        changeableItems += [
-            (viewMenu.addItem(withTitle: "Go to Workspace", action: #selector(showWorkspaces), keyEquivalent: ""), "toggle_workspace_palette"),
-            (viewMenu.addItem(withTitle: "Go to Agent", action: #selector(showAgents), keyEquivalent: ""), "toggle_agent_palette"),
-        ]
-        let fullScreenItem = viewMenu.addItem(withTitle: "Enter Full Screen", action: #selector(NSWindow.toggleFullScreen(_:)), keyEquivalent: "f")
-        fullScreenItem.keyEquivalentModifierMask = [.command, .control]
-        mainMenu.addItem(submenu: viewMenu, title: "View")
-
-        // Ghostty's previous/next tab bindings switch workspaces; plain ⌘[ and ⌘]
-        // belong to split navigation.
-        let previousWorkspaceItem = NSMenuItem(title: "Previous Workspace", action: #selector(previousWorkspace), keyEquivalent: "[")
-        previousWorkspaceItem.keyEquivalentModifierMask = [.command, .shift]
-        let nextWorkspaceItem = NSMenuItem(title: "Next Workspace", action: #selector(nextWorkspace), keyEquivalent: "]")
-        nextWorkspaceItem.keyEquivalentModifierMask = [.command, .shift]
-        let renameItem = NSMenuItem(title: "Rename Workspace", action: #selector(renameWorkspace), keyEquivalent: "")
-        changeableItems.append((renameItem, "rename_workspace"))
-        workspaceMenu = WorkspaceMenu(
-            title: "Workspace",
-            fixedItems: [previousWorkspaceItem, nextWorkspaceItem, .separator(), renameItem],
-            target: self,
-            selectWorkspace: #selector(selectWorkspace(_:)),
-            selectTab: #selector(selectTab(_:)))
-        workspaceMenu.contents = { [weak self] in
+        let mainMenu = MainMenu(actions: Self.menuActions, target: self, updater: updater) { [weak self] in
             guard let window = self?.keyWindow else { return nil }
             let workspaces = window.store.workspaces
             let selected = window.store.selected
@@ -622,17 +556,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 workspaces: .init(names: workspaces.map(\.name), selected: workspaces.firstIndex { $0 === selected }),
                 tabs: .init(names: tabs.map(\.title), selected: tabs.firstIndex { $0 === selected?.selectedTab }))
         }
-        mainMenu.addItem(submenu: workspaceMenu.menu, title: "Workspace")
-
-        let windowMenu = NSMenu(title: "Window")
-        windowMenu.addItem(withTitle: "Minimize", action: #selector(NSWindow.miniaturize(_:)), keyEquivalent: "m")
-        windowMenu.addItem(withTitle: "Zoom", action: #selector(NSWindow.zoom(_:)), keyEquivalent: "")
-        windowMenu.addItem(.separator())
-        windowMenu.addItem(withTitle: "Bring All to Front", action: #selector(NSApplication.arrangeInFront(_:)), keyEquivalent: "")
-        mainMenu.addItem(submenu: windowMenu, title: "Window")
-        NSApp.windowsMenu = windowMenu
-
-        return mainMenu
+        workspaceMenu = mainMenu.workspaceMenu
+        changeableItems = mainMenu.changeableItems
+        NSApp.servicesMenu = mainMenu.servicesMenu
+        NSApp.windowsMenu = mainMenu.windowMenu
+        return mainMenu.menu
     }
 }
 
@@ -644,18 +572,10 @@ extension AppDelegate: NSMenuItemValidation {
         if menuItem.action == #selector(renameWorkspace) {
             return keyWindow?.store.selected != nil
         }
-        if [#selector(showWorkspaces), #selector(showAgents)].contains(menuItem.action) {
+        if let action = menuItem.action, Self.menuActions.needingTerminalWindow.contains(action) {
             return keyWindow != nil
         }
         return true
-    }
-}
-
-extension NSMenu {
-    func addItem(submenu: NSMenu, title: String) {
-        let item = NSMenuItem(title: title, action: nil, keyEquivalent: "")
-        item.submenu = submenu
-        addItem(item)
     }
 }
 

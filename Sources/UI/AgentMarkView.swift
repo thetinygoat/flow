@@ -23,11 +23,11 @@ final class AgentMarkView: NSView {
         didSet { update() }
     }
 
-    private let badge = NSGlassEffectView()
+    /// Made the first time it shows, since most rows never show it.
+    private var badge: NSGlassEffectView?
     private let spinner = CALayer()
     private let track = CAShapeLayer()
     private let light = CAGradientLayer()
-    private var motionObserver: Any?
 
     init() {
         super.init(frame: NSRect(x: 0, y: 0, width: Self.size, height: Self.size))
@@ -59,7 +59,21 @@ final class AgentMarkView: NSView {
         spinner.addSublayer(track)
         spinner.addSublayer(light)
         layer?.addSublayer(spinner)
+        NSLayoutConstraint.activate([
+            widthAnchor.constraint(equalToConstant: Self.size),
+            heightAnchor.constraint(equalToConstant: Self.size),
+        ])
+        ReduceMotion.shared.marks.add(self)
+        update()
+    }
 
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) is not supported")
+    }
+
+    private func makeBadge() -> NSGlassEffectView {
+        if let badge { return badge }
+        let badge = NSGlassEffectView()
         badge.cornerRadius = Self.badgeSize / 2
         // Glass this small has nothing behind it to bend, so on its own it
         // reads as a flat disc. The light across its top is what makes it a bead.
@@ -72,29 +86,16 @@ final class AgentMarkView: NSView {
         content.layer?.addSublayer(shine)
         badge.contentView = content
         badge.translatesAutoresizingMaskIntoConstraints = false
+        badge.tintColor = Self.badgeColor
         addSubview(badge)
         NSLayoutConstraint.activate([
-            widthAnchor.constraint(equalToConstant: Self.size),
-            heightAnchor.constraint(equalToConstant: Self.size),
             badge.widthAnchor.constraint(equalToConstant: Self.badgeSize),
             badge.heightAnchor.constraint(equalToConstant: Self.badgeSize),
             badge.centerXAnchor.constraint(equalTo: centerXAnchor),
             badge.centerYAnchor.constraint(equalTo: centerYAnchor),
         ])
-        motionObserver = NSWorkspace.shared.notificationCenter.addObserver(
-            forName: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification, object: nil, queue: .main
-        ) { [weak self] _ in
-            self?.updateSpin()
-        }
-        update()
-    }
-
-    required init?(coder: NSCoder) {
-        fatalError("init(coder:) is not supported")
-    }
-
-    deinit {
-        motionObserver.map(NSWorkspace.shared.notificationCenter.removeObserver)
+        self.badge = badge
+        return badge
     }
 
     private var label: String? {
@@ -108,8 +109,11 @@ final class AgentMarkView: NSView {
 
     private func update() {
         let text = colors?.text ?? .labelColor
-        badge.isHidden = indicator?.wantsLook != true
-        badge.tintColor = Self.badgeColor
+        if indicator?.wantsLook == true {
+            makeBadge().isHidden = false
+        } else {
+            badge?.isHidden = true
+        }
         spinner.isHidden = indicator != .working
         effectiveAppearance.performAsCurrentDrawingAppearance {
             track.strokeColor = text.withAlphaComponent(0.18).cgColor
@@ -128,9 +132,24 @@ final class AgentMarkView: NSView {
         updateSpin()
     }
 
-    /// With reduced motion the ring shows with its light at rest.
-    private func updateSpin() {
-        let spins = indicator == .working && window != nil && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+    override func viewDidHide() {
+        super.viewDidHide()
+        updateSpin()
+    }
+
+    override func viewDidUnhide() {
+        super.viewDidUnhide()
+        updateSpin()
+    }
+
+    var isSpinning: Bool { light.animation(forKey: Self.spinKey) != nil }
+
+    /// With reduced motion the ring shows with its light at rest. Hidden, it
+    /// does not run at all.
+    fileprivate func updateSpin() {
+        let spins =
+            indicator == .working && window != nil && !isHiddenOrHasHiddenAncestor
+            && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
         guard spins else {
             light.removeAnimation(forKey: Self.spinKey)
             return
@@ -142,5 +161,22 @@ final class AgentMarkView: NSView {
         spin.duration = 1
         spin.repeatCount = .infinity
         light.add(spin, forKey: Self.spinKey)
+    }
+}
+
+/// One observer of the Reduce Motion setting for every mark.
+@MainActor
+private final class ReduceMotion: NSObject {
+    static let shared = ReduceMotion()
+    let marks = NSHashTable<AgentMarkView>.weakObjects()
+
+    override private init() {
+        super.init()
+        NSWorkspace.shared.notificationCenter.addObserver(
+            self, selector: #selector(changed), name: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification, object: nil)
+    }
+
+    @objc private func changed() {
+        marks.allObjects.forEach { $0.updateSpin() }
     }
 }

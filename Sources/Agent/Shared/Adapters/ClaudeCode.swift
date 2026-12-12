@@ -77,7 +77,7 @@ enum ClaudeCode {
     static func translate(_ payload: HookPayload) -> AgentEvent? {
         // A subagent's hooks carry its parent's session id, and would make the
         // parent's state flap while it waits on them.
-        guard payload.fields["agent_id"] == nil, let name = payload.string("hook_event_name") else { return nil }
+        guard !payload.has("agent_id"), let name = payload.string("hook_event_name") else { return nil }
         let tool = payload.string("tool_name")
         let event = { (kind: AgentEvent.Kind, detail: String?) in
             payload.event(kind, sessionID: payload.string("session_id") ?? "", cwd: payload.string("cwd") ?? "", detail: detail)

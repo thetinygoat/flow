@@ -76,6 +76,15 @@ final class ClaudeCodeTests: XCTestCase {
             cwd: "/Users/me/project", at: now, detail: detail)
     }
 
+    func testAnExplicitNullAgentIDIsTheMainAgent() throws {
+        let stop = #"{"session_id":"62dfedaf-72b8-418a-a11c-30c406412c34","cwd":"/Users/me/project","hook_event_name":"Stop","agent_id":null,"last_assistant_message":"done"}"#
+        XCTAssertEqual(try translate(stop), expected(.turnEnded, "done"))
+        let subagent = #"{"session_id":"62dfedaf-72b8-418a-a11c-30c406412c34","cwd":"/Users/me/project","hook_event_name":"Stop","agent_id":"sub1","last_assistant_message":"done"}"#
+        XCTAssertNil(try translate(subagent))
+        let missing = #"{"session_id":"62dfedaf-72b8-418a-a11c-30c406412c34","cwd":"/Users/me/project","hook_event_name":"Stop","last_assistant_message":"done"}"#
+        XCTAssertEqual(try translate(missing), expected(.turnEnded, "done"))
+    }
+
     func testTranslatesTheSessionLifecycle() throws {
         XCTAssertEqual(try translate(ClaudeHookFixtures.sessionStart), expected(.sessionStarted))
         XCTAssertEqual(try translate(ClaudeHookFixtures.userPromptSubmit), expected(.turnStarted))
@@ -241,6 +250,15 @@ final class CodexTests: XCTestCase {
         AgentEvent(
             agent: "codex", kind: kind, sessionID: session, surfaceID: surface, workspaceID: workspace,
             cwd: "/Users/me/project", at: now, detail: detail)
+    }
+
+    func testAnExplicitNullAgentIDIsTheMainAgent() throws {
+        let stop = #"{"session_id":"01a0e974-84c5-74f1-bbf6-676b95c1bea9","cwd":"/Users/me/project","hook_event_name":"Stop","agent_id":null,"last_assistant_message":"done"}"#
+        XCTAssertEqual(try translate(stop), expected(.turnEnded, "done"))
+        let subagent = #"{"session_id":"01a0e974-84c5-74f1-bbf6-676b95c1bea9","cwd":"/Users/me/project","hook_event_name":"Stop","agent_id":"sub1","last_assistant_message":"done"}"#
+        XCTAssertNil(try translate(subagent))
+        let missing = #"{"session_id":"01a0e974-84c5-74f1-bbf6-676b95c1bea9","cwd":"/Users/me/project","hook_event_name":"Stop","last_assistant_message":"done"}"#
+        XCTAssertEqual(try translate(missing), expected(.turnEnded, "done"))
     }
 
     func testTranslatesTheSessionLifecycle() throws {

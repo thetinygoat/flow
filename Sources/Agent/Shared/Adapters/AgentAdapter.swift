@@ -57,6 +57,12 @@ struct HookPayload {
         fields[key] as? String
     }
 
+    /// False for a missing key and for an explicit null.
+    func has(_ key: String) -> Bool {
+        guard let value = fields[key] else { return false }
+        return !(value is NSNull)
+    }
+
     /// A message field as one line short enough to show beside a workspace.
     func summary(_ key: String) -> String? {
         string(key).map(Self.summary)

@@ -155,13 +155,18 @@ private final class TabItemView: NSView {
         stack.edgeInsets = NSEdgeInsets(top: 5, left: 10, bottom: 5, right: 6)
         stack.translatesAutoresizingMaskIntoConstraints = false
         addSubview(stack)
+        // A row of tabs gives way before the window does: required, their
+        // widths would add up to a window too wide for a small display, which
+        // then cannot be resized, zoomed or kept on that display.
+        let preferredWidth = widthAnchor.constraint(greaterThanOrEqualToConstant: 120)
+        preferredWidth.priority = .dragThatCannotResizeWindow
         NSLayoutConstraint.activate([
             stack.leadingAnchor.constraint(equalTo: leadingAnchor),
             stack.trailingAnchor.constraint(equalTo: trailingAnchor),
             stack.topAnchor.constraint(equalTo: topAnchor),
             stack.bottomAnchor.constraint(equalTo: bottomAnchor),
             widthAnchor.constraint(lessThanOrEqualToConstant: 220),
-            widthAnchor.constraint(greaterThanOrEqualToConstant: 120),
+            preferredWidth,
         ])
     }
 

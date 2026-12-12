@@ -66,13 +66,12 @@ final class MainMenuTests: XCTestCase {
         XCTAssertEqual(Set(menu().changeableItems.map(\.action)), Set(KeyboardShortcuts.changeable.map(\.action)))
     }
 
-    func testCommandsOnTheFrontWindowNeedOne() {
-        let needing = actions.needingTerminalWindow
-        for name in [
-            "closePane", "closeTab", "splitRight", "splitDown", "previousWorkspace", "nextWorkspace", "renameWorkspace", "showWorkspaces", "showAgents",
-        ] {
-            XCTAssertTrue(needing.contains(NSSelectorFromString(name)), name)
-        }
-        XCTAssertFalse(needing.contains(NSSelectorFromString("newWindow")))
+    func testEachWindowCommandIsCheckedForTheWindowItUses() {
+        func names(_ selectors: Set<Selector>) -> Set<String> { Set(selectors.map(NSStringFromSelector)) }
+        XCTAssertEqual(names(actions.needingTerminalWindow), ["splitRight", "splitDown", "previousWorkspace", "nextWorkspace"])
+        XCTAssertEqual(names(actions.needingKeyTerminalWindow), ["renameWorkspace", "showWorkspaces", "showAgents"])
+        XCTAssertEqual(names(actions.closing), ["closePane", "closeTab"], "⌘W also closes Settings or About when in front")
+        let all = [actions.needingTerminalWindow, actions.needingKeyTerminalWindow, actions.closing]
+        XCTAssertEqual(all.map(\.count).reduce(0, +), Set(all.joined()).count, "each command in one set")
     }
 }

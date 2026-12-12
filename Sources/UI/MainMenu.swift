@@ -27,15 +27,16 @@ struct MainMenu {
         var selectWorkspace: Selector
         var selectTab: Selector
 
-        /// The delegate's commands that act on the front terminal window.
-        /// Find, font size and zoom go to the terminal itself, so AppKit
-        /// already greys them out without one.
-        var needingTerminalWindow: Set<Selector> {
-            [
-                closePane, closeTab, splitRight, splitDown, previousWorkspace, nextWorkspace, renameWorkspace, showWorkspaces,
-                showAgents,
-            ]
-        }
+        /// Commands on the front terminal window, or the last one used when
+        /// another window is in front. Find, font size and zoom go to the
+        /// terminal itself, so AppKit already greys them out without one.
+        var needingTerminalWindow: Set<Selector> { [splitRight, splitDown, previousWorkspace, nextWorkspace] }
+        /// Commands only for a terminal window that is the key window, such as
+        /// the palettes, which open in it.
+        var needingKeyTerminalWindow: Set<Selector> { [renameWorkspace, showWorkspaces, showAgents] }
+        /// Close a pane or tab of a terminal window, or close the key window
+        /// when it is another one, such as Settings.
+        var closing: Set<Selector> { [closePane, closeTab] }
     }
 
     let menu = NSMenu()

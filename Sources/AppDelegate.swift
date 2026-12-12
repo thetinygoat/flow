@@ -492,12 +492,14 @@ extension AppDelegate: NSMenuItemValidation {
         if menuItem.action == #selector(toggleSecureKeyboardEntry) {
             menuItem.state = SecureInput.shared.global ? .on : .off
         }
-        if menuItem.action == #selector(renameWorkspace) {
+        guard let action = menuItem.action else { return true }
+        let actions = Self.menuActions
+        if action == actions.renameWorkspace {
             return keyWindow?.store.selected != nil
         }
-        if let action = menuItem.action, Self.menuActions.needingTerminalWindow.contains(action) {
-            return keyWindow != nil
-        }
+        if actions.needingKeyTerminalWindow.contains(action) { return keyWindow != nil }
+        if actions.needingTerminalWindow.contains(action) { return !windows.isEmpty }
+        if actions.closing.contains(action) { return !windows.isEmpty || NSApp.keyWindow != nil }
         return true
     }
 }

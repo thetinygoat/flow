@@ -21,6 +21,11 @@ struct WindowColors {
     /// that is both vivid and clear of the background. A theme without one
     /// gets its text colour, which still stands out from the other icons.
     let accent: NSColor
+    /// Tints the glass behind a selected row or tab.
+    let selection: NSColor
+    /// Whether the selection's glass casts a shadow, which a light theme
+    /// needs to lift it and a dark one cannot show.
+    let selectionCastsShadow: Bool
 
     static let canvasOpacity: CGFloat = 0.8
     private static let accentContrast: CGFloat = 3
@@ -32,7 +37,12 @@ struct WindowColors {
     init(background: NSColor, foreground: NSColor, accents: [NSColor] = [], opacity: Double) {
         let background = background.usingColorSpace(.sRGB) ?? background
         let foreground = foreground.usingColorSpace(.sRGB) ?? foreground
-        canvas = background.withAlphaComponent(Self.canvasOpacity)
+        let isLight = background.contrast(with: .black) > background.contrast(with: .white)
+        // A light theme has nowhere lighter to go, so its panes and its
+        // selection can only stand out from a canvas a step darker than they
+        // are. A dark theme's stand out by being lighter than the canvas.
+        let ground = isLight ? background.reaching(contrast: 1.16, against: background, toward: foreground) : background
+        canvas = ground.withAlphaComponent(Self.canvasOpacity)
         pane = background.withAlphaComponent(opacity)
         // Steps away from the background rather than fixed tints, so a card
         // stands out by the same amount whatever the theme's contrast.
@@ -42,6 +52,10 @@ struct WindowColors {
         focusedBorder = background.reaching(contrast: 1.3, against: background, toward: foreground)
         raised = background.reaching(contrast: 1.25, against: background, toward: foreground).withAlphaComponent(opacity)
         hover = foreground.withAlphaComponent(0.05)
+        // Untinted glass lightens a dark theme to a mid grey, and fully
+        // tinted it sinks into the canvas; half strength leaves a clear step.
+        selection = isLight ? background.withAlphaComponent(0.6) : raised.withAlphaComponent(0.5)
+        selectionCastsShadow = isLight
         // Themes such as Solarized keep their text close to the background,
         // and the backdrop takes a little more contrast away, so both are
         // pushed out until they stay readable over it.
@@ -139,12 +153,20 @@ final class FillView: NSView {
 /// shows and is only in the view tree while the row is selected, so the rows
 /// that aren't cost nothing.
 final class SelectionGlass: NSGlassEffectView {
-    /// Untinted glass lightens a dark theme to a mid grey, and fully tinted
-    /// it sinks into the canvas. Half the theme's raised colour leaves it a
-    /// clear step off the canvas and still the theme's own.
     var colors: WindowColors? {
-        didSet { tintColor = colors?.raised.withAlphaComponent(0.5) }
+        didSet {
+            tintColor = colors?.selection
+            shadow = colors?.selectionCastsShadow == true ? Self.lift : nil
+        }
     }
+
+    private static let lift: NSShadow = {
+        let shadow = NSShadow()
+        shadow.shadowColor = NSColor.black.withAlphaComponent(0.18)
+        shadow.shadowBlurRadius = 3.5
+        shadow.shadowOffset = NSSize(width: 0, height: -1.5)
+        return shadow
+    }()
 
     init(cornerRadius: CGFloat) {
         super.init(frame: .zero)

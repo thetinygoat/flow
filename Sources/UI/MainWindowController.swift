@@ -8,7 +8,6 @@ final class MainWindowController: NSWindowController {
     private let content: WindowContentViewController
     private(set) var commandPalette: CommandPaletteView?
     private var colors: WindowColors?
-    var agentIndicator: @MainActor ([UUID]) -> AgentIndicator? = { _ in nil }
     var onNewWorkspace: (() -> Void)?
     private var titlebarButtons: [NSButton] = []
     private var toggleLeading: NSLayoutConstraint?

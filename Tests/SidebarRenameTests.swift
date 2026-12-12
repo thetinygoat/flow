@@ -2,7 +2,7 @@ import AppKit
 import XCTest
 
 @MainActor
-final class SidebarRenameTests: XCTestCase, @preconcurrency SidebarViewControllerDelegate {
+final class SidebarRenameTests: XCTestCase, SidebarViewControllerDelegate {
     private var runtime: GhosttyRuntime!
     private var store: WorkspaceStore!
     private var workspace: Workspace!
@@ -130,7 +130,7 @@ final class SidebarRenameTests: XCTestCase, @preconcurrency SidebarViewControlle
 }
 
 @MainActor
-final class TerminalWindowDelegateTests: XCTestCase, @preconcurrency TerminalWindowDelegate {
+final class TerminalWindowDelegateTests: XCTestCase, TerminalWindowDelegate {
     private var changes = 0
     private var saves = 0
     private var window: TerminalWindow!
@@ -140,7 +140,7 @@ final class TerminalWindowDelegateTests: XCTestCase, @preconcurrency TerminalWin
         _ = NSApplication.shared
         XCTAssertTrue(TestGhostty.initialized)
         let config = try GhosttyConfig(file: nil)
-        window = TerminalWindow(frame: nil, config: { config })
+        window = TerminalWindow(frame: nil, config: { config }) { _, _, _, _ in preconditionFailure("these tests make no terminals") }
         window.delegate = self
         workspace = window.store.addWorkspace(customName: "old")
         changes = 0
@@ -152,11 +152,6 @@ final class TerminalWindowDelegateTests: XCTestCase, @preconcurrency TerminalWin
         super.tearDown()
     }
 
-    func terminalWindow(_ window: TerminalWindow, makeSurface id: UUID, in directory: String?, workspace: UUID, startImmediately: Bool)
-        -> TerminalSurfaceView
-    {
-        fatalError("not used")
-    }
     func terminalWindowDidChange(_ window: TerminalWindow) { changes += 1 }
     func terminalWindowWillClose(_ window: TerminalWindow) {}
     func terminalWindowNeedsSave(_ window: TerminalWindow) { saves += 1 }

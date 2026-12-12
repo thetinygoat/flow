@@ -2,6 +2,7 @@ import AppKit
 
 /// Plays agent sounds. A sound still playing starts over rather than queueing
 /// another after it.
+@MainActor
 final class AgentSounds {
     private var sounds: [String: NSSound] = [:]
     private var throttle = AgentSoundThrottle()

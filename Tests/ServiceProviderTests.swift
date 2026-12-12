@@ -1,6 +1,7 @@
 import AppKit
 import XCTest
 
+@MainActor
 final class ServiceProviderTests: XCTestCase {
     private var existing: String!
 

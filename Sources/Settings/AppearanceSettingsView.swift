@@ -316,6 +316,6 @@ private struct ThemePreview: View {
     }
 
     private func line(_ runs: [(String, NSColor)]) -> Text {
-        runs.reduce(Text("")) { text, run in text + Text(run.0).foregroundColor(Color(nsColor: run.1)) }
+        runs.reduce(Text("")) { text, run in Text("\(text)\(Text(run.0).foregroundColor(Color(nsColor: run.1)))") }
     }
 }

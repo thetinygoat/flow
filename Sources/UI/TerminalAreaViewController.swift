@@ -1,5 +1,6 @@
 import AppKit
 
+@MainActor
 protocol TerminalAreaViewControllerDelegate: AnyObject {
     func terminalArea(_ area: TerminalAreaViewController, didSelect tab: TerminalTab, in workspace: Workspace)
     func terminalArea(_ area: TerminalAreaViewController, didClose tab: TerminalTab, in workspace: Workspace)

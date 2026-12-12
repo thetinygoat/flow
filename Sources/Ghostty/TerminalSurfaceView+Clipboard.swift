@@ -1,0 +1,93 @@
+import AppKit
+import GhosttyKit
+
+extension TerminalSurfaceView {
+    // MARK: Dropping
+
+    override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {
+        .copy
+    }
+
+    override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
+        insertDropped(from: sender.draggingPasteboard)
+    }
+
+    func insertDropped(from pasteboard: NSPasteboard) -> Bool {
+        guard
+            let text = DropText.text(
+                url: pasteboard.string(forType: .URL),
+                fileURLs: pasteboard.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL] ?? [],
+                string: pasteboard.string(forType: .string))
+        else { return false }
+        insertText(text, replacementRange: NSRange(location: 0, length: 0))
+        return true
+    }
+
+    // MARK: Clipboard callbacks
+
+    func readClipboard(
+        _ location: ghostty_clipboard_e,
+        state: UnsafeMutableRawPointer?,
+        mimes: UnsafePointer<UnsafePointer<CChar>?>?,
+        mimeCount: Int,
+        list: Bool
+    ) -> ghostty_clipboard_read_result_e {
+        guard let surface, let pasteboard = NSPasteboard.ghostty(location) else { return GHOSTTY_CLIPBOARD_READ_UNSUPPORTED }
+        var seen = Set<String>()
+        let contents = (0..<mimeCount)
+            .compactMap { mimes?[$0].map { String(cString: $0) } }
+            .filter { seen.insert($0).inserted }
+            .compactMap { mime in pasteboard.ghosttyData(forMime: mime).map { ClipboardContent(mime: mime, data: $0) } }
+        guard !contents.isEmpty || list else { return GHOSTTY_CLIPBOARD_READ_UNAVAILABLE }
+        let available = list ? pasteboard.ghosttyAvailableMimes() : []
+        ClipboardContent.complete(surface, state: state, contents: contents, available: available)
+        return GHOSTTY_CLIPBOARD_READ_STARTED
+    }
+
+    func confirmReadClipboard(
+        _ confirm: UnsafePointer<ghostty_clipboard_confirm_s>?,
+        state: UnsafeMutableRawPointer?,
+        request: ghostty_clipboard_request_e
+    ) {
+        guard let surface else { return }
+        guard let confirm = confirm?.pointee else { return ghostty_surface_deny_clipboard_request(surface, state) }
+        let contents = ClipboardContent.copy(confirm.contents, count: confirm.contents_len)
+        let available = (0..<confirm.available_len).compactMap { confirm.available?[$0].map { String(cString: $0) } }
+        let kind: ClipboardConfirmation.Request =
+            switch request {
+            case GHOSTTY_CLIPBOARD_REQUEST_PASTE: .paste
+            case GHOSTTY_CLIPBOARD_REQUEST_OSC_52_WRITE, GHOSTTY_CLIPBOARD_REQUEST_KITTY_WRITE: .write
+            default: .read
+            }
+        if let state { pendingClipboardRequests.insert(state) }
+        ClipboardConfirmation.ask(kind, contents: ClipboardContent.summary(contents), in: window) { [weak self] allowed in
+            guard let self, let surface = self.surface else { return }
+            if let state, self.pendingClipboardRequests.remove(state) == nil { return }
+            if allowed {
+                ClipboardContent.complete(surface, state: state, contents: contents, available: available, confirmed: true)
+            } else {
+                ghostty_surface_deny_clipboard_request(surface, state)
+            }
+        }
+    }
+
+    func writeClipboard(_ location: ghostty_clipboard_e, content: UnsafePointer<ghostty_clipboard_content_s>?, count: Int, confirm: Bool) {
+        guard let pasteboard = NSPasteboard.ghostty(location) else { return }
+        let contents = ClipboardContent.copy(content, count: count)
+        let items = contents.compactMap { item in
+            NSPasteboard.PasteboardType(mimeType: item.mime).map { ($0, item.data) }
+        }
+        guard !items.isEmpty else { return }
+
+        let write = {
+            pasteboard.declareTypes(items.map(\.0), owner: nil)
+            for (type, data) in items {
+                pasteboard.setData(data, forType: type)
+            }
+        }
+        guard confirm else { return write() }
+        ClipboardConfirmation.ask(.write, contents: ClipboardContent.summary(contents), in: window) { allowed in
+            if allowed { write() }
+        }
+    }
+}

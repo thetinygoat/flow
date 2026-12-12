@@ -4,6 +4,7 @@ import UserNotifications
 /// Posts the notifications programs send with OSC 9 and OSC 777. Clicking one
 /// brings the terminal that sent it to the front, and focusing that terminal
 /// clears whatever it had posted.
+@MainActor
 final class DesktopNotifications: NSObject, UNUserNotificationCenterDelegate {
     /// Called with the id of the terminal whose notification was clicked.
     var onOpen: ((UUID) -> Void)?
@@ -41,12 +42,12 @@ final class DesktopNotifications: NSObject, UNUserNotificationCenterDelegate {
             content.sound = silent ? nil : .default
             content.userInfo = Self.userInfo(from: terminal, evenIfInView: evenIfInView)
             let id = key.map { "\($0).\(terminal.uuidString)" } ?? UUID().uuidString
-            self.center.add(UNNotificationRequest(identifier: id, content: content, trigger: nil)) { error in
+            UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: id, content: content, trigger: nil)) { error in
                 if let error {
                     logger.warning("notification failed: \(error)")
                     return
                 }
-                DispatchQueue.main.async { self.delivered[terminal, default: []].insert(id) }
+                Task { @MainActor in self.delivered[terminal, default: []].insert(id) }
             }
         }
     }
@@ -66,13 +67,13 @@ final class DesktopNotifications: NSObject, UNUserNotificationCenterDelegate {
 
     /// The user may have brought the terminal into view while the
     /// notification was being posted, so it is checked again as it arrives.
-    static func userInfo(from terminal: UUID, evenIfInView: Bool) -> [AnyHashable: Any] {
+    nonisolated static func userInfo(from terminal: UUID, evenIfInView: Bool) -> [AnyHashable: Any] {
         ["terminal": terminal.uuidString, "evenIfInView": evenIfInView]
     }
 
     static func presentation(for userInfo: [AnyHashable: Any], isInView: (UUID) -> Bool) -> UNNotificationPresentationOptions {
-        let terminal = (userInfo["terminal"] as? String).flatMap(UUID.init(uuidString:))
-        return presentation(from: terminal, evenIfInView: userInfo["evenIfInView"] as? Bool ?? false, isInView: isInView)
+        let (terminal, evenIfInView) = posted(userInfo)
+        return presentation(from: terminal, evenIfInView: evenIfInView, isInView: isInView)
     }
 
     static func presentation(from terminal: UUID?, evenIfInView: Bool, isInView: (UUID) -> Bool) -> UNNotificationPresentationOptions {
@@ -80,36 +81,36 @@ final class DesktopNotifications: NSObject, UNUserNotificationCenterDelegate {
         return []
     }
 
-    private static func terminal(of notification: UNNotification) -> UUID? {
-        (notification.request.content.userInfo["terminal"] as? String).flatMap(UUID.init(uuidString:))
+    /// What `userInfo(from:evenIfInView:)` wrote.
+    private nonisolated static func posted(_ userInfo: [AnyHashable: Any]) -> (terminal: UUID?, evenIfInView: Bool) {
+        ((userInfo["terminal"] as? String).flatMap(UUID.init(uuidString:)), userInfo["evenIfInView"] as? Bool ?? false)
     }
 
     // MARK: UNUserNotificationCenterDelegate
 
     /// Without this, macOS hides notifications while Flow is the active app,
     /// even when they come from a workspace that is not on screen.
-    func userNotificationCenter(
+    nonisolated func userNotificationCenter(
         _ center: UNUserNotificationCenter,
         willPresent notification: UNNotification,
-        withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void
+        withCompletionHandler completionHandler: @escaping @Sendable (UNNotificationPresentationOptions) -> Void
     ) {
-        let userInfo = notification.request.content.userInfo
-        DispatchQueue.main.async {
-            completionHandler(Self.presentation(for: userInfo) { self.isInView?($0) == true })
+        let (terminal, evenIfInView) = Self.posted(notification.request.content.userInfo)
+        Task { @MainActor in
+            completionHandler(Self.presentation(from: terminal, evenIfInView: evenIfInView) { self.isInView?($0) == true })
         }
     }
 
-    func userNotificationCenter(
+    nonisolated func userNotificationCenter(
         _ center: UNUserNotificationCenter,
         didReceive response: UNNotificationResponse,
-        withCompletionHandler completionHandler: @escaping () -> Void
+        withCompletionHandler completionHandler: @escaping @Sendable () -> Void
     ) {
-        DispatchQueue.main.async {
-            if response.actionIdentifier == UNNotificationDefaultActionIdentifier,
-                let terminal = Self.terminal(of: response.notification)
-            {
-                self.onOpen?(terminal)
-            }
+        let terminal =
+            response.actionIdentifier == UNNotificationDefaultActionIdentifier
+            ? Self.posted(response.notification.request.content.userInfo).terminal : nil
+        Task { @MainActor in
+            if let terminal { self.onOpen?(terminal) }
             completionHandler()
         }
     }

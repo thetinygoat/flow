@@ -31,6 +31,28 @@ final class TerminalSurfaceTests: XCTestCase {
         return window
     }
 
+    func testRuntimesComeAndGoWithTheirTerminals() throws {
+        for _ in 0..<50 {
+            weak var released: GhosttyRuntime?
+            try withRuntime { runtime in
+                released = runtime
+                let view = terminal(runtime, startImmediately: true)
+                XCTAssertNotNil(view.surface)
+                RunLoop.main.run(until: Date().addingTimeInterval(0.005))
+            }
+            RunLoop.main.run(until: Date().addingTimeInterval(0.005))
+            XCTAssertNil(released)
+        }
+    }
+
+    func testATerminalCanOutliveTheCodeThatMadeItsRuntime() throws {
+        var view: TerminalSurfaceView?
+        try withRuntime { runtime in view = terminal(runtime, startImmediately: true) }
+        XCTAssertNotNil(view?.surface)
+        RunLoop.main.run(until: Date().addingTimeInterval(0.01))
+        view = nil
+    }
+
     func testUnopenedTerminalKeepsMetadataWithoutCreatingTerminalOrControls() throws {
         try withRuntime { runtime in
             let id = UUID()

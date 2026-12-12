@@ -1,5 +1,6 @@
 import AppKit
 
+@MainActor
 protocol TabBarViewDelegate: AnyObject {
     func tabBar(_ tabBar: TabBarView, didSelectTabAt index: Int)
     func tabBar(_ tabBar: TabBarView, didCloseTabAt index: Int)

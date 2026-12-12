@@ -1,5 +1,6 @@
 import AppKit
 
+@MainActor
 protocol PaneTreeViewDelegate: AnyObject {
     func paneTree(_ view: PaneTreeView, split surface: TerminalSurfaceView, direction: SplitDirection)
     func paneTree(_ view: PaneTreeView, toggleZoomOf surface: TerminalSurfaceView)

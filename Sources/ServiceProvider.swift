@@ -2,6 +2,7 @@ import AppKit
 
 /// Finder's "New Flow Workspace Here" and "New Flow Window Here" services.
 /// A selected file opens its folder.
+@MainActor
 final class ServiceProvider: NSObject {
     private let open: (_ directory: String, _ newWindow: Bool) -> Void
 

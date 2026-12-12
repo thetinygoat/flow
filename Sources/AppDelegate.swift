@@ -5,6 +5,7 @@ import Sparkle
 /// Wires libghostty, the windows, and the app-wide pieces (menus,
 /// notifications, secure input, saving) together. Each window manages its own
 /// workspaces; this routes actions to the right one.
+@MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private var runtime: GhosttyRuntime!
     private var windows: [TerminalWindow] = []
@@ -37,15 +38,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         guard let self, !settings.saveNow() else { return }
         reloadConfig()
     }
-    private let notifications = DesktopNotifications()
-    private let agentSounds = AgentSounds()
     private let telemetry = Telemetry()
     /// Sparkle asks on the second launch whether to check for updates
     /// automatically; nothing is checked before the user agrees.
     private let updater = SPUStandardUpdaterController(startingUpdater: true, updaterDelegate: nil, userDriverDelegate: nil)
-    private var agentSessions: AgentSessionStore!
-    private let agentSocket = AgentEnvironment.socketURL()
-    private var agentListener: AgentSocketListener?
+    private(set) var agents: AgentCoordinator!
     private lazy var serviceProvider = ServiceProvider { [weak self] directory, newWindow in
         self?.openWorkspace(in: directory, newWindow: newWindow)
     }
@@ -76,41 +73,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             self.loadedSettings?.reload(problems: self.runtime.config.diagnostics)
             self.applyOptions()
         }
-        notifications.isInView = { [weak self] id in
-            guard let self, let (window, surface) = self.surface(withID: id) else { return false }
-            return window.isInView(surface)
-        }
-        notifications.isOpen = { [weak self] id in
-            self?.surface(withID: id) != nil
-        }
-        notifications.onOpen = { [weak self] id in
-            guard let self, let (window, surface) = self.surface(withID: id) else { return }
-            window.reveal(surface)
-        }
-        agentSessions = AgentSessionStore(
-            isLive: { [weak self] id in self?.surface(withID: id) != nil },
-            isVisible: { [weak self] id in self?.isInView(id) == true })
-        agentSessions.onChange = { [weak self] id in
-            // The agents palette lists every window's terminals.
-            self?.windows.forEach { $0.controller.commandPalette?.updateAgentIndicators() }
-            guard let (window, surface) = self?.surface(withID: id),
-                let (workspace, tab) = window.store.workspace(containing: surface)
-            else { return }
-            window.controller.agentsDidChange(in: workspace, tab: tab)
-        }
-        agentSessions.onUpdate = { [weak self] update in
-            self?.notify(update)
-        }
-        AgentSocketListener.removeStaleSockets()
-        let listener = AgentSocketListener(url: agentSocket) { [weak self] event in
-            self?.agentSessions.apply(event)
-        }
-        do {
-            try listener.start()
-            agentListener = listener
-        } catch {
-            logger.error("agent socket unavailable at \(listener.url.path, privacy: .public): \(error, privacy: .public)")
-        }
+        agents = AgentCoordinator(terminals: self) { [unowned self] in self.runtime.options }
+        agents.start()
         NSApp.mainMenu = buildMainMenu()
         applyOptions()
         NSApp.servicesProvider = serviceProvider
@@ -120,9 +84,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if windows.isEmpty {
             newWindow()
         }
-        AgentShims.removeStale { [weak self] id in
-            self?.surface(withID: id) != nil
-        }
+        agents.removeStaleShims()
         windows.forEach { $0.show() }
         NSApp.activate()
         Notices.show(Notices.due(isNewInstall: isNewInstall), in: windows.first?.window)
@@ -131,36 +93,38 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
             if let surface = event.window?.firstResponder as? TerminalSurfaceView {
-                self?.markSeenIfInView(surface)
+                self?.agents.markSeenIfInView(surface.id)
             }
             return event
         }
         NotificationCenter.default.addObserver(
-            forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main
-        ) { [weak self] _ in
-            guard let self else { return }
-            windows.compactMap(\.focusedSurface).forEach(markSeenIfInView)
-            telemetry.recordActivity()
-        }
-        // Flow stays active through a night's sleep, so a new day's first use
-        // can come without it becoming active again.
+            self, selector: #selector(appDidBecomeActive), name: NSApplication.didBecomeActiveNotification, object: nil)
         NSWorkspace.shared.notificationCenter.addObserver(
-            forName: NSWorkspace.screensDidWakeNotification, object: nil, queue: .main
-        ) { [weak self] _ in
-            guard NSApp.isActive else { return }
-            self?.telemetry.recordActivity()
-        }
-        // A menu command is for the terminal, so the palette is cancelled
-        // first. Editing commands belong to its search field, and the
-        // palette's own shortcuts step through it.
-        NotificationCenter.default.addObserver(forName: NSMenu.willSendActionNotification, object: nil, queue: nil) { [weak self] notification in
-            guard let action = (notification.userInfo?["MenuItem"] as? NSMenuItem)?.action,
-                !Self.actionsKeepingThePalette.contains(action)
-            else { return }
-            MainActor.assumeIsolated {
-                self?.keyWindow?.controller.commandPalette?.cancel()
-            }
-        }
+            self, selector: #selector(screensDidWake), name: NSWorkspace.screensDidWakeNotification, object: nil)
+        NotificationCenter.default.addObserver(
+            self, selector: #selector(menuWillSendAction(_:)), name: NSMenu.willSendActionNotification, object: nil)
+    }
+
+    @objc private func appDidBecomeActive() {
+        windows.compactMap(\.focusedSurface).forEach { agents.markSeenIfInView($0.id) }
+        telemetry.recordActivity()
+    }
+
+    /// Flow stays active through a night's sleep, so a new day's first use
+    /// can come without it becoming active again.
+    @objc private func screensDidWake() {
+        guard NSApp.isActive else { return }
+        telemetry.recordActivity()
+    }
+
+    /// A menu command is for the terminal, so the palette is cancelled
+    /// first, before the action is sent. Editing commands belong to its
+    /// search field, and the palette's own shortcuts step through it.
+    @objc private func menuWillSendAction(_ notification: Notification) {
+        guard let action = (notification.userInfo?["MenuItem"] as? NSMenuItem)?.action,
+            !Self.actionsKeepingThePalette.contains(action)
+        else { return }
+        keyWindow?.controller.commandPalette?.cancel()
     }
 
     private static let actionsKeepingThePalette: Set<Selector> = [
@@ -172,8 +136,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         loadedSettings?.saveNow()
         pendingSave?.cancel()
         sessionWriter.flush(session())
-        agentSounds.silence()
-        agentListener?.stop()
+        agents.stop()
     }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
@@ -219,7 +182,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     // MARK: Windows
 
     /// The window menu commands and keyboard shortcuts act on.
-    private var currentWindow: TerminalWindow? {
+    var currentWindow: TerminalWindow? {
         windows.first { $0.window === NSApp.keyWindow }
             ?? windows.first { $0.window === NSApp.mainWindow }
             ?? windows.last
@@ -229,7 +192,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         windows.first { $0.window === NSApp.keyWindow }
     }
 
-    private func window(containing surface: TerminalSurfaceView) -> TerminalWindow? {
+    func window(containing surface: TerminalSurfaceView) -> TerminalWindow? {
         windows.first { $0.contains(surface) }
     }
 
@@ -240,23 +203,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         return nil
     }
 
-    private func isInView(_ id: UUID) -> Bool {
-        guard let (window, surface) = surface(withID: id) else { return false }
-        return window.isInView(surface)
-    }
-
     private func makeWindow(frame: CGRect?) -> TerminalWindow {
-        let window = TerminalWindow(frame: frame) { [unowned self] in self.runtime.config }
+        let window = TerminalWindow(frame: frame) { [unowned self] in
+            self.runtime.config
+        } makeSurface: { [unowned self] id, directory, workspace, startImmediately in
+            makeSurface(id: id, workingDirectory: directory, workspace: workspace, startImmediately: startImmediately)
+        }
         window.delegate = self
-        window.controller.sidebar.agentIndicator = { [unowned self] workspace in
-            agentSessions.indicator(for: workspace.surfaces.map(\.id))
-        }
-        window.controller.terminalArea.agentIndicator = { [unowned self] tab in
-            agentSessions.indicator(for: tab.panes.surfaces.map(\.id))
-        }
-        window.controller.agentIndicator = { [unowned self] terminals in
-            agentSessions.indicator(for: terminals)
-        }
+        window.agentIndicator = { [unowned self] terminals in agents.indicator(for: terminals) }
         window.controller.applyAppearance(config: runtime.config)
         windows.append(window)
         return window
@@ -384,7 +338,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// The workspaces are the window's own. The agents are every window's, since
     /// one waiting in another window is as much the user's to answer.
-    private func showPalette(_ mode: CommandPalette.Mode, in window: TerminalWindow) {
+    func showPalette(_ mode: CommandPalette.Mode, in window: TerminalWindow) {
         window.showCommandPalette(mode, items: paletteItems(mode, in: window)) { [weak self] item in
             guard let (window, surface) = self?.surface(withID: item.terminal) else { return }
             window.reveal(surface)
@@ -409,9 +363,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             return CommandPalette.recentFirst(CommandPalette.workspaces(in: window.store), recentlyFocused: window.store.recentlyFocused)
         case .agents:
             let items = ([window] + windows.filter { $0 !== window }).flatMap(paletteItems(in:))
-            let statuses = MainActor.assumeIsolated {
-                Dictionary(uniqueKeysWithValues: items.compactMap { item in agentSessions.status(of: item.terminal).map { (item.terminal, $0) } })
-            }
+            let statuses = Dictionary(
+                uniqueKeysWithValues: items.compactMap { item in agents.status(of: item.terminal).map { (item.terminal, $0) } })
             return CommandPalette.agents(items, current: window.focusedSurface?.id, statuses: statuses)
         }
     }
@@ -421,52 +374,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func runningAgent(in terminal: UUID) -> String? {
-        MainActor.assumeIsolated { agentSessions.runningAgent(in: terminal) }
+        agents.runningAgent(in: terminal)
     }
 
     private func makeSurface(id: UUID, workingDirectory: String?, workspace: UUID, startImmediately: Bool) -> TerminalSurfaceView {
         var configuration = TerminalSurfaceConfiguration()
         configuration.workingDirectory = workingDirectory
         configuration.environment = AgentEnvironment.variables(
-            surface: id, workspace: workspace, socket: agentSocket.path, flw: Self.flwPath, shims: AgentShims.root())
+            surface: id, workspace: workspace, socket: agents.socket.path, flw: Self.flwPath, shims: AgentShims.root())
         let surface = TerminalSurfaceView(runtime: runtime, id: id, configuration: configuration, startImmediately: startImmediately)
         surface.delegate = self
         return surface
     }
 
-    // MARK: Agents
-
-    /// A done dot and the notifications a terminal posted go once the user
-    /// looks at it. Waiting stays until the agent moves on.
-    private func markSeenIfInView(_ surface: TerminalSurfaceView) {
-        guard window(containing: surface)?.isInView(surface) == true else { return }
-        MainActor.assumeIsolated { agentSessions.markSeen(surface.id) }
-        notifications.clear(for: surface.id)
-    }
-
-    private func notify(_ update: AgentSessionStore.Update) {
-        guard update.alerts else { return }
-        guard let (window, surface) = surface(withID: update.surface) else { return }
-        let workspace = window.store.workspace(containing: surface)?.0.name
-        let title = [workspace, surface.title, surface.workingDirectory?.abbreviatingHome].compactMap { $0 }.first { !$0.isEmpty } ?? "Flow"
-        let alert = AgentAlert.make(for: update, title: title, isVisible: window.isInView(surface), options: runtime.options)
-        if let sound = alert.sound {
-            agentSounds.play(sound.kind, named: sound.name)
-        }
-        guard let notification = alert.notification else { return }
-        notifications.post(title: notification.title, body: notification.body, subtitle: "", from: surface.id, replacing: "agent", silent: true)
-    }
-
-    /// Sessions of terminals that have closed would otherwise linger, and
-    /// their ids are never reused.
     private func forgetClosedTerminals() {
         updatePaletteItems()
-        MainActor.assumeIsolated {
-            for id in agentSessions.sessions.keys where surface(withID: id) == nil {
-                agentSessions.remove(id)
-            }
-        }
-        notifications.clearClosed()
+        agents.forgetClosedTerminals()
     }
 
     // MARK: App
@@ -478,7 +401,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     /// Takes effect at once, before the config file it is saved to reloads.
-    private func setSecureKeyboardEntry(_ enabled: Bool) {
+    func setSecureKeyboardEntry(_ enabled: Bool) {
         SecureInput.shared.global = enabled
         settings.set(FlowOption.secureKeyboardEntry, enabled)
     }
@@ -503,7 +426,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         keyboardShortcutsWindow?.update(KeyboardShortcuts.current(runtime.options.bindings))
     }
 
-    @objc private func showSettings() {
+    @objc func showSettings() {
         settings.reload(problems: runtime.config.diagnostics)
         settingsWindow.show()
     }
@@ -525,95 +448,29 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     // MARK: Menu
 
+    private static let menuActions = MainMenu.Actions(
+        about: #selector(showAbout),
+        checkForUpdates: #selector(SPUStandardUpdaterController.checkForUpdates(_:)),
+        settings: #selector(showSettings),
+        reloadConfig: #selector(reloadConfig),
+        secureKeyboardEntry: #selector(toggleSecureKeyboardEntry),
+        newWindow: #selector(newWindow),
+        newWorkspace: #selector(newWorkspace),
+        newTab: #selector(newTab),
+        closePane: #selector(closePane),
+        closeTab: #selector(closeTab),
+        splitRight: #selector(splitRight),
+        splitDown: #selector(splitDown),
+        showWorkspaces: #selector(showWorkspaces),
+        showAgents: #selector(showAgents),
+        previousWorkspace: #selector(previousWorkspace),
+        nextWorkspace: #selector(nextWorkspace),
+        renameWorkspace: #selector(renameWorkspace),
+        selectWorkspace: #selector(selectWorkspace(_:)),
+        selectTab: #selector(selectTab(_:)))
+
     private func buildMainMenu() -> NSMenu {
-        let mainMenu = NSMenu()
-
-        let appMenu = NSMenu()
-        appMenu.addItem(withTitle: "About Flow", action: #selector(showAbout), keyEquivalent: "")
-        appMenu.addItem(withTitle: "Check for Updates…", action: #selector(SPUStandardUpdaterController.checkForUpdates(_:)), keyEquivalent: "").target =
-            updater
-        appMenu.addItem(.separator())
-        appMenu.addItem(withTitle: "Settings…", action: #selector(showSettings), keyEquivalent: ",")
-        let reloadItem = appMenu.addItem(withTitle: "Reload Configuration", action: #selector(reloadConfig), keyEquivalent: ",")
-        reloadItem.keyEquivalentModifierMask = [.command, .shift]
-        appMenu.addItem(.separator())
-        appMenu.addItem(withTitle: "Secure Keyboard Entry", action: #selector(toggleSecureKeyboardEntry), keyEquivalent: "")
-        appMenu.addItem(.separator())
-        let servicesMenu = NSMenu(title: "Services")
-        appMenu.addItem(submenu: servicesMenu, title: "Services")
-        NSApp.servicesMenu = servicesMenu
-        appMenu.addItem(.separator())
-        appMenu.addItem(withTitle: "Hide Flow", action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")
-        let hideOthers = appMenu.addItem(withTitle: "Hide Others", action: #selector(NSApplication.hideOtherApplications(_:)), keyEquivalent: "h")
-        hideOthers.keyEquivalentModifierMask = [.command, .option]
-        appMenu.addItem(withTitle: "Show All", action: #selector(NSApplication.unhideAllApplications(_:)), keyEquivalent: "")
-        appMenu.addItem(.separator())
-        appMenu.addItem(withTitle: "Quit Flow", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
-        mainMenu.addItem(submenu: appMenu, title: "Flow")
-
-        let fileMenu = NSMenu(title: "File")
-        let newWindowItem = fileMenu.addItem(withTitle: "New Window", action: #selector(newWindow), keyEquivalent: "n")
-        newWindowItem.keyEquivalentModifierMask = [.command, .shift]
-        fileMenu.addItem(withTitle: "New Workspace", action: #selector(newWorkspace), keyEquivalent: "n")
-        fileMenu.addItem(withTitle: "New Tab", action: #selector(newTab), keyEquivalent: "t")
-        fileMenu.addItem(.separator())
-        fileMenu.addItem(withTitle: "Close", action: #selector(closePane), keyEquivalent: "w")
-        let closeTabItem = fileMenu.addItem(withTitle: "Close Tab", action: #selector(closeTab), keyEquivalent: "w")
-        closeTabItem.keyEquivalentModifierMask = [.command, .option]
-        let closeWindowItem = fileMenu.addItem(withTitle: "Close Window", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
-        closeWindowItem.keyEquivalentModifierMask = [.command, .shift]
-        fileMenu.addItem(.separator())
-        fileMenu.addItem(withTitle: "Split Right", action: #selector(splitRight), keyEquivalent: "d")
-        let splitDownItem = fileMenu.addItem(withTitle: "Split Down", action: #selector(splitDown), keyEquivalent: "d")
-        splitDownItem.keyEquivalentModifierMask = [.command, .shift]
-        mainMenu.addItem(submenu: fileMenu, title: "File")
-
-        let editMenu = NSMenu(title: "Edit")
-        editMenu.addItem(withTitle: "Copy", action: #selector(NSText.copy(_:)), keyEquivalent: "c")
-        editMenu.addItem(withTitle: "Paste", action: #selector(NSText.paste(_:)), keyEquivalent: "v")
-        editMenu.addItem(withTitle: "Select All", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
-        editMenu.addItem(.separator())
-        let findMenu = NSMenu(title: "Find")
-        findMenu.addItem(withTitle: "Find…", action: #selector(TerminalSurfaceView.findInScrollback(_:)), keyEquivalent: "f")
-        findMenu.addItem(withTitle: "Find Next", action: #selector(TerminalSurfaceView.findNext(_:)), keyEquivalent: "g")
-        let findPrevious = findMenu.addItem(withTitle: "Find Previous", action: #selector(TerminalSurfaceView.findPrevious(_:)), keyEquivalent: "g")
-        findPrevious.keyEquivalentModifierMask = [.command, .shift]
-        findMenu.addItem(withTitle: "Use Selection for Find", action: #selector(TerminalSurfaceView.useSelectionForFind(_:)), keyEquivalent: "e")
-        editMenu.addItem(submenu: findMenu, title: "Find")
-        mainMenu.addItem(submenu: editMenu, title: "Edit")
-
-        let viewMenu = NSMenu(title: "View")
-        viewMenu.addItem(withTitle: "Increase Font Size", action: #selector(TerminalSurfaceView.increaseFontSize(_:)), keyEquivalent: "=")
-        viewMenu.addItem(withTitle: "Decrease Font Size", action: #selector(TerminalSurfaceView.decreaseFontSize(_:)), keyEquivalent: "-")
-        viewMenu.addItem(withTitle: "Reset Font Size", action: #selector(TerminalSurfaceView.resetFontSize(_:)), keyEquivalent: "0")
-        viewMenu.addItem(.separator())
-        let zoomItem = viewMenu.addItem(withTitle: "Zoom Split", action: #selector(TerminalSurfaceView.toggleSplitZoom(_:)), keyEquivalent: "\r")
-        zoomItem.keyEquivalentModifierMask = [.command, .shift]
-        viewMenu.addItem(.separator())
-        viewMenu.addItem(withTitle: "Toggle Sidebar", action: #selector(MainWindowController.toggleWorkspaceSidebar(_:)), keyEquivalent: "b")
-        changeableItems += [
-            (viewMenu.addItem(withTitle: "Go to Workspace", action: #selector(showWorkspaces), keyEquivalent: ""), "toggle_workspace_palette"),
-            (viewMenu.addItem(withTitle: "Go to Agent", action: #selector(showAgents), keyEquivalent: ""), "toggle_agent_palette"),
-        ]
-        let fullScreenItem = viewMenu.addItem(withTitle: "Enter Full Screen", action: #selector(NSWindow.toggleFullScreen(_:)), keyEquivalent: "f")
-        fullScreenItem.keyEquivalentModifierMask = [.command, .control]
-        mainMenu.addItem(submenu: viewMenu, title: "View")
-
-        // Ghostty's previous/next tab bindings switch workspaces; plain ⌘[ and ⌘]
-        // belong to split navigation.
-        let previousWorkspaceItem = NSMenuItem(title: "Previous Workspace", action: #selector(previousWorkspace), keyEquivalent: "[")
-        previousWorkspaceItem.keyEquivalentModifierMask = [.command, .shift]
-        let nextWorkspaceItem = NSMenuItem(title: "Next Workspace", action: #selector(nextWorkspace), keyEquivalent: "]")
-        nextWorkspaceItem.keyEquivalentModifierMask = [.command, .shift]
-        let renameItem = NSMenuItem(title: "Rename Workspace", action: #selector(renameWorkspace), keyEquivalent: "")
-        changeableItems.append((renameItem, "rename_workspace"))
-        workspaceMenu = WorkspaceMenu(
-            title: "Workspace",
-            fixedItems: [previousWorkspaceItem, nextWorkspaceItem, .separator(), renameItem],
-            target: self,
-            selectWorkspace: #selector(selectWorkspace(_:)),
-            selectTab: #selector(selectTab(_:)))
-        workspaceMenu.contents = { [weak self] in
+        let mainMenu = MainMenu(actions: Self.menuActions, target: self, updater: updater) { [weak self] in
             guard let window = self?.keyWindow else { return nil }
             let workspaces = window.store.workspaces
             let selected = window.store.selected
@@ -622,17 +479,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 workspaces: .init(names: workspaces.map(\.name), selected: workspaces.firstIndex { $0 === selected }),
                 tabs: .init(names: tabs.map(\.title), selected: tabs.firstIndex { $0 === selected?.selectedTab }))
         }
-        mainMenu.addItem(submenu: workspaceMenu.menu, title: "Workspace")
-
-        let windowMenu = NSMenu(title: "Window")
-        windowMenu.addItem(withTitle: "Minimize", action: #selector(NSWindow.miniaturize(_:)), keyEquivalent: "m")
-        windowMenu.addItem(withTitle: "Zoom", action: #selector(NSWindow.zoom(_:)), keyEquivalent: "")
-        windowMenu.addItem(.separator())
-        windowMenu.addItem(withTitle: "Bring All to Front", action: #selector(NSApplication.arrangeInFront(_:)), keyEquivalent: "")
-        mainMenu.addItem(submenu: windowMenu, title: "Window")
-        NSApp.windowsMenu = windowMenu
-
-        return mainMenu
+        workspaceMenu = mainMenu.workspaceMenu
+        changeableItems = mainMenu.changeableItems
+        NSApp.servicesMenu = mainMenu.servicesMenu
+        NSApp.windowsMenu = mainMenu.windowMenu
+        return mainMenu.menu
     }
 }
 
@@ -641,131 +492,18 @@ extension AppDelegate: NSMenuItemValidation {
         if menuItem.action == #selector(toggleSecureKeyboardEntry) {
             menuItem.state = SecureInput.shared.global ? .on : .off
         }
-        if menuItem.action == #selector(renameWorkspace) {
-            return keyWindow?.store.selected != nil
-        }
-        if [#selector(showWorkspaces), #selector(showAgents)].contains(menuItem.action) {
-            return keyWindow != nil
-        }
-        return true
-    }
-}
-
-extension NSMenu {
-    func addItem(submenu: NSMenu, title: String) {
-        let item = NSMenuItem(title: title, action: nil, keyEquivalent: "")
-        item.submenu = submenu
-        addItem(item)
-    }
-}
-
-// MARK: - GhosttyRuntimeDelegate
-
-extension AppDelegate: GhosttyRuntimeDelegate {
-    /// Ghostty's new_window binding (cmd+n) opens a workspace, which is what a
-    /// window is in other terminals.
-    func runtimeWantsNewWorkspace(_ runtime: GhosttyRuntime) {
-        newWorkspace()
-    }
-
-    func runtime(_ runtime: GhosttyRuntime, wantsNewTabFrom surface: TerminalSurfaceView?) {
-        guard let surface, let window = window(containing: surface) else { return newTab() }
-        window.newTab(nextTo: surface)
-    }
-
-    func runtime(_ runtime: GhosttyRuntime, wantsSplit direction: SplitDirection, from surface: TerminalSurfaceView) -> Bool {
-        guard let window = window(containing: surface) else { return false }
-        window.split(surface, direction: direction)
-        return true
-    }
-
-    func runtime(_ runtime: GhosttyRuntime, wantsGotoSplit direction: PaneNavigation, from surface: TerminalSurfaceView) {
-        window(containing: surface)?.gotoSplit(direction, from: surface)
-    }
-
-    func runtime(_ runtime: GhosttyRuntime, wantsToggleZoomFrom surface: TerminalSurfaceView) {
-        window(containing: surface)?.toggleZoom(surface)
-    }
-
-    func runtime(_ runtime: GhosttyRuntime, wantsResizeSplit direction: ResizeDirection, amount: Int, from surface: TerminalSurfaceView) {
-        window(containing: surface)?.resizeSplit(surface, direction: direction, amount: amount)
-    }
-
-    func runtime(_ runtime: GhosttyRuntime, wantsEqualizeSplitsFrom surface: TerminalSurfaceView) {
-        window(containing: surface)?.equalizeSplits(from: surface)
-    }
-
-    func runtime(_ runtime: GhosttyRuntime, wantsSecureKeyboardEntry enabled: Bool) {
-        setSecureKeyboardEntry(enabled)
-    }
-
-    /// Ghostty's own action, which opened the list of tabs and panes Flow
-    /// once had. Keys still bound to it open the nearest thing left.
-    func runtime(_ runtime: GhosttyRuntime, wantsCommandPaletteFrom surface: TerminalSurfaceView) {
-        window(containing: surface).map { showPalette(.workspaces, in: $0) }
-    }
-
-    func runtimeWantsOpenConfig(_ runtime: GhosttyRuntime) {
-        showSettings()
-    }
-
-    func runtime(_ runtime: GhosttyRuntime, wantsNotification title: String, body: String, from surface: TerminalSurfaceView) {
-        guard let window = window(containing: surface) else { return }
-        let workspace = window.store.workspace(containing: surface)?.0
-        MainActor.assumeIsolated {
-            switch agentSessions.route(
-                notification: body, from: surface.id, workspaceID: workspace?.id,
-                cwd: surface.workingDirectory ?? "", at: Date())
-            {
-            case .event(let event):
-                agentSessions.apply(event)
-            case .ignore:
-                break
-            case .post:
-                notifications.post(title: title, body: body, subtitle: workspace?.name ?? "", from: surface.id)
-            }
-        }
-    }
-
-    func runtime(_ runtime: GhosttyRuntime, didFinish command: CommandFinish, in surface: TerminalSurfaceView) {
-        guard let window = window(containing: surface) else { return }
-        let config = runtime.config
-        let when = config.notifyOnCommandFinish
-        guard command.shouldAlert(when: when, inView: window.isInView(surface), minimumDuration: config.notifyOnCommandFinishAfter) else { return }
-        let actions = config.notifyOnCommandFinishAction
-        if actions.contains(.bell) {
-            NSSound.beep()
-        }
-        if actions.contains(.notify) {
-            let workspace = window.store.workspace(containing: surface)?.0.name ?? ""
-            notifications.post(title: command.title, body: command.body, subtitle: workspace, from: surface.id, evenIfInView: when == .always)
-        }
-    }
-
-    func runtime(_ runtime: GhosttyRuntime, wantsClose surface: TerminalSurfaceView) {
-        window(containing: surface)?.close(surface)
-    }
-
-    func runtime(_ runtime: GhosttyRuntime, wantsCloseTabs mode: TabCloseMode, from surface: TerminalSurfaceView) {
-        window(containing: surface)?.closeTabs(mode, from: surface)
-    }
-
-    func runtime(_ runtime: GhosttyRuntime, wantsCloseWindowFrom surface: TerminalSurfaceView) {
-        window(containing: surface)?.window?.performClose(nil)
-    }
-
-    func runtime(_ runtime: GhosttyRuntime, wantsGotoTab target: ghostty_action_goto_tab_e) {
-        currentWindow?.gotoWorkspace(target)
+        guard let action = menuItem.action else { return true }
+        return Self.menuActions.isEnabled(
+            action,
+            with: .init(
+                terminalWindows: windows.count, keyIsTerminalWindow: keyWindow != nil, hasKeyWindow: NSApp.keyWindow != nil,
+                keyHasSelectedWorkspace: keyWindow?.store.selected != nil))
     }
 }
 
 // MARK: - Windows and terminals
 
 extension AppDelegate: TerminalWindowDelegate, TerminalSurfaceViewDelegate {
-    func terminalWindow(_ window: TerminalWindow, makeSurface id: UUID, in directory: String?, workspace: UUID, startImmediately: Bool) -> TerminalSurfaceView {
-        makeSurface(id: id, workingDirectory: directory, workspace: workspace, startImmediately: startImmediately)
-    }
-
     func terminalWindowDidChange(_ window: TerminalWindow) {
         forgetClosedTerminals()
         scheduleSave()
@@ -796,8 +534,39 @@ extension AppDelegate: TerminalWindowDelegate, TerminalSurfaceViewDelegate {
     }
 
     func surfaceDidFocus(_ surface: TerminalSurfaceView) {
-        notifications.clear(for: surface.id)
         window(containing: surface)?.surfaceDidFocus(surface)
-        markSeenIfInView(surface)
+        agents.terminalDidFocus(surface.id)
+    }
+}
+
+// MARK: - AgentTerminalDirectory
+
+extension AppDelegate: AgentTerminalDirectory {
+    func isOpen(_ terminal: UUID) -> Bool {
+        surface(withID: terminal) != nil
+    }
+
+    func isInView(_ terminal: UUID) -> Bool {
+        guard let (window, surface) = surface(withID: terminal) else { return false }
+        return window.isInView(surface)
+    }
+
+    func names(of terminal: UUID) -> AgentCoordinator.TerminalNames? {
+        guard let (window, surface) = surface(withID: terminal) else { return nil }
+        return .init(workspace: window.store.workspace(containing: surface)?.0.name, title: surface.title, directory: surface.workingDirectory)
+    }
+
+    func reveal(_ terminal: UUID) {
+        guard let (window, surface) = surface(withID: terminal) else { return }
+        window.reveal(surface)
+    }
+
+    func agentsDidChange(in terminal: UUID) {
+        // The agents palette lists every window's terminals.
+        windows.forEach { $0.controller.commandPalette?.updateAgentIndicators() }
+        guard let (window, surface) = surface(withID: terminal),
+            let (workspace, tab) = window.store.workspace(containing: surface)
+        else { return }
+        window.controller.agentsDidChange(in: workspace, tab: tab)
     }
 }

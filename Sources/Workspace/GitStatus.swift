@@ -107,9 +107,11 @@ struct GitRepository: Hashable {
 /// state comes from `git status`, run when FSEvents reports a relevant change
 /// and never more often than the repository's last run allows, so a slow
 /// repository is checked less often.
+@MainActor
 final class GitStatusMonitor {
     var onUpdate: (() -> Void)?
 
+    @MainActor
     private final class Watched {
         let repository: GitRepository
         var branch: String?
@@ -217,7 +219,7 @@ final class GitStatusMonitor {
             let started = Date()
             let status = Self.read(workTree)
             let duration = Date().timeIntervalSince(started)
-            DispatchQueue.main.async {
+            Task { @MainActor in
                 state.isChecking = false
                 self.finishedChecks += 1
                 guard self.isCurrent(state) else { return }
@@ -242,7 +244,7 @@ final class GitStatusMonitor {
 
     /// A check that failed, timed out or could not run says nothing about the
     /// tree, so it keeps what was known instead of showing a dirty tree as clean.
-    static func merge(_ known: Known, _ result: GitStatus?) -> Known {
+    nonisolated static func merge(_ known: Known, _ result: GitStatus?) -> Known {
         guard let result else { return known }
         return Known(isDirty: result.isDirty, gitBranch: result.branch)
     }
@@ -250,11 +252,11 @@ final class GitStatusMonitor {
     /// How long to wait before the next check. A typical repository answers
     /// in milliseconds and is checked at most once a second while files
     /// change; one that takes longer waits ten times as long as it took.
-    static func delay(after duration: TimeInterval) -> TimeInterval {
+    nonisolated static func delay(after duration: TimeInterval) -> TimeInterval {
         min(max(1, duration * 10), 60)
     }
 
-    static let timeout: TimeInterval = 2
+    nonisolated static let timeout: TimeInterval = 2
 
     /// Reads a directory's status without running anything the repository
     /// configures. Flow runs this for any directory a terminal reports, and a
@@ -264,7 +266,7 @@ final class GitStatusMonitor {
     /// submodules, whose config is not checked, are not entered. Filters are
     /// also marked optional, or a required one, as git-lfs sets, would fail
     /// every status. When the config cannot be read, nothing is run.
-    static func read(_ directory: String) -> GitStatus? {
+    nonisolated static func read(_ directory: String) -> GitStatus? {
         guard let keys = git(["-C", directory, "config", "--list", "--null", "--name-only"]) else { return nil }
         let arguments = [
             "-C", directory, "--no-optional-locks", "-c", "core.fsmonitor=false",
@@ -283,7 +285,7 @@ final class GitStatusMonitor {
     /// Settings that switch off every filter named in `keys`. A filter name can
     /// contain `=`, which `-c` would split on, so these are passed in the
     /// environment, where git keeps keys and values apart.
-    static func filterOverrides(_ keys: [String]) -> [(key: String, value: String)] {
+    nonisolated static func filterOverrides(_ keys: [String]) -> [(key: String, value: String)] {
         var names: [String] = []
         for key in keys where key.hasPrefix("filter.") {
             for suffix in [".clean", ".process"] where key.hasSuffix(suffix) {
@@ -301,22 +303,22 @@ final class GitStatusMonitor {
     /// only when the selected developer directory has git, otherwise
     /// Homebrew's git; with neither, only the branch is shown, and git is
     /// looked for again a minute later, in case it was installed since.
-    private static let gitLookup = ExecutableLookup(interval: 60) {
+    private nonisolated static let gitLookup = ExecutableLookup(interval: 60) {
         findGit(
             developerDirectory: output(of: "/usr/bin/xcode-select", ["-p"])?.trimmingCharacters(in: .whitespacesAndNewlines),
             isExecutable: FileManager.default.isExecutableFile(atPath:))
     }
 
-    static var executable: String? { gitLookup.path }
+    nonisolated static var executable: String? { gitLookup.path }
 
-    static func findGit(developerDirectory: String?, isExecutable: (String) -> Bool) -> String? {
+    nonisolated static func findGit(developerDirectory: String?, isExecutable: (String) -> Bool) -> String? {
         if let developerDirectory, isExecutable(developerDirectory + "/usr/bin/git") {
             return "/usr/bin/git"
         }
         return ["/opt/homebrew/bin/git", "/usr/local/bin/git"].first(where: isExecutable)
     }
 
-    private static func git(_ arguments: [String], config: [(key: String, value: String)] = [], consume: ((Data) -> Void)? = nil) -> String? {
+    private nonisolated static func git(_ arguments: [String], config: [(key: String, value: String)] = [], consume: ((Data) -> Void)? = nil) -> String? {
         var environment = ProcessInfo.processInfo.environment
         environment["GIT_CONFIG_COUNT"] = String(config.count)
         for (index, setting) in config.enumerated() {
@@ -330,7 +332,7 @@ final class GitStatusMonitor {
     /// timeout is sent SIGTERM, then SIGKILL half a second later, and counts
     /// as failed. Reading stops then too, even when something the run started
     /// in the background still holds its output open.
-    static func output(
+    nonisolated static func output(
         of executable: String, _ arguments: [String], environment: [String: String]? = nil, timeout: TimeInterval = timeout,
         consume: ((Data) -> Void)? = nil
     ) -> String? {
@@ -400,17 +402,18 @@ final class GitStatusMonitor {
         return String(data: data, encoding: .utf8)
     }
 
-    private static let killDelay: TimeInterval = 0.5
+    private nonisolated static let killDelay: TimeInterval = 0.5
 
-    private static func stop(_ process: Process, signal: Int32) {
+    private nonisolated static func stop(_ process: Process, signal: Int32) {
         guard process.isRunning else { return }
         kill(process.processIdentifier, signal)
     }
 }
 
 /// Finds an executable that may appear while Flow runs: an answer is kept,
-/// and a miss is tried again once `interval` has passed.
-final class ExecutableLookup {
+/// and a miss is tried again once `interval` has passed. Safe to use from
+/// any thread, under its lock.
+final class ExecutableLookup: @unchecked Sendable {
     private let interval: TimeInterval
     private let now: () -> Date
     private let resolve: () -> String?

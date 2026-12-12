@@ -13,7 +13,9 @@ final class TerminalWindowNavigationTests: XCTestCase {
         try (preserveZoom ? "split-preserve-zoom = navigation\n" : "").write(to: file, atomically: true, encoding: .utf8)
         let config = try GhosttyConfig(file: file)
         autoreleasepool {
-            let window = TerminalWindow(frame: nil, config: { config })
+            let window = TerminalWindow(frame: nil, config: { config }) { id, _, _, _ in
+                TerminalSurfaceView(runtime: runtime, id: id, startImmediately: false)
+            }
             defer { window.window?.close() }
             let panes = (0..<4).map { _ in TerminalSurfaceView(runtime: runtime, startImmediately: false) }
             let tab = TabModel(leaf: panes[0])

@@ -109,8 +109,8 @@ final class MainWindowController: NSWindowController {
     }
 
     /// Re-reads the store and updates the sidebar, tab strip, and window title.
-    func refresh(isPreview: Bool = false) {
-        sidebar.reload(isPreview: isPreview)
+    func refresh() {
+        sidebar.reload()
         terminalArea.show(store.selected)
         updateWindowTitle()
     }

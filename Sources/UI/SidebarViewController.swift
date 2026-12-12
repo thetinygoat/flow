@@ -116,15 +116,8 @@ final class SidebarViewController: NSViewController, NSTableViewDataSource, NSTa
         }
     }
 
-    /// A preview keeps watching the repositories it moved away from, as the
-    /// palette puts them back when it closes.
-    func reload(isPreview: Bool = false) {
-        let directories = store.workspaces.compactMap { $0.selectedTab?.focusedSurface.workingDirectory }
-        if isPreview {
-            git.include(directories)
-        } else {
-            git.watch(directories)
-        }
+    func reload() {
+        git.watch(store.workspaces.compactMap { $0.selectedTab?.focusedSurface.workingDirectory })
         reloadRows()
     }
 

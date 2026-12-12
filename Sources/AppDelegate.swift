@@ -149,20 +149,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             guard NSApp.isActive else { return }
             self?.telemetry.recordActivity()
         }
-        // A menu command acts on where the palette was opened, not on a place
-        // it is only previewing, so the palette is cancelled first. Editing
-        // commands belong to its search field, and the palette's own
-        // shortcuts step through it.
+        // A menu command is for the terminal, so the palette is cancelled
+        // first. Editing commands belong to its search field, and the
+        // palette's own shortcuts step through it.
         NotificationCenter.default.addObserver(forName: NSMenu.willSendActionNotification, object: nil, queue: nil) { [weak self] notification in
             guard let action = (notification.userInfo?["MenuItem"] as? NSMenuItem)?.action,
                   !Self.actionsKeepingThePalette.contains(action) else { return }
-            MainActor.assumeIsolated {
-                self?.keyWindow?.controller.commandPalette?.cancel()
-            }
-        }
-        // The menus would otherwise list the previewed workspace's tabs,
-        // while their commands act on where the palette was opened.
-        NotificationCenter.default.addObserver(forName: NSMenu.didBeginTrackingNotification, object: NSApp.mainMenu, queue: nil) { [weak self] _ in
             MainActor.assumeIsolated {
                 self?.keyWindow?.controller.commandPalette?.cancel()
             }
@@ -404,8 +396,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// A window changing its own terminals cancels its palette first, but
     /// the agents palette lists every window's, whose tabs and panes can
     /// close or move meanwhile. Only the changed window's items are made
-    /// again: a palette's own window shows previews, which would otherwise
-    /// rename its rows.
+    /// again.
     private func updatePaletteItems(after window: TerminalWindow) {
         let palettes = windows.compactMap(\.controller.commandPalette)
         guard !palettes.isEmpty else { return }
@@ -626,18 +617,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             target: self,
             selectWorkspace: #selector(selectWorkspace(_:)),
             selectTab: #selector(selectTab(_:)))
-        // From where the user is rather than a place the command palette
-        // previews: a tab's shortcut can be pressed during a preview, and is
-        // matched against these items before the palette is cancelled.
         workspaceMenu.contents = { [weak self] in
             guard let window = self?.keyWindow else { return nil }
             let workspaces = window.store.workspaces
-            let places = window.places
-            let tabs = places.selected?.tabs ?? []
-            let selectedTab = places.selected.flatMap(places.selectedTab)
+            let selected = window.store.selected
+            let tabs = selected?.tabs ?? []
             return WorkspaceMenu.Contents(
-                workspaces: .init(names: workspaces.map(\.name), selected: workspaces.firstIndex { $0 === places.selected }),
-                tabs: .init(names: tabs.map(\.title), selected: tabs.firstIndex { $0 === selectedTab }))
+                workspaces: .init(names: workspaces.map(\.name), selected: workspaces.firstIndex { $0 === selected }),
+                tabs: .init(names: tabs.map(\.title), selected: tabs.firstIndex { $0 === selected?.selectedTab }))
         }
         mainMenu.addItem(submenu: workspaceMenu.menu, title: "Workspace")
 

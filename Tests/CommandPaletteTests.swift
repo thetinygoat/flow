@@ -407,50 +407,42 @@ final class CommandPaletteViewTests: XCTestCase {
         items[1].title = "api"
         let (current, api) = (items[0], items[1])
         let palette = CommandPaletteView(.places, items: items, current: current.terminal, agentIndicator: { _ in nil })
-        var selected: [UUID?] = []
-        palette.onPreview = { selected.append($0?.terminal) }
         try type("api", in: palette)
-        XCTAssertEqual(selected, [nil], "typing shows where the palette was opened")
-        palette.selectNext()
-        XCTAssertEqual(selected, [nil, current.terminal], "the terminal in view matches too, but less well")
-        try type("ap", in: palette)
-        XCTAssertEqual(selected, [nil, current.terminal, nil])
+        XCTAssertEqual(palette.selectedTerminal, api.terminal, "the terminal in view matches too, but less well")
+        try type("", in: palette)
+        XCTAssertEqual(palette.selectedTerminal, current.terminal)
     }
 
     func testStartsOnTheTerminalInViewSoSteppingOnceGoesToTheNext() {
         let items = items(3)
         let palette = CommandPaletteView(.agents, items: items, current: items[0].terminal, agentIndicator: { _ in nil })
-        var selected: [UUID?] = []
-        palette.onPreview = { selected.append($0?.terminal) }
+        XCTAssertEqual(palette.selectedTerminal, items[0].terminal)
         palette.selectNext()
-        XCTAssertEqual(selected, [items[1].terminal])
+        XCTAssertEqual(palette.selectedTerminal, items[1].terminal)
     }
 
     func testStartsOnNothingWhenTheTerminalInViewIsNotListed() {
         let items = items(3)
         let palette = CommandPaletteView(.agents, items: items, current: UUID(), agentIndicator: { _ in nil })
-        var selected: [UUID?] = []
-        palette.onPreview = { selected.append($0?.terminal) }
+        XCTAssertNil(palette.selectedTerminal)
         palette.selectNext()
-        XCTAssertEqual(selected, [items[0].terminal])
+        XCTAssertEqual(palette.selectedTerminal, items[0].terminal)
     }
 
     func testItemsFollowOtherWindowsWithoutMovingTheSelection() {
         let items = items(3)
         var current = Dictionary(uniqueKeysWithValues: items.map { ($0.terminal, $0) })
         let palette = CommandPaletteView(.places, items: items, current: items[0].terminal, agentIndicator: { _ in nil })
-        var selected: [UUID?] = []
-        palette.onPreview = { selected.append($0?.terminal) }
         palette.selectNext()
-        XCTAssertEqual(selected, [items[1].terminal])
+        XCTAssertEqual(palette.selectedTerminal, items[1].terminal)
 
         current[items[2].terminal] = nil
         current[items[1].terminal]?.location = "Tab 1"
         palette.updateItems { current[$0.terminal] }
-        XCTAssertEqual(selected, [items[1].terminal], "still on its item, so nothing new to preview")
+        XCTAssertEqual(palette.selectedTerminal, items[1].terminal, "still on its item")
 
         current[items[1].terminal] = nil
         palette.updateItems { current[$0.terminal] }
-        XCTAssertEqual(selected, [items[1].terminal, items[0].terminal], "back on the terminal in view")
+        XCTAssertEqual(palette.selectedTerminal, items[0].terminal, "back on the terminal in view")
     }
 }

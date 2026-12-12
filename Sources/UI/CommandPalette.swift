@@ -130,7 +130,7 @@ enum CommandPalette {
     static func positions<Leaf>(in root: PaneNode<Leaf>) -> [String] {
         var names: [String] = []
         func visit(_ node: PaneNode<Leaf>, vertical: String?, horizontal: String?) {
-            guard let first = node.first, let second = node.second else {
+            guard let (first, second) = node.children else {
                 let name = [vertical, horizontal].compactMap { $0 }.joined(separator: " ")
                 return names.append(name.prefix(1).uppercased() + name.dropFirst())
             }

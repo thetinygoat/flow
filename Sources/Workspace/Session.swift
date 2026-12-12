@@ -31,12 +31,11 @@ struct Session: Codable, Equatable {
         case split(axis: SplitAxis, ratio: Double, first: Layout, second: Layout)
 
         init<Leaf>(node: PaneNode<Leaf>) {
-            if let leaf = node.leaf {
+            switch node.content {
+            case .leaf(let leaf):
                 self = .terminal(id: leaf.id, workingDirectory: leaf.workingDirectory)
-            } else {
-                self = .split(
-                    axis: node.axis ?? .horizontal, ratio: node.ratio,
-                    first: Layout(node: node.first!), second: Layout(node: node.second!))
+            case .split(let axis, let first, let second):
+                self = .split(axis: axis, ratio: node.ratio, first: Layout(node: first), second: Layout(node: second))
             }
         }
 

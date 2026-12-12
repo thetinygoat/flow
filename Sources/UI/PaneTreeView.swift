@@ -117,18 +117,20 @@ final class PaneTreeView: NSView {
     }
 
     private func build(_ pane: Pane) -> NSView {
-        if let surface = pane.surface {
+        switch pane.content {
+        case .leaf(let surface):
             return card(for: surface)
+        case .split(_, let first, let second):
+            let split = PaneSplitView(pane: pane)
+            split.onResize = { [weak self] in
+                guard let self else { return }
+                self.delegate?.paneTreeDidResizeSplit(self)
+            }
+            splitViews[ObjectIdentifier(pane)] = split
+            split.addArrangedSubview(build(first))
+            split.addArrangedSubview(build(second))
+            return split
         }
-        let split = PaneSplitView(pane: pane)
-        split.onResize = { [weak self] in
-            guard let self else { return }
-            self.delegate?.paneTreeDidResizeSplit(self)
-        }
-        splitViews[ObjectIdentifier(pane)] = split
-        split.addArrangedSubview(build(pane.first!))
-        split.addArrangedSubview(build(pane.second!))
-        return split
     }
 
     /// Where the divider may go: each pane keeps 80 points while there is
@@ -154,7 +156,7 @@ final class PaneTreeView: NSView {
         let horizontal = direction == .left || direction == .right
         let towardSecond = direction == .right || direction == .down
         while let parent = child.parent {
-            if (parent.axis == .horizontal) == horizontal, (child === parent.first) == towardSecond,
+            if (parent.axis == .horizontal) == horizontal, (child === parent.children?.first) == towardSecond,
                 let split = splitViews[ObjectIdentifier(parent)]
             {
                 split.setPosition((split.dividerPosition + (towardSecond ? amount : -amount)).rounded(), ofDividerAt: 0)
@@ -239,10 +241,9 @@ private final class PaneSplitView: NSSplitView {
             guard !owner.isApplyingRatio, owner.available > 0,
                 owner.dividerPosition != PaneTreeView.splitSizes(length: owner.length, ratio: owner.pane.ratio).first
             else { return }
-            let ratio = owner.dividerPosition / owner.available
-            guard ratio != owner.pane.ratio else { return }
-            owner.pane.ratio = ratio
-            owner.onResize()
+            let before = owner.pane.ratio
+            owner.pane.setRatio(owner.dividerPosition / owner.available)
+            if owner.pane.ratio != before { owner.onResize() }
         }
 
         func splitView(_ splitView: NSSplitView, constrainSplitPosition proposedPosition: CGFloat, ofSubviewAt dividerIndex: Int) -> CGFloat {

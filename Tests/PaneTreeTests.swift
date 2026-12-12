@@ -7,9 +7,9 @@ final class PaneTreeTests: XCTestCase {
         tree.split(a, direction: .right, with: b)
 
         XCTAssertEqual(tree.root.axis, .horizontal)
-        XCTAssertTrue(tree.root.first?.leaf === a)
-        XCTAssertTrue(tree.root.second?.leaf === b)
-        XCTAssertTrue(tree.root.first?.parent === tree.root)
+        XCTAssertTrue(tree.root.children?.first.leaf === a)
+        XCTAssertTrue(tree.root.children?.second.leaf === b)
+        XCTAssertTrue(tree.root.children?.first.parent === tree.root)
         XCTAssertEqual(tree.leaves.map(\.title), ["a", "b"])
     }
 
@@ -43,8 +43,8 @@ final class PaneTreeTests: XCTestCase {
         let next = tree.remove(b)
         XCTAssertTrue(next === c)
         XCTAssertEqual(tree.leaves.map(\.title), ["a", "c"])
-        XCTAssertTrue(tree.root.second?.leaf === c)
-        XCTAssertTrue(tree.root.second?.parent === tree.root)
+        XCTAssertTrue(tree.root.children?.second.leaf === c)
+        XCTAssertTrue(tree.root.children?.second.parent === tree.root)
     }
 
     func testRemoveNestedSplitReparentsChildren() {
@@ -55,10 +55,31 @@ final class PaneTreeTests: XCTestCase {
 
         _ = tree.remove(a)
         XCTAssertEqual(tree.root.axis, .vertical)
-        XCTAssertTrue(tree.root.first?.leaf === b)
-        XCTAssertTrue(tree.root.second?.leaf === c)
-        XCTAssertTrue(tree.root.first?.parent === tree.root)
-        XCTAssertTrue(tree.root.second?.parent === tree.root)
+        XCTAssertTrue(tree.root.children?.first.leaf === b)
+        XCTAssertTrue(tree.root.children?.second.leaf === c)
+        XCTAssertTrue(tree.root.children?.first.parent === tree.root)
+        XCTAssertTrue(tree.root.children?.second.parent === tree.root)
+    }
+
+    func testSplitThenRemoveLeavesASingleLeaf() {
+        let a = FakeLeaf("a"), b = FakeLeaf("b")
+        let tree = TestTree(leaf: a)
+        tree.split(a, direction: .down, with: b)
+        _ = tree.remove(b)
+        XCTAssertTrue(tree.root.leaf === a)
+        XCTAssertNil(tree.root.axis)
+        XCTAssertNil(tree.root.children)
+        XCTAssertNil(tree.node(for: b))
+    }
+
+    func testRatiosStayClearOfTheEdges() {
+        let a = FakeLeaf("a")
+        let tree = TestTree(leaf: a)
+        tree.split(a, direction: .right, with: FakeLeaf("b"))
+        for (value, expected) in [(0.0, 0.05), (-3, 0.05), (1, 0.95), (7, 0.95), (.nan, 0.5), (.infinity, 0.5), (0.3, 0.3)] as [(CGFloat, CGFloat)] {
+            tree.root.setRatio(value)
+            XCTAssertEqual(tree.root.ratio, expected, "\(value)")
+        }
     }
 
     func testRemoveLastLeafReturnsNil() {
@@ -73,12 +94,12 @@ final class PaneTreeTests: XCTestCase {
         let tree = TestTree(leaf: a)
         tree.split(a, direction: .right, with: b)
         tree.split(b, direction: .down, with: c)
-        tree.root.ratio = 0.2
-        tree.root.second?.ratio = 0.9
+        tree.root.setRatio(0.2)
+        tree.root.children?.second.setRatio(0.9)
 
         tree.equalize()
         XCTAssertEqual(tree.root.ratio, 0.5)
-        XCTAssertEqual(tree.root.second?.ratio, 0.5)
+        XCTAssertEqual(tree.root.children?.second.ratio, 0.5)
     }
 
     func testPreviousAndNextWrapAround() {

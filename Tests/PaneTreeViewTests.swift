@@ -18,7 +18,7 @@ final class PaneTreeViewTests: XCTestCase, @preconcurrency PaneTreeViewDelegate 
             let right = TerminalSurfaceView(runtime: runtime, startImmediately: false)
             let tree = PaneTree(leaf: left)
             tree.split(left, direction: .right, with: right)
-            tree.root.ratio = 0.37
+            tree.root.setRatio(0.37)
             let window = NSWindow(
                 contentRect: NSRect(x: 0, y: 0, width: 800, height: 600), styleMask: [.titled], backing: .buffered, defer: false)
             window.isReleasedWhenClosed = false

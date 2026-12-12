@@ -84,7 +84,7 @@ final class SessionTests: XCTestCase {
         let tab = TestTab(leaf: a)
         tab.panes.split(a, direction: .right, with: b)
         tab.panes.split(b, direction: .down, with: c)
-        tab.panes.root.ratio = 0.3
+        tab.panes.root.setRatio(0.3)
         first.add(tab)
         first.add(TestTab(leaf: FakeLeaf(workingDirectory: "/d")))
         first.select(tab)
@@ -108,7 +108,7 @@ final class SessionTests: XCTestCase {
         XCTAssertTrue(restored.workspaces[0].selectedTab === restoredTab)
         XCTAssertEqual(restoredTab.panes.leaves.map(\.workingDirectory), ["/a", "/b", "/c"])
         XCTAssertEqual(restoredTab.panes.root.ratio, 0.3)
-        XCTAssertEqual(restoredTab.panes.root.second?.axis, .vertical)
+        XCTAssertEqual(restoredTab.panes.root.children?.second.axis, .vertical)
         XCTAssertTrue(restoredTab.focusedLeaf === restoredTab.panes.leaves[0])
     }
 
@@ -210,6 +210,16 @@ final class SessionTests: XCTestCase {
 
     func testMissingFileLoadsNil() {
         XCTAssertNil(Session.load(from: URL(fileURLWithPath: "/nonexistent/session.json")))
+    }
+
+    func testRestoredRatiosAreKeptClearOfTheEdges() {
+        for (saved, expected) in [(0.0, 0.05), (7, 0.95), (.nan, 0.5)] as [(Double, CGFloat)] {
+            let layout = Session.Layout.split(
+                axis: .horizontal, ratio: saved,
+                first: .terminal(id: UUID(), workingDirectory: nil), second: .terminal(id: UUID(), workingDirectory: nil))
+            let node: PaneNode<FakeLeaf> = layout.makeNode { id, _ in FakeLeaf("t", id: id) }
+            XCTAssertEqual(node.ratio, expected, "\(saved)")
+        }
     }
 
     func testAnUnreadableFileIsKeptBesideItBeforeItIsReplaced() throws {

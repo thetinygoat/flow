@@ -31,24 +31,63 @@ enum ResizeDirection {
 /// A node in a tab's split layout: either one terminal, or two child panes
 /// divided along an axis.
 final class PaneNode<Leaf: PaneLeaf> {
-    var leaf: Leaf?
-    var axis: SplitAxis?
-    var first: PaneNode?
-    var second: PaneNode?
-    var ratio: CGFloat = 0.5
-    weak var parent: PaneNode?
+    enum Content {
+        case leaf(Leaf)
+        case split(axis: SplitAxis, first: PaneNode, second: PaneNode)
+    }
+
+    private(set) var content: Content
+    /// The first child's share of the room, kept clear of the edges so
+    /// neither pane disappears.
+    private(set) var ratio: CGFloat
+    fileprivate(set) weak var parent: PaneNode?
+
+    static var ratios: ClosedRange<CGFloat> { 0.05...0.95 }
+
+    static func clamped(_ ratio: CGFloat) -> CGFloat {
+        ratio.isFinite ? min(max(ratio, ratios.lowerBound), ratios.upperBound) : 0.5
+    }
 
     init(leaf: Leaf) {
-        self.leaf = leaf
+        content = .leaf(leaf)
+        ratio = 0.5
     }
 
     init(axis: SplitAxis, first: PaneNode, second: PaneNode, ratio: CGFloat) {
-        self.axis = axis
-        self.first = first
-        self.second = second
-        self.ratio = ratio
+        content = .split(axis: axis, first: first, second: second)
+        self.ratio = Self.clamped(ratio)
         first.parent = self
         second.parent = self
+    }
+
+    var leaf: Leaf? {
+        guard case .leaf(let leaf) = content else { return nil }
+        return leaf
+    }
+
+    var axis: SplitAxis? {
+        guard case .split(let axis, _, _) = content else { return nil }
+        return axis
+    }
+
+    var children: (first: PaneNode, second: PaneNode)? {
+        guard case .split(_, let first, let second) = content else { return nil }
+        return (first, second)
+    }
+
+    func setRatio(_ value: CGFloat) {
+        ratio = Self.clamped(value)
+    }
+
+    /// Takes the place of what `content` held, as when a pane is split or
+    /// takes over its removed sibling's place.
+    fileprivate func replace(with content: Content, ratio: CGFloat) {
+        self.content = content
+        self.ratio = Self.clamped(ratio)
+        if let (first, second) = children {
+            first.parent = self
+            second.parent = self
+        }
     }
 
     var leaves: [Leaf] {
@@ -58,17 +97,20 @@ final class PaneNode<Leaf: PaneLeaf> {
     }
 
     private func appendLeaves(to result: inout [Leaf]) {
-        if let leaf {
+        switch content {
+        case .leaf(let leaf):
             result.append(leaf)
-        } else {
-            first?.appendLeaves(to: &result)
-            second?.appendLeaves(to: &result)
+        case .split(_, let first, let second):
+            first.appendLeaves(to: &result)
+            second.appendLeaves(to: &result)
         }
     }
 
     func node(for leaf: Leaf) -> PaneNode? {
-        if self.leaf === leaf { return self }
-        return first?.node(for: leaf) ?? second?.node(for: leaf)
+        switch content {
+        case .leaf(let own): own === leaf ? self : nil
+        case .split(_, let first, let second): first.node(for: leaf) ?? second.node(for: leaf)
+        }
     }
 }
 
@@ -105,16 +147,14 @@ final class PaneTreeModel<Leaf: PaneLeaf> {
         guard let node = root.node(for: leaf) else { return }
         let existing = PaneNode(leaf: leaf)
         let added = PaneNode(leaf: newLeaf)
-        node.leaf = nil
-        node.ratio = 0.5
-        switch direction {
-        case .right: (node.axis, node.first, node.second) = (.horizontal, existing, added)
-        case .left: (node.axis, node.first, node.second) = (.horizontal, added, existing)
-        case .down: (node.axis, node.first, node.second) = (.vertical, existing, added)
-        case .up: (node.axis, node.first, node.second) = (.vertical, added, existing)
-        }
-        existing.parent = node
-        added.parent = node
+        let content: PaneNode<Leaf>.Content =
+            switch direction {
+            case .right: .split(axis: .horizontal, first: existing, second: added)
+            case .left: .split(axis: .horizontal, first: added, second: existing)
+            case .down: .split(axis: .vertical, first: existing, second: added)
+            case .up: .split(axis: .vertical, first: added, second: existing)
+            }
+        node.replace(with: content, ratio: 0.5)
         zoomed = nil
         version += 1
     }
@@ -122,17 +162,10 @@ final class PaneTreeModel<Leaf: PaneLeaf> {
     /// Removes a terminal from the layout. Returns the terminal that should take
     /// focus next, or nil when the removed one was the last.
     func remove(_ leaf: Leaf) -> Leaf? {
-        guard let node = root.node(for: leaf), let parent = node.parent,
-            let first = parent.first, let second = parent.second
-        else { return nil }
+        guard let node = root.node(for: leaf), let parent = node.parent, let (first, second) = parent.children else { return nil }
         let sibling = node === first ? second : first
-        parent.leaf = sibling.leaf
-        parent.axis = sibling.axis
-        parent.first = sibling.first
-        parent.second = sibling.second
-        parent.ratio = sibling.ratio
-        parent.first?.parent = parent
-        parent.second?.parent = parent
+        parent.replace(with: sibling.content, ratio: sibling.ratio)
+        node.parent = nil
         zoomed = nil
         version += 1
         return parent.leaves.first
@@ -158,9 +191,10 @@ final class PaneTreeModel<Leaf: PaneLeaf> {
 
     func equalize() {
         func visit(_ node: PaneNode<Leaf>) {
-            node.ratio = 0.5
-            node.first.map(visit)
-            node.second.map(visit)
+            node.setRatio(0.5)
+            guard let (first, second) = node.children else { return }
+            visit(first)
+            visit(second)
         }
         visit(root)
         zoomed = nil

@@ -124,6 +124,14 @@ final class PaneTreeView: NSView {
         return split
     }
 
+    /// Where the divider may go: each pane keeps 80 points while there is
+    /// room for both, and an even share of what there is when there is not.
+    static func dividerRange(available: CGFloat) -> ClosedRange<CGFloat> {
+        let available = max(0, available)
+        let minimum = min(80, (available / 2).rounded(.down))
+        return minimum...(available - minimum)
+    }
+
     /// How a split of the given length is shared by its two panes once the
     /// gap is taken out, in whole points so every card edge and hairline lands
     /// on a device pixel. The first pane takes the rounding.
@@ -227,11 +235,11 @@ private final class PaneSplitView: NSSplitView {
         }
 
         func splitView(_ splitView: NSSplitView, constrainMinCoordinate proposedMinimumPosition: CGFloat, ofSubviewAt dividerIndex: Int) -> CGFloat {
-            80
+            PaneTreeView.dividerRange(available: owner.available).lowerBound
         }
 
         func splitView(_ splitView: NSSplitView, constrainMaxCoordinate proposedMaximumPosition: CGFloat, ofSubviewAt dividerIndex: Int) -> CGFloat {
-            owner.available - 80
+            PaneTreeView.dividerRange(available: owner.available).upperBound
         }
     }
 }

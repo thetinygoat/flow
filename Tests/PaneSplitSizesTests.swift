@@ -39,4 +39,11 @@ final class PaneSplitSizesTests: XCTestCase {
         }
         XCTAssertEqual(innermost.first + PaneTreeView.gap + innermost.second, inner.first)
     }
+
+    func testDividerRangeIsNeverEmptyOrNegative() {
+        XCTAssertEqual(PaneTreeView.dividerRange(available: 300), 80...220)
+        XCTAssertEqual(PaneTreeView.dividerRange(available: 100), 50...50)
+        XCTAssertEqual(PaneTreeView.dividerRange(available: 0), 0...0)
+        XCTAssertEqual(PaneTreeView.dividerRange(available: 161), 80...81)
+    }
 }

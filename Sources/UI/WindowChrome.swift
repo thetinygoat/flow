@@ -6,8 +6,9 @@ import AppKit
 enum WindowChrome {
     /// The window draws its own border inside its frame. What sits against
     /// the window's edge keeps a gap clear of that border rather than of the
-    /// frame, or it looks closer to the edge than to its neighbours.
-    static let borderWidth: CGFloat = 1
+    /// frame, or it looks closer to the edge than to its neighbours. The
+    /// border fades out over half a point more than its own width.
+    static let borderWidth: CGFloat = 1.5
     static let margin = PaneTreeView.gap + borderWidth
     static let rowHeight = 2 * (margin + PaneCardView.headerHeight / 2)
     /// Where the close button starts: as far from the window's edge as the

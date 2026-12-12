@@ -12,7 +12,7 @@ protocol PaneTreeViewDelegate: AnyObject {
 final class PaneTreeView: NSView {
     /// Between neighbouring panes, where the divider is, and between the
     /// panes and the sidebar. At the window's edges it is a margin instead.
-    static let gap: CGFloat = 6
+    static let gap: CGFloat = 5
     weak var delegate: PaneTreeViewDelegate?
     var colors: WindowColors? {
         didSet { cards.values.forEach { $0.colors = colors } }

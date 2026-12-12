@@ -373,6 +373,7 @@ final class TerminalWindow: NSObject, NSWindowDelegate {
     }
 
     func windowWillClose(_ notification: Notification) {
+        repositories.onUpdate = nil
         repositories.watch([])
         delegate?.terminalWindowWillClose(self)
     }

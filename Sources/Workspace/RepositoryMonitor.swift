@@ -1,13 +1,15 @@
 import Foundation
 
 /// The repositories behind the terminals' directories, for every window at
-/// once. Directories are looked up on a queue of their own and the answers
-/// kept, so the windows ask without waiting: an unknown directory answers
-/// with its folder name and no status until its lookup comes back. The
-/// branch is read from HEAD as soon as it changes; the dirty state comes from
-/// `git status`, run when FSEvents reports a relevant change and never more
-/// often than the repository's last run allows. Windows on one repository
-/// share its watcher and its `git status` runs.
+/// once. Directories are looked up off the main thread and the answers kept,
+/// so the windows ask without waiting: an unknown directory answers with its
+/// folder name and no status until its lookup comes back. Lookups and checks
+/// don't wait for each other, so one on a stalled disk holds up no other. The
+/// branch is read from HEAD when watching starts and whenever HEAD changes;
+/// the dirty state comes from `git status`, run when FSEvents reports a
+/// relevant change and never more often than the repository's last run
+/// allows. Windows on one repository share its watcher and its `git status`
+/// runs.
 @MainActor
 final class RepositoryMonitor {
     /// One window's part: the directories it shows, and what it does when
@@ -38,8 +40,9 @@ final class RepositoryMonitor {
         }
 
         /// A terminal changed directory, which can follow a `git init` or a
-        /// deleted repository, so the directories in use are looked up again.
-        /// The answers known so far stand until the new ones come back.
+        /// deleted repository, so every directory is looked up again: those in
+        /// use now, the rest when next asked for. The answers known so far
+        /// stand until the new ones come back.
         func directoriesMayHaveChanged() {
             monitor.lookUpAgain()
         }
@@ -56,6 +59,7 @@ final class RepositoryMonitor {
         var needsCheck = false
         var isScheduled = false
         var nextCheck = Date.distantPast
+        var branchReads = 0
 
         init(repository: GitRepository, branch: String?) {
             self.repository = repository
@@ -66,6 +70,7 @@ final class RepositoryMonitor {
     private struct Answer {
         var repository: GitRepository?
         var branch: String?
+        var generation: Int
     }
 
     private let resolve: @Sendable (String) -> GitRepository?
@@ -73,12 +78,16 @@ final class RepositoryMonitor {
     private let clients = NSHashTable<Client>.weakObjects()
     /// By directory; nil for one outside any repository.
     private var answers: [String: Answer] = [:]
-    private var pending: Set<String> = []
+    /// The generation each lookup still out started in.
+    private var pending: [String: Int] = [:]
     /// Asked again while a lookup was still out.
     private var askedAgain: Set<String> = []
+    /// Moves on when a terminal changes directory; answers from before then
+    /// are looked up again.
+    private var generation = 0
     private var watched: [GitRepository: Watched] = [:]
-    private let lookups = DispatchQueue(label: "dev.thetinygoat.flow.git-lookup", qos: .userInitiated)
-    private let checks = DispatchQueue(label: "dev.thetinygoat.flow.git", qos: .utility)
+    private let lookups = DispatchQueue(label: "dev.thetinygoat.flow.git-lookup", qos: .userInitiated, attributes: .concurrent)
+    private let checks = DispatchQueue(label: "dev.thetinygoat.flow.git", qos: .utility, attributes: .concurrent)
     private(set) var finishedChecks = 0
     private(set) var finishedLookups = 0
 
@@ -97,13 +106,13 @@ final class RepositoryMonitor {
     /// keeps its name in a subdirectory. A repository at home holds dotfiles
     /// rather than a project, so it names nothing.
     func name(for directory: String) -> String {
-        lookUpIfUnknown(directory)
+        lookUpIfStale(directory)
         guard let repository = repository(for: directory), repository.workTree != home else { return directory.folderName }
         return (repository.workTree as NSString).lastPathComponent
     }
 
     func status(for directory: String) -> GitStatus? {
-        lookUpIfUnknown(directory)
+        lookUpIfStale(directory)
         guard let repository = repository(for: directory), let state = watched[repository],
             let branch = state.branch ?? state.gitBranch
         else { return nil }
@@ -125,10 +134,19 @@ final class RepositoryMonitor {
         clients.allObjects.reduce(into: []) { $0.formUnion($1.directories) }
     }
 
+    /// A directory still being looked up may be a repository of its own, so
+    /// it shares the watcher of one holding it but starts none.
     private func update() {
         let inUse = directoriesInUse
-        inUse.forEach(lookUpIfUnknown)
-        let repositories = Set(inUse.compactMap(repository(for:)))
+        inUse.forEach(lookUpIfStale)
+        var repositories = Set<GitRepository>()
+        for directory in inUse {
+            if let answer = answers[directory] {
+                answer.repository.map { _ = repositories.insert($0) }
+            } else if let holding = repository(for: directory), watched[holding] != nil {
+                repositories.insert(holding)
+            }
+        }
         for repository in repositories where watched[repository] == nil {
             startWatching(repository)
         }
@@ -137,43 +155,43 @@ final class RepositoryMonitor {
         }
     }
 
-    private func lookUpIfUnknown(_ directory: String) {
-        guard answers[directory] == nil, !pending.contains(directory) else { return }
+    private func lookUpIfStale(_ directory: String) {
+        if let started = pending[directory] {
+            if started < generation { askedAgain.insert(directory) }
+            return
+        }
+        guard answers[directory]?.generation != generation else { return }
         lookUp(directory)
     }
 
     private func lookUpAgain() {
-        for directory in directoriesInUse {
-            if pending.contains(directory) {
-                askedAgain.insert(directory)
-            } else {
-                lookUp(directory)
-            }
-        }
+        generation += 1
+        directoriesInUse.forEach(lookUpIfStale)
     }
 
     private func lookUp(_ directory: String) {
-        pending.insert(directory)
-        let resolve = resolve
+        pending[directory] = generation
+        let resolve = resolve, generation = generation
         lookups.async { [weak self] in
             let repository = resolve(directory)
-            let answer = Answer(repository: repository, branch: repository?.branch)
+            let answer = Answer(repository: repository, branch: repository?.branch, generation: generation)
             Task { @MainActor in self?.found(answer, for: directory) }
         }
     }
 
     private func found(_ answer: Answer, for directory: String) {
-        pending.remove(directory)
+        pending.removeValue(forKey: directory)
         finishedLookups += 1
-        let before = repository(for: directory)
+        var changed = repository(for: directory) != answer.repository
         answers[directory] = answer
         if let repository = answer.repository, let state = watched[repository], state.branch != answer.branch {
             state.branch = answer.branch
+            changed = true
         }
         if askedAgain.remove(directory) != nil {
             lookUp(directory)
         }
-        guard before != answer.repository else { return }
+        guard changed else { return }
         update()
         notify()
     }
@@ -186,17 +204,20 @@ final class RepositoryMonitor {
         let branch = answers.values.first { $0.repository == repository }?.branch
         let state = Watched(repository: repository, branch: branch)
         // Paths are filtered where they arrive, off the main thread; a build
-        // can report thousands at a time. HEAD is read there too.
+        // can report thousands at a time.
         state.events = FileEvents(paths: repository.watchedPaths()) { [weak self, weak state] paths in
             guard paths.contains(where: repository.isRelevant) else { return }
             let headChanged = paths.contains(repository.gitDir + "/HEAD")
-            let branch = headChanged ? repository.branch : nil
             DispatchQueue.main.async {
                 guard let self, let state, self.isCurrent(state) else { return }
-                self.handle(headChanged: headChanged, branch: branch, in: state)
+                if headChanged { self.readBranch(state) }
+                self.requestCheck(state)
             }
         }
         watched[repository] = state
+        // The known branch may be from before the repository was last
+        // watched, and HEAD may have moved since.
+        readBranch(state)
         requestCheck(state)
     }
 
@@ -204,13 +225,19 @@ final class RepositoryMonitor {
         watched[state.repository] === state
     }
 
-    /// `branch` is what HEAD names, read when it changed.
-    private func handle(headChanged: Bool, branch: String?, in state: Watched) {
-        if headChanged, branch != state.branch {
-            state.branch = branch
-            notify()
+    /// Read off the stream's queue, which stopping a watcher waits for on
+    /// the main thread. Only the latest read counts.
+    private func readBranch(_ state: Watched) {
+        state.branchReads += 1
+        let read = state.branchReads, repository = state.repository
+        lookups.async { [weak self] in
+            let branch = repository.branch
+            Task { @MainActor in
+                guard let self, self.isCurrent(state), state.branchReads == read, state.branch != branch else { return }
+                state.branch = branch
+                self.notify()
+            }
         }
-        requestCheck(state)
     }
 
     private func requestCheck(_ state: Watched) {

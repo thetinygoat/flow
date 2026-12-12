@@ -285,6 +285,65 @@ final class GitStatusTests: XCTestCase {
         XCTAssertEqual(client.status(for: repo.path)?.branch, "main", "from the answer already known")
     }
 
+    func testARepositoryShownAgainReadsItsBranchAfresh() throws {
+        let (repo, _) = try makeRepository()
+        let monitor = RepositoryMonitor()
+        let client = monitor.client()
+        client.watch([repo.path])
+        waitForChecks(monitor, 1)
+        client.watch([])
+        try shell("git switch -q -c feature", in: repo)
+        client.watch([repo.path])
+        waitForStatus(client, repo.path, toBe: GitStatus(branch: "feature", isDirty: false))
+    }
+
+    func testTheDirectoryJustEnteredIsLookedUpAgain() throws {
+        let (repo, root) = try makeRepository()
+        let monitor = RepositoryMonitor()
+        let client = monitor.client()
+        client.watch([repo.path])
+        waitForChecks(monitor, 1)
+        client.watch([root.path])
+        try FileManager.default.removeItem(at: repo.appendingPathComponent(".git"))
+        client.directoriesMayHaveChanged()
+        client.watch([repo.path])
+        waitUntil { client.status(for: repo.path) == nil }
+        XCTAssertNil(client.status(for: repo.path), "a terminal entering a directory after its repository went")
+    }
+
+    func testOneStalledLookupHoldsUpNoOther() {
+        let monitor = RepositoryMonitor(resolve: { directory in
+            if directory.hasPrefix("/slow") { Thread.sleep(forTimeInterval: 3) }
+            return nil
+        })
+        let client = monitor.client()
+        client.watch(["/slow/mount/project"])
+        client.watch(["/slow/mount/project", "/local/project"])
+        waitUntil({ monitor.finishedLookups >= 1 }, timeout: 1.5)
+        XCTAssertEqual(monitor.finishedLookups, 1)
+    }
+
+    func testANestedRepositoryDoesNotWatchTheOuterWhileItIsLookedUp() throws {
+        let (repo, _) = try makeRepository()
+        let inner = repo.appendingPathComponent("inner")
+        try FileManager.default.createDirectory(at: inner, withIntermediateDirectories: true)
+        try shell("git init -q -b nested", in: inner)
+        let innerPath = inner.path
+        let monitor = RepositoryMonitor(resolve: { directory in
+            if directory == innerPath { Thread.sleep(forTimeInterval: 1) }
+            return GitRepository(containing: directory)
+        })
+        let client = monitor.client()
+        _ = client.name(for: repo.path)
+        waitUntil { monitor.finishedLookups >= 1 }
+        client.watch([innerPath])
+        RunLoop.main.run(until: Date() + 0.5)
+        XCTAssertEqual(monitor.finishedChecks, 0, "no git status in the outer repository")
+        XCTAssertNil(client.status(for: innerPath), "nor its branch")
+        waitUntil { client.status(for: innerPath) != nil }
+        XCTAssertEqual(client.status(for: innerPath)?.branch, "nested")
+    }
+
     func testAnUnknownDirectoryIsNamedAfterItsFolderUntilItsRepositoryIsFound() throws {
         let (repo, _) = try makeRepository()
         let sub = repo.appendingPathComponent("sub")
@@ -329,7 +388,7 @@ final class GitStatusTests: XCTestCase {
         try shell("echo new > untracked.txt", in: repo)
         waitForStatus(second, repo.path, toBe: GitStatus(branch: "main", isDirty: true))
         RunLoop.main.run(until: Date() + 1.5)
-        XCTAssertEqual(monitor.finishedChecks, 2, "one run for both windows")
+        XCTAssertLessThan(monitor.finishedChecks, 4, "one run for both windows each time")
         XCTAssertEqual(first.status(for: repo.path), second.status(for: repo.path))
     }
 

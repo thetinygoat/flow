@@ -170,43 +170,12 @@ targets:
       - framework: Vendor/GhosttyKit.xcframework
         embed: false
       - sdk: Carbon.framework
+      - package: Sparkle
     sources:
       - path: Tests
-      - path: Sources/Logger.swift
-      - path: Sources/AppFolder.swift
-      - path: Sources/Telemetry.swift
-      - path: Sources/UI/CommandPalette.swift
-      - path: Sources/UI/CommandPaletteView.swift
-      - path: Sources/Workspace/PaneTree.swift
-      - path: Sources/Workspace/Workspace.swift
-      - path: Sources/Workspace/Session.swift
-      - path: Sources/Workspace/TerminalModel.swift
-      - path: Sources/Agent
-      - path: Sources/Workspace/GitStatus.swift
-      - path: Sources/Ghostty
-      - path: Sources/Settings/ConfigSetting.swift
-      - path: Sources/Settings/FlowOptions.swift
-      - path: Sources/Settings/SettingsStore.swift
-      - path: Sources/Settings/Themes.swift
-      - path: Sources/ServiceProvider.swift
-      - path: Sources/UI/ClipboardConfirmation.swift
-      - path: Sources/UI/UntrustedLinkAlert.swift
-      - path: Sources/UI/Notices.swift
-      - path: Sources/UI/LinkPreviewView.swift
-      - path: Sources/UI/SearchBarView.swift
-      - path: Sources/UI/PaneTreeView.swift
-      - path: Sources/UI/PaneCardView.swift
-      - path: Sources/UI/WindowChrome.swift
-      - path: Sources/UI/TerminalScrollbar.swift
-      - path: Sources/UI/WindowContentViewController.swift
-      - path: Sources/UI/WorkspaceMenu.swift
-      - path: Sources/UI/RowDrop.swift
-      - path: Sources/UI/TabBarView.swift
-      - path: Sources/UI/WindowColors.swift
-      - path: Sources/UI/AgentMarkView.swift
-      - path: Sources/UI/KeyboardShortcuts.swift
-      - path: Sources/Settings/KeyTrigger.swift
-      - path: Sources/Settings/KeyBindings.swift
+      - path: Sources
+        excludes:
+          - main.swift
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: dev.thetinygoat.flowTests

@@ -5,6 +5,12 @@ protocol TabBarViewDelegate: AnyObject {
     func tabBar(_ tabBar: TabBarView, didCloseTabAt index: Int)
 }
 
+/// What a tab shows.
+struct TabBarItem: Equatable {
+    var title: String
+    var indicator: AgentIndicator?
+}
+
 /// A row of closable tabs on the window's canvas. Hidden by its owner when
 /// there is only one tab.
 final class TabBarView: NSView {
@@ -57,11 +63,11 @@ final class TabBarView: NSView {
 
     /// Titles change with every shell prompt, so items are kept and updated;
     /// views are only added or removed when the number of tabs changes.
-    func reload(titles: [String], indicators: [AgentIndicator?], selectedIndex: Int?) {
-        while items.count > titles.count {
+    func reload(_ tabs: [TabBarItem], selectedIndex: Int?) {
+        while items.count > tabs.count {
             items.removeLast().removeFromSuperview()
         }
-        while items.count < titles.count {
+        while items.count < tabs.count {
             let item = TabItemView()
             item.colors = colors
             item.onSelect = { [weak self, weak item] in
@@ -81,9 +87,9 @@ final class TabBarView: NSView {
             items.append(item)
             item.heightAnchor.constraint(equalTo: heightAnchor).isActive = true
         }
-        for (index, item) in items.enumerated() {
-            item.title = titles[index]
-            item.agentIndicator = indicators[index]
+        for (index, (item, tab)) in zip(items, tabs).enumerated() {
+            item.title = tab.title
+            item.agentIndicator = tab.indicator
             item.isSelected = index == selectedIndex
         }
     }

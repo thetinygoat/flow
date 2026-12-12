@@ -27,18 +27,23 @@ final class AgentCoordinator {
     private let sessions: AgentSessionStore
     private weak var terminals: AgentTerminalDirectory?
     private let options: () -> FlowOptions
-    private let present: ((AgentAlert, UUID) -> Void)?
+    private let output: Output
     private var listener: AgentSocketListener?
-    private lazy var sounds = AgentSounds()
-    private lazy var notifications: DesktopNotifications = {
-        let notifications = DesktopNotifications()
-        notifications.isInView = { [weak self] id in self?.terminals?.isInView(id) == true }
-        notifications.isOpen = { [weak self] id in self?.terminals?.isOpen(id) == true }
-        notifications.onOpen = { [weak self] id in self?.terminals?.reveal(id) }
-        return notifications
-    }()
 
-    /// `present` takes the place of the sounds and desktop notifications.
+    /// Where alerts go: the desktop, or a test that can't make desktop
+    /// notifications without an app bundle.
+    private enum Output {
+        case desktop(DesktopNotifications, AgentSounds)
+        case recorder((AgentAlert, UUID) -> Void)
+    }
+
+    private var notifications: DesktopNotifications? {
+        guard case .desktop(let notifications, _) = output else { return nil }
+        return notifications
+    }
+
+    /// `present` takes the place of the sounds and desktop notifications,
+    /// which are then never made.
     init(
         terminals: AgentTerminalDirectory, options: @escaping () -> FlowOptions, socket: URL = AgentEnvironment.socketURL(),
         present: ((AgentAlert, UUID) -> Void)? = nil
@@ -46,12 +51,17 @@ final class AgentCoordinator {
         self.terminals = terminals
         self.options = options
         self.socket = socket
-        self.present = present
+        // Made now, so it is the notification center's delegate before a
+        // click on one left from the last run arrives.
+        output = present.map(Output.recorder) ?? .desktop(DesktopNotifications(), AgentSounds())
         sessions = AgentSessionStore(
             isLive: { [weak terminals] id in terminals?.isOpen(id) == true },
             isVisible: { [weak terminals] id in terminals?.isInView(id) == true })
         sessions.onChange = { [weak self] id in self?.terminals?.agentsDidChange(in: id) }
         sessions.onUpdate = { [weak self] update in self?.alert(update) }
+        notifications?.isInView = { [weak self] id in self?.terminals?.isInView(id) == true }
+        notifications?.isOpen = { [weak self] id in self?.terminals?.isOpen(id) == true }
+        notifications?.onOpen = { [weak self] id in self?.terminals?.reveal(id) }
     }
 
     /// Listens for the hooks, after clearing what earlier runs left behind.
@@ -74,7 +84,7 @@ final class AgentCoordinator {
     }
 
     func stop() {
-        sounds.silence()
+        if case .desktop(_, let sounds) = output { sounds.silence() }
         listener?.stop()
     }
 
@@ -121,7 +131,7 @@ final class AgentCoordinator {
     }
 
     func post(title: String, body: String, subtitle: String, from terminal: UUID, evenIfInView: Bool = false) {
-        notifications.post(title: title, body: body, subtitle: subtitle, from: terminal, evenIfInView: evenIfInView)
+        notifications?.post(title: title, body: body, subtitle: subtitle, from: terminal, evenIfInView: evenIfInView)
     }
 
     /// Sessions of terminals that have closed would otherwise linger, and
@@ -130,22 +140,26 @@ final class AgentCoordinator {
         for id in sessions.sessions.keys where terminals?.isOpen(id) != true {
             sessions.remove(id)
         }
-        if present == nil { notifications.clearClosed() }
+        notifications?.clearClosed()
     }
 
     private func clearNotifications(for terminal: UUID) {
-        if present == nil { notifications.clear(for: terminal) }
+        notifications?.clear(for: terminal)
     }
 
     private func alert(_ update: AgentSessionStore.Update) {
         guard update.alerts, let terminals, let names = terminals.names(of: update.surface) else { return }
         let title = [names.workspace, names.title, names.directory?.abbreviatingHome].compactMap { $0 }.first { !$0.isEmpty } ?? "Flow"
         let alert = AgentAlert.make(for: update, title: title, isVisible: terminals.isInView(update.surface), options: options())
-        if let present { return present(alert, update.surface) }
-        if let sound = alert.sound {
-            sounds.play(sound.kind, named: sound.name)
+        switch output {
+        case .recorder(let record):
+            record(alert, update.surface)
+        case .desktop(let notifications, let sounds):
+            if let sound = alert.sound {
+                sounds.play(sound.kind, named: sound.name)
+            }
+            guard let notification = alert.notification else { return }
+            notifications.post(title: notification.title, body: notification.body, subtitle: "", from: update.surface, replacing: "agent", silent: true)
         }
-        guard let notification = alert.notification else { return }
-        notifications.post(title: notification.title, body: notification.body, subtitle: "", from: update.surface, replacing: "agent", silent: true)
     }
 }

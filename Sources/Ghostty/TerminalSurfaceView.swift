@@ -54,7 +54,7 @@ final class TerminalSurfaceView: NSView {
     let id: UUID
     weak var delegate: TerminalSurfaceViewDelegate?
     /// Held, so the runtime's app outlives this terminal's surface.
-    private(set) var runtime: GhosttyRuntime?
+    let runtime: GhosttyRuntime
     private(set) var surface: ghostty_surface_t?
     /// Unopened restored panes need their identity and directory, but no shell or renderer.
     private var pendingConfiguration: TerminalSurfaceConfiguration?
@@ -128,7 +128,7 @@ final class TerminalSurfaceView: NSView {
     }
 
     private func start() {
-        guard let configuration = pendingConfiguration, let runtime else { return }
+        guard let configuration = pendingConfiguration else { return }
         pendingConfiguration = nil
 
         // Command key-ups never reach the responder chain, and a click on an
@@ -182,7 +182,7 @@ final class TerminalSurfaceView: NSView {
     }
 
     private func updateSecureInputBadge() {
-        let indicate = runtime?.config.secureInputIndication ?? true
+        let indicate = runtime.config.secureInputIndication
         indicatesSecureInput = indicate && focused && SecureInput.shared.enabled
     }
 
@@ -261,7 +261,8 @@ final class TerminalSurfaceView: NSView {
     /// start shows the terminal's background rather than whatever is behind
     /// the window.
     override func draw(_ dirtyRect: NSRect) {
-        guard surface == nil, let config = runtime?.config else { return }
+        guard surface == nil else { return }
+        let config = runtime.config
         config.backgroundColor.withAlphaComponent(config.backgroundOpacity).setFill()
         dirtyRect.intersection(bounds).fill()
     }

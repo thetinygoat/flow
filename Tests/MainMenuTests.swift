@@ -66,12 +66,33 @@ final class MainMenuTests: XCTestCase {
         XCTAssertEqual(Set(menu().changeableItems.map(\.action)), Set(KeyboardShortcuts.changeable.map(\.action)))
     }
 
-    func testEachWindowCommandIsCheckedForTheWindowItUses() {
-        func names(_ selectors: Set<Selector>) -> Set<String> { Set(selectors.map(NSStringFromSelector)) }
-        XCTAssertEqual(names(actions.needingTerminalWindow), ["splitRight", "splitDown", "previousWorkspace", "nextWorkspace"])
-        XCTAssertEqual(names(actions.needingKeyTerminalWindow), ["renameWorkspace", "showWorkspaces", "showAgents"])
-        XCTAssertEqual(names(actions.closing), ["closePane", "closeTab"], "⌘W also closes Settings or About when in front")
-        let all = [actions.needingTerminalWindow, actions.needingKeyTerminalWindow, actions.closing]
-        XCTAssertEqual(all.map(\.count).reduce(0, +), Set(all.joined()).count, "each command in one set")
+    private func enabled(_ windows: MainMenu.Actions.Windows) -> Set<String> {
+        let names = [
+            "closePane", "closeTab", "splitRight", "splitDown", "previousWorkspace", "nextWorkspace", "renameWorkspace", "showWorkspaces",
+            "showAgents", "newWindow",
+        ]
+        return Set(names.filter { actions.isEnabled(NSSelectorFromString($0), with: windows) })
+    }
+
+    func testWithNothingOpenOnlyNewThingsAreEnabled() {
+        let nothing = MainMenu.Actions.Windows(terminalWindows: 0, keyIsTerminalWindow: false, hasKeyWindow: false, keyHasSelectedWorkspace: false)
+        XCTAssertEqual(enabled(nothing), ["newWindow"])
+    }
+
+    func testSettingsInFrontWithNoTerminalWindowsCanStillBeClosed() {
+        let settings = MainMenu.Actions.Windows(terminalWindows: 0, keyIsTerminalWindow: false, hasKeyWindow: true, keyHasSelectedWorkspace: false)
+        XCTAssertEqual(enabled(settings), ["closePane", "closeTab", "newWindow"])
+    }
+
+    func testSettingsInFrontOfATerminalWindowLeavesItsCommandsOn() {
+        let settings = MainMenu.Actions.Windows(terminalWindows: 1, keyIsTerminalWindow: false, hasKeyWindow: true, keyHasSelectedWorkspace: false)
+        XCTAssertEqual(
+            enabled(settings), ["closePane", "closeTab", "splitRight", "splitDown", "previousWorkspace", "nextWorkspace", "newWindow"],
+            "the palettes and rename open in the key window, so they wait for a terminal window in front")
+    }
+
+    func testATerminalWindowInFrontEnablesEverything() {
+        let terminal = MainMenu.Actions.Windows(terminalWindows: 1, keyIsTerminalWindow: true, hasKeyWindow: true, keyHasSelectedWorkspace: true)
+        XCTAssertEqual(enabled(terminal).count, 10)
     }
 }

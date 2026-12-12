@@ -25,11 +25,10 @@ protocol GhosttyRuntimeDelegate: AnyObject {
 }
 
 /// Owns the single `ghostty_app_t` and receives its callbacks. Every libghostty
-/// call must happen on the main thread. The wakeup callback is the only one
-/// that arrives from other threads, so it hops to main before ticking.
-/// libghostty calls back on the main thread, except `wakeup_cb`, which hops
-/// there. Its C callbacks can't carry Swift's isolation, so they assume the
-/// main actor, as do the observers registered on the main queue.
+/// call must happen on the main thread. libghostty calls back on the main
+/// thread, except `wakeup_cb`, which hops there before ticking. The C
+/// callbacks can't carry Swift's isolation, so they assume the main actor,
+/// as do the observers registered on the main queue.
 @MainActor
 final class GhosttyRuntime {
     weak var delegate: GhosttyRuntimeDelegate?
@@ -88,8 +87,7 @@ final class GhosttyRuntime {
             close_surface_cb: { userdata, _ in
                 MainActor.assumeIsolated {
                     let surface = TerminalSurfaceView.from(userdata: userdata)
-                    guard let runtime = surface.runtime else { return }
-                    runtime.delegate?.runtime(runtime, wantsClose: surface)
+                    surface.runtime.delegate?.runtime(surface.runtime, wantsClose: surface)
                 }
             })
 

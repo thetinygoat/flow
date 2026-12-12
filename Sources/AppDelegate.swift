@@ -493,14 +493,11 @@ extension AppDelegate: NSMenuItemValidation {
             menuItem.state = SecureInput.shared.global ? .on : .off
         }
         guard let action = menuItem.action else { return true }
-        let actions = Self.menuActions
-        if action == actions.renameWorkspace {
-            return keyWindow?.store.selected != nil
-        }
-        if actions.needingKeyTerminalWindow.contains(action) { return keyWindow != nil }
-        if actions.needingTerminalWindow.contains(action) { return !windows.isEmpty }
-        if actions.closing.contains(action) { return !windows.isEmpty || NSApp.keyWindow != nil }
-        return true
+        return Self.menuActions.isEnabled(
+            action,
+            with: .init(
+                terminalWindows: windows.count, keyIsTerminalWindow: keyWindow != nil, hasKeyWindow: NSApp.keyWindow != nil,
+                keyHasSelectedWorkspace: keyWindow?.store.selected != nil))
     }
 }
 

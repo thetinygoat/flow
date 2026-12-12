@@ -37,6 +37,25 @@ struct MainMenu {
         /// Close a pane or tab of a terminal window, or close the key window
         /// when it is another one, such as Settings.
         var closing: Set<Selector> { [closePane, closeTab] }
+
+        /// What Flow has open when a menu item is checked.
+        struct Windows {
+            var terminalWindows: Int
+            var keyIsTerminalWindow: Bool
+            /// Any window, such as Settings or About.
+            var hasKeyWindow: Bool
+            var keyHasSelectedWorkspace: Bool
+        }
+
+        /// Whether one of the delegate's commands can act. Commands it
+        /// doesn't know are left enabled.
+        func isEnabled(_ action: Selector, with windows: Windows) -> Bool {
+            if action == renameWorkspace { return windows.keyIsTerminalWindow && windows.keyHasSelectedWorkspace }
+            if needingKeyTerminalWindow.contains(action) { return windows.keyIsTerminalWindow }
+            if needingTerminalWindow.contains(action) { return windows.terminalWindows > 0 }
+            if closing.contains(action) { return windows.terminalWindows > 0 || windows.hasKeyWindow }
+            return true
+        }
     }
 
     let menu = NSMenu()

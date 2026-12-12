@@ -139,16 +139,16 @@ final class FillView: NSView {
 /// shows and is only in the view tree while the row is selected, so the rows
 /// that aren't cost nothing.
 final class SelectionGlass: NSGlassEffectView {
-    /// Untinted glass lightens a dark theme to a mid grey. Tinted with the
-    /// theme's own raised colour it stays the theme's, a step off the canvas.
+    /// Untinted glass lightens a dark theme to a mid grey, and fully tinted
+    /// it sinks into the canvas. Half the theme's raised colour leaves it a
+    /// clear step off the canvas and still the theme's own.
     var colors: WindowColors? {
-        didSet { tintColor = colors?.raised }
+        didSet { tintColor = colors?.raised.withAlphaComponent(0.5) }
     }
 
     init(cornerRadius: CGFloat) {
         super.init(frame: .zero)
         self.cornerRadius = cornerRadius
-        style = .clear
     }
 
     required init?(coder: NSCoder) {

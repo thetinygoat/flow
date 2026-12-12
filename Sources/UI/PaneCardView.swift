@@ -15,10 +15,7 @@ final class PaneCardView: NSView {
     let surface: TerminalSurfaceView
     var onAction: ((Action) -> Void)?
     private let header = PaneHeaderView()
-    private var trackingArea: NSTrackingArea?
-    private var isHovered = false {
-        didSet { updateHeader() }
-    }
+    private let hover = HoverTracker()
 
     var colors: WindowColors? {
         didSet {
@@ -71,6 +68,7 @@ final class PaneCardView: NSView {
     init(surface: TerminalSurfaceView) {
         self.surface = surface
         super.init(frame: .zero)
+        hover.track(self) { [weak self] in self?.updateHeader() }
         wantsLayer = true
         layer?.cornerRadius = ChromeMetrics.cornerRadius
         layer?.masksToBounds = true
@@ -129,25 +127,9 @@ final class PaneCardView: NSView {
         updateBorder()
     }
 
-    override func updateTrackingAreas() {
-        super.updateTrackingAreas()
-        if let trackingArea { removeTrackingArea(trackingArea) }
-        let area = NSTrackingArea(rect: bounds, options: [.mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect], owner: self, userInfo: nil)
-        addTrackingArea(area)
-        trackingArea = area
-    }
-
-    override func mouseEntered(with event: NSEvent) {
-        isHovered = true
-    }
-
-    override func mouseExited(with event: NSEvent) {
-        isHovered = false
-    }
-
     private func updateHeader() {
         header.isFocusedPane = isFocusedPane
-        header.showsButtons = isFocusedPane || isHovered
+        header.showsButtons = isFocusedPane || hover.isHovered
     }
 }
 

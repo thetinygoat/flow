@@ -104,13 +104,7 @@ private final class TabItemView: NSView {
     private let close: NSButton
     private let agentMark = AgentMarkView()
     private let glass = SelectionGlass(cornerRadius: ChromeMetrics.selectionCornerRadius)
-    private var trackingArea: NSTrackingArea?
-    private var isHovered = false {
-        didSet {
-            updateClose()
-            needsDisplay = true
-        }
-    }
+    private let hover = HoverTracker()
 
     var title: String {
         get { label.stringValue }
@@ -147,6 +141,10 @@ private final class TabItemView: NSView {
             image: NSImage(systemSymbolName: "xmark", accessibilityDescription: "Close tab")!,
             target: nil, action: nil)
         super.init(frame: .zero)
+        hover.track(self) { [weak self] in
+            self?.updateClose()
+            self?.needsDisplay = true
+        }
 
         updateStyle()
         label.font = .systemFont(ofSize: 13)
@@ -197,25 +195,9 @@ private final class TabItemView: NSView {
     }
 
     override func draw(_ dirtyRect: NSRect) {
-        guard let colors, isHovered, !isSelected else { return }
+        guard let colors, hover.isHovered, !isSelected else { return }
         colors.hover.setFill()
         NSBezierPath(roundedRect: bounds, xRadius: 8, yRadius: 8).fill()
-    }
-
-    override func updateTrackingAreas() {
-        super.updateTrackingAreas()
-        if let trackingArea { removeTrackingArea(trackingArea) }
-        let area = NSTrackingArea(rect: bounds, options: [.mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect], owner: self, userInfo: nil)
-        addTrackingArea(area)
-        trackingArea = area
-    }
-
-    override func mouseEntered(with event: NSEvent) {
-        isHovered = true
-    }
-
-    override func mouseExited(with event: NSEvent) {
-        isHovered = false
     }
 
     private func updateStyle() {
@@ -229,7 +211,7 @@ private final class TabItemView: NSView {
     /// Hiding the button would drop it from the stack and reflow the title,
     /// so it stays in place and only fades out.
     private func updateClose() {
-        let visible = isSelected || isHovered
+        let visible = isSelected || hover.isHovered
         close.alphaValue = visible ? 1 : 0
         close.isEnabled = visible
     }

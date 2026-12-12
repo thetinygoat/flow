@@ -12,6 +12,11 @@ enum AgentEnvironment {
     static let shimsKey = "FLOW_SHIMS"
     /// Set by the user to start agents exactly as typed.
     static let disabledKey = "FLOW_AGENTS_DISABLED"
+
+    /// Set to anything but the empty string, as the shell integration reads it.
+    static func agentsDisabled(_ environment: [String: String]) -> Bool {
+        !(environment[disabledKey] ?? "").isEmpty
+    }
     /// Set by a shim, so `flw launch` can look for the real binary past it.
     static let shimDirectoryKey = "FLOW_SHIM_DIR"
 

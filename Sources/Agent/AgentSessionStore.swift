@@ -13,7 +13,6 @@ final class AgentSessionStore {
         var sessionID: String
         var state: State = .idle
         var detail: String?
-        var attention: String?
         /// A turn ended and the user has not looked at the terminal since.
         var finishedUnseen = false
         var startedAt: Date
@@ -26,17 +25,12 @@ final class AgentSessionStore {
 
     /// One applied event, with the terminal's session before and after it.
     struct Update {
-        var alerts: Bool {
-            switch kind {
-            case .needsInput, .turnEnded, .attention: true
-            case .sessionStarted, .turnStarted, .working, .sessionEnded, .unknown: false
-            }
-        }
-
         var surface: UUID
         var kind: AgentEvent.Kind
         var previous: Session?
         var session: Session
+        /// What an `attention` event says, which nothing keeps.
+        var attention: String? = nil
 
         /// A wait for the same reason the terminal was already waiting for,
         /// which the user has already been told about.
@@ -56,6 +50,10 @@ final class AgentSessionStore {
     }
 
     private(set) var sessions: [UUID: Session] = [:]
+    /// When the last agent launched in each terminal exited.
+    private var exits: [UUID: Date] = [:]
+    /// The terminals the store holds anything for.
+    var terminals: Set<UUID> { Set(sessions.keys).union(exits.keys) }
     var onChange: ((UUID) -> Void)?
     var onUpdate: ((Update) -> Void)?
     private let isLive: (UUID) -> Bool
@@ -74,8 +72,16 @@ final class AgentSessionStore {
             logger.notice("agent event of an unknown kind dropped")
             return
         }
+        // The coordinator watches the process; there is no session yet.
+        guard event.kind != .launched else { return }
         guard let surface = event.surfaceID, isLive(surface) else {
             logger.notice("agent event \(event.kind.rawValue, privacy: .public) dropped: no terminal \(event.surfaceID?.uuidString ?? "nil", privacy: .public)")
+            return
+        }
+        // Sent before the agent exited, and only now arrived.
+        if let exited = exits[surface], event.at < exited {
+            logger.notice(
+                "agent event \(event.kind.rawValue, privacy: .public) ignored: older than the agent's exit in terminal \(surface.uuidString, privacy: .public)")
             return
         }
         let previous = sessions[surface]
@@ -105,7 +111,7 @@ final class AgentSessionStore {
         }
 
         switch event.kind {
-        case .sessionStarted, .unknown:
+        case .sessionStarted, .launched, .unknown:
             break
         case .turnStarted, .working:
             session.state = .working
@@ -118,13 +124,14 @@ final class AgentSessionStore {
         case .sessionEnded:
             session.state = .ended
         case .attention:
-            session.attention = event.detail
+            break
         }
         if previous.flatMap(AgentIndicator.init) != AgentIndicator(session) {
             session.indicatorSince = AgentIndicator(session) == nil ? nil : event.at
         }
         sessions[surface] = session
-        onUpdate?(Update(surface: surface, kind: event.kind, previous: previous, session: session))
+        onUpdate?(
+            Update(surface: surface, kind: event.kind, previous: previous, session: session, attention: event.kind == .attention ? event.detail : nil))
         if previous.flatMap(AgentIndicator.init) != AgentIndicator(session) {
             onChange?(surface)
         }
@@ -141,11 +148,24 @@ final class AgentSessionStore {
                 workspaceID: workspaceID, cwd: cwd, at: at, detail: detail))
     }
 
+    /// The agent's process has gone. Its session ends, unless the agent
+    /// ended it first. Any hook it sent before exiting is dropped when it
+    /// arrives, even with no session yet.
+    func agentExited(in surface: UUID, at: Date) {
+        let at = max(at, sessions[surface]?.updatedAt ?? at)
+        if let session = sessions[surface], session.state != .ended {
+            apply(
+                AgentEvent(
+                    agent: session.agent, kind: .sessionEnded, sessionID: session.sessionID, surfaceID: surface, workspaceID: nil, cwd: "",
+                    at: at))
+        }
+        exits[surface] = at
+    }
+
     func markSeen(_ surface: UUID) {
-        guard var session = sessions[surface], session.finishedUnseen || session.attention != nil else { return }
+        guard var session = sessions[surface], session.finishedUnseen else { return }
         let previous = AgentIndicator(session)
         session.finishedUnseen = false
-        session.attention = nil
         if AgentIndicator(session) == nil { session.indicatorSince = nil }
         sessions[surface] = session
         if previous != AgentIndicator(session) { onChange?(surface) }
@@ -160,5 +180,6 @@ final class AgentSessionStore {
 
     func remove(_ surface: UUID) {
         sessions.removeValue(forKey: surface)
+        exits.removeValue(forKey: surface)
     }
 }

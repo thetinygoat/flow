@@ -34,6 +34,15 @@ func send(_ event: AgentEvent, to socket: String?) throws {
     close(fd)
 }
 
+/// For `launch`, which must not wait: the agent starts once this returns.
+/// It sends without a deadline, since `exec` keeps the interval timer and
+/// it would kill the agent.
+func announce(_ event: AgentEvent, to socket: String?) {
+    guard let socket, let line = try? event.line(), let fd = UnixSocket.connect(to: socket) else { return }
+    if !UnixSocket.write(line, to: fd) { debug("cannot write to \(socket)") }
+    close(fd)
+}
+
 /// Agents wait for their hooks, so `flw` gives up on Flow after this long,
 /// whatever it is doing, rather than hold one up.
 func exitAtDeadline() {
@@ -89,6 +98,11 @@ do {
         guard let launcher = AgentLauncher(adapter, arguments: arguments, environment: environment, flw: flw) else {
             FileHandle.standardError.write(Data("\(adapter.binary): command not found\n".utf8))
             exit(127)
+        }
+        if let event = launcher.launchedEvent(
+            agent: adapter.name, pid: getpid(), cwd: FileManager.default.currentDirectoryPath, at: now)
+        {
+            announce(event, to: environment[AgentEnvironment.socketKey])
         }
         launcher.exec()
     case let .shims(directory):

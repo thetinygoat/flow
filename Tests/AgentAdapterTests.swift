@@ -526,6 +526,47 @@ final class AgentLauncherTests: XCTestCase {
         XCTAssertEqual(launcher.environment, ["PATH": environment["PATH"]!, "HOME": "/Users/me"])
     }
 
+    func testTheLauncherAnnouncesTheAgentToItsTerminal() throws {
+        _ = try makeExecutable("bin", "claude")
+        let surface = UUID(), workspace = UUID(), at = Date(timeIntervalSince1970: 5)
+        let inFlow = ["PATH": path("bin"), "FLOW_SURFACE_ID": surface.uuidString, "FLOW_WORKSPACE_ID": workspace.uuidString]
+        let launcher = try XCTUnwrap(AgentLauncher(.claudeCode, arguments: [], environment: inFlow, flw: "/flw"))
+        XCTAssertEqual(
+            launcher.launchedEvent(agent: "claude", pid: 42, cwd: "/p", at: at),
+            AgentEvent(agent: "claude", kind: .launched, surfaceID: surface, workspaceID: workspace, cwd: "/p", at: at, pid: 42))
+        let outside = try XCTUnwrap(AgentLauncher(.claudeCode, arguments: [], environment: ["PATH": path("bin")], flw: "/flw"))
+        XCTAssertNil(outside.launchedEvent(agent: "claude", pid: 42, cwd: "/p", at: at), "no terminal to tell")
+        var disabled = inFlow
+        disabled["FLOW_AGENTS_DISABLED"] = "1"
+        let off = try XCTUnwrap(AgentLauncher(.claudeCode, arguments: [], environment: disabled, flw: "/flw"))
+        XCTAssertNil(off.launchedEvent(agent: "claude", pid: 42, cwd: "/p", at: at))
+    }
+
+    func testRemovingOneTerminalsShimsLeavesAnothers() throws {
+        let shims = root.appendingPathComponent("flow-shims/1").path
+        let (gone, kept) = (UUID(), UUID())
+        for id in [gone, kept] {
+            try AgentShims.install(in: AgentShims.directory(for: id, root: shims), path: path("bin"), flw: "/flw")
+        }
+        AgentShims.remove(surface: gone, root: shims)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: AgentShims.directory(for: gone, root: shims)))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: AgentShims.directory(for: kept, root: shims)))
+        AgentShims.removeAll(root: shims)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: shims))
+    }
+
+    func testAnEmptyDisableSettingLeavesAgentsOn() throws {
+        _ = try makeExecutable("bin", "claude")
+        func arguments(_ disabled: String?) throws -> [String] {
+            var environment = ["PATH": path("bin")]
+            environment["FLOW_AGENTS_DISABLED"] = disabled
+            return try XCTUnwrap(AgentLauncher(.claudeCode, arguments: ["-p"], environment: environment, flw: "/flw")).arguments
+        }
+        XCTAssertEqual(try arguments(""), try arguments(nil), "empty is the same as unset")
+        XCTAssertEqual(try arguments("1"), ["claude", "-p"], "set leaves the arguments alone")
+        XCTAssertNotEqual(try arguments(nil), ["claude", "-p"])
+    }
+
     func testOtherLaunchKinds() throws {
         let real = try makeExecutable("bin", "agent")
         let translate: (HookPayload) -> AgentEvent? = { _ in nil }

@@ -22,7 +22,7 @@ enum FlwCommand: Equatable {
                flw hook <agent>              (reads the agent's hook JSON on stdin)
                flw launch <agent> [args...]
                flw shims <dir>
-               flw agents refresh
+               flw agents refresh [--shell fish|zsh|bash]
                flw ping
 
         kinds: sessionStarted turnStarted working needsInput turnEnded sessionEnded attention
@@ -40,7 +40,16 @@ enum FlwCommand: Equatable {
         case let ("shims", directory?):
             return .shims(directory: directory)
         case ("agents", "refresh"):
-            return .refreshAgents(script: refreshScript(environment: environment))
+            let options = Array(arguments.dropFirst(2))
+            switch options.count {
+            case 0:
+                // The login shell, which is a guess at the one running.
+                return .refreshAgents(script: refreshScript(fish: environment["SHELL"].map { ($0 as NSString).lastPathComponent } == "fish"))
+            case 2 where options[0] == "--shell" && ["fish", "zsh", "bash"].contains(options[1]):
+                return .refreshAgents(script: refreshScript(fish: options[1] == "fish"))
+            default:
+                return .usage
+            }
         case ("ping", _):
             return .ping(socket: socket)
         default:
@@ -49,16 +58,12 @@ enum FlwCommand: Equatable {
     }
 
     /// What the shell integration runs at the first prompt, for the user to
-    /// run again after installing an agent, written for their shell.
-    static func refreshScript(environment: [String: String]) -> String {
-        let posix = #""$FLOW_FLW" shims "$dir" && PATH="$dir:$PATH""#
-        guard environment["SHELL"].map({ ($0 as NSString).lastPathComponent }) == "fish" else {
-            return #"dir="$FLOW_SHIMS/$FLOW_SURFACE_ID""# + "\n" + posix
-        }
-        return """
-            set dir $FLOW_SHIMS/$FLOW_SURFACE_ID
-            "$FLOW_FLW" shims $dir; and set -gx --prepend PATH $dir
-            """
+    /// run again after installing an agent. It runs in the user's shell, so
+    /// it names the directory each time rather than leave a variable behind.
+    static func refreshScript(fish: Bool) -> String {
+        fish
+            ? #""$FLOW_FLW" shims $FLOW_SHIMS/$FLOW_SURFACE_ID; and set -gx --prepend PATH $FLOW_SHIMS/$FLOW_SURFACE_ID"#
+            : #""$FLOW_FLW" shims "$FLOW_SHIMS/$FLOW_SURFACE_ID" && PATH="$FLOW_SHIMS/$FLOW_SURFACE_ID:$PATH""#
     }
 
     private static func event(_ arguments: [String], environment: [String: String], currentDirectory: String, now: Date) throws -> AgentEvent {

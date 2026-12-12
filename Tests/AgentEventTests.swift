@@ -117,29 +117,40 @@ final class FlwCommandTests: XCTestCase {
         XCTAssertEqual(try parse(["agents"]), .usage)
     }
 
-    func testRefreshPrintsTheSnippetForTheUsersShell() throws {
-        guard case let .refreshAgents(posix) = try parse(["agents", "refresh"], environment: ["SHELL": "/bin/zsh"]),
-            case let .refreshAgents(fish) = try parse(["agents", "refresh"], environment: ["SHELL": "/opt/homebrew/bin/fish"])
-        else {
-            return XCTFail()
-        }
-        XCTAssertEqual(
-            posix,
-            #"""
-            dir="$FLOW_SHIMS/$FLOW_SURFACE_ID"
-            "$FLOW_FLW" shims "$dir" && PATH="$dir:$PATH"
-            """#)
-        XCTAssertEqual(
-            fish,
-            #"""
-            set dir $FLOW_SHIMS/$FLOW_SURFACE_ID
-            "$FLOW_FLW" shims $dir; and set -gx --prepend PATH $dir
-            """#)
+    func testRefreshPrintsTheSnippetForTheShellAskedFor() throws {
+        let posix = FlwCommand.refreshAgents(script: #""$FLOW_FLW" shims "$FLOW_SHIMS/$FLOW_SURFACE_ID" && PATH="$FLOW_SHIMS/$FLOW_SURFACE_ID:$PATH""#)
+        let fish = FlwCommand.refreshAgents(
+            script: #""$FLOW_FLW" shims $FLOW_SHIMS/$FLOW_SURFACE_ID; and set -gx --prepend PATH $FLOW_SHIMS/$FLOW_SURFACE_ID"#)
+        let fishLogin = ["SHELL": "/opt/homebrew/bin/fish"]
+        XCTAssertEqual(try parse(["agents", "refresh", "--shell", "zsh"], environment: fishLogin), posix, "the shell asked for, not the login shell")
+        XCTAssertEqual(try parse(["agents", "refresh", "--shell", "bash"], environment: fishLogin), posix)
+        XCTAssertEqual(try parse(["agents", "refresh", "--shell", "fish"], environment: ["SHELL": "/bin/zsh"]), fish)
+        XCTAssertEqual(try parse(["agents", "refresh"], environment: ["SHELL": "/bin/zsh"]), posix, "without --shell, the login shell")
+        XCTAssertEqual(try parse(["agents", "refresh"], environment: fishLogin), fish)
+        XCTAssertEqual(try parse(["agents", "refresh", "--shell", "tcsh"]), .usage)
+        XCTAssertEqual(try parse(["agents", "refresh", "--shell"]), .usage)
+        guard case .refreshAgents(let script) = posix else { return XCTFail() }
+        XCTAssertFalse(script.contains("dir="), "nothing left in the user's shell")
     }
 
     func testAnythingElseShowsUsage() throws {
         XCTAssertEqual(try parse([]), .usage)
         XCTAssertEqual(try parse(["help"]), .usage)
         XCTAssertEqual(try parse(["frobnicate"]), .usage)
+    }
+
+    func testLaunchedCarriesItsPid() throws {
+        let event = AgentEvent(
+            agent: "claude", kind: .launched, surfaceID: UUID(), workspaceID: nil, cwd: "/", at: Date(timeIntervalSince1970: 1_790_000_000),
+            pid: 4242)
+        let line = try event.line()
+        XCTAssertTrue(String(decoding: line, as: UTF8.self).contains(#""pid":4242"#))
+        XCTAssertEqual(try AgentEvent(line: line), event)
+    }
+
+    func testALineWithoutAPidDecodes() throws {
+        let event = try AgentEvent(line: Data(#"{"kind":"working"}"#.utf8))
+        XCTAssertNil(event.pid)
+        XCTAssertFalse(String(decoding: try event.line(), as: UTF8.self).contains("pid"))
     }
 }

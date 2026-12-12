@@ -118,12 +118,14 @@ final class AgentSessionStoreTests: XCTestCase {
         XCTAssertNil(store.runningAgent(in: surface))
     }
 
-    func testAttentionRecordsAMessageWithoutChangingState() {
+    func testAttentionPassesAMessageOnWithoutChangingState() {
         send(.turnStarted, detail: "Read")
         send(.attention, detail: "look here")
         XCTAssertEqual(session?.state, .working)
-        XCTAssertEqual(session?.attention, "look here")
+        XCTAssertEqual(updates.last?.attention, "look here")
         XCTAssertEqual(session?.detail, "Read")
+        send(.working, detail: "Edit")
+        XCTAssertNil(updates.last?.attention, "only the attention event carries it")
     }
 
     func testSessionStartedReplacesThePreviousSession() {
@@ -142,7 +144,6 @@ final class AgentSessionStoreTests: XCTestCase {
         send(.attention, detail: "hey")
         store.markSeen(surface)
         XCTAssertEqual(session?.finishedUnseen, false)
-        XCTAssertNil(session?.attention)
         send(.turnEnded)
         send(.turnStarted)
         XCTAssertEqual(session?.finishedUnseen, false)
@@ -261,6 +262,20 @@ final class AgentSessionStoreTests: XCTestCase {
         store.route(notification: message, from: surface ?? self.surface, workspaceID: workspace, cwd: "/project", at: now)
     }
 
+    func testAnAgentThatExitsEndsItsSession() {
+        send(.turnStarted, at: Date(timeIntervalSince1970: 1), agent: "codex")
+        let before = changes
+        store.agentExited(in: surface, at: Date(timeIntervalSince1970: 2))
+        XCTAssertEqual(session?.state, .ended)
+        XCTAssertNil(store.indicator(for: [surface]))
+        XCTAssertEqual(changes, before + 1)
+        send(.needsInput, detail: "x", at: Date(timeIntervalSince1970: 1.5), agent: "codex")
+        XCTAssertEqual(session?.state, .ended, "a hook sent before the exit arrives late")
+        XCTAssertEqual(route("Approval requested: x"), .post, "the terminal's notifications are its own again")
+        store.agentExited(in: surface, at: Date(timeIntervalSince1970: 3))
+        XCTAssertEqual(changes, before + 1, "an ended session stays ended")
+    }
+
     func testAnApprovalCodexShowsTheUserWaitsOnThem() {
         send(.turnStarted, at: Date(timeIntervalSince1970: 1), agent: "codex")
         let route = route("Approval requested: x")
@@ -313,7 +328,7 @@ final class AgentRefreshTests: XCTestCase {
         XCTAssertEqual(changes, [id])
         XCTAssertEqual(updates.count, 103)
         XCTAssertEqual(store.sessions[id]?.detail, "tool99")
-        XCTAssertEqual(store.sessions[id]?.attention, "look here")
+        XCTAssertEqual(updates.last?.attention, "look here")
         send(.needsInput)
         send(.working)
         send(.turnEnded)

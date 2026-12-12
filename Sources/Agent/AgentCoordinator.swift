@@ -4,6 +4,8 @@ import Foundation
 @MainActor
 protocol AgentTerminalDirectory: AnyObject {
     func isOpen(_ terminal: UUID) -> Bool
+    /// Every open terminal, in any window.
+    func openTerminals() -> Set<UUID>
     func isInView(_ terminal: UUID) -> Bool
     /// The names an alert from an open terminal can go by.
     func names(of terminal: UUID) -> AgentCoordinator.TerminalNames?
@@ -29,6 +31,12 @@ final class AgentCoordinator {
     private let options: () -> FlowOptions
     private let output: Output
     private var listener: AgentSocketListener?
+    /// This Flow's shim directories, one per terminal.
+    private let shims: String
+    /// The open terminals as last seen, to tell which have closed.
+    private var known: Set<UUID> = []
+    /// The agents `flw launch` became, by pid, and the terminal each runs in.
+    private var launched: [pid_t: (terminal: UUID, exit: DispatchSourceProcess)] = [:]
 
     /// Where alerts go: the desktop, or a test that can't make desktop
     /// notifications without an app bundle.
@@ -46,11 +54,12 @@ final class AgentCoordinator {
     /// which are then never made.
     init(
         terminals: AgentTerminalDirectory, options: @escaping () -> FlowOptions, socket: URL = AgentEnvironment.socketURL(),
-        present: ((AgentAlert, UUID) -> Void)? = nil
+        shims: String = AgentShims.root(), present: ((AgentAlert, UUID) -> Void)? = nil
     ) {
         self.terminals = terminals
         self.options = options
         self.socket = socket
+        self.shims = shims
         // Made now, so it is the notification center's delegate before a
         // click on one left from the last run arrives.
         output = present.map(Output.recorder) ?? .desktop(DesktopNotifications(), AgentSounds())
@@ -68,7 +77,7 @@ final class AgentCoordinator {
     func start() {
         AgentSocketListener.removeStaleSockets()
         let listener = AgentSocketListener(url: socket) { [weak self] event in
-            self?.sessions.apply(event)
+            self?.apply(event)
         }
         do {
             try listener.start()
@@ -83,13 +92,18 @@ final class AgentCoordinator {
         AgentShims.removeStale { [weak self] id in self?.terminals?.isOpen(id) == true }
     }
 
+    /// At quit.
     func stop() {
+        AgentShims.removeAll(root: shims)
         if case .desktop(_, let sounds) = output { sounds.silence() }
         listener?.stop()
+        launched.values.forEach { $0.exit.cancel() }
+        launched = [:]
     }
 
     func apply(_ event: AgentEvent) {
-        sessions.apply(event)
+        guard event.kind == .launched else { return sessions.apply(event) }
+        watch(event)
     }
 
     func indicator(for terminals: some Sequence<UUID>) -> AgentIndicator? {
@@ -134,13 +148,47 @@ final class AgentCoordinator {
         notifications?.post(title: title, body: body, subtitle: subtitle, from: terminal, evenIfInView: evenIfInView)
     }
 
-    /// Sessions of terminals that have closed would otherwise linger, and
-    /// their ids are never reused.
+    /// Sessions and shims of terminals that have closed would otherwise
+    /// linger, and their ids are never reused.
     func forgetClosedTerminals() {
-        for id in sessions.sessions.keys where terminals?.isOpen(id) != true {
+        let open = terminals?.openTerminals() ?? []
+        for id in sessions.terminals where !open.contains(id) {
             sessions.remove(id)
         }
+        for (pid, agent) in launched where !open.contains(agent.terminal) {
+            agent.exit.cancel()
+            launched[pid] = nil
+        }
+        for closed in known.subtracting(open) {
+            AgentShims.remove(surface: closed, root: shims)
+        }
+        known = open
         notifications?.clearClosed()
+    }
+
+    /// An agent that crashes or is killed runs no hook to end its session,
+    /// so its process exiting ends it.
+    private func watch(_ event: AgentEvent) {
+        guard let pid = event.pid, pid > 0, let terminal = event.surfaceID, terminals?.isOpen(terminal) == true else { return }
+        launched[pid]?.exit.cancel()
+        let exit = DispatchSource.makeProcessSource(identifier: pid, eventMask: .exit, queue: .main)
+        exit.setEventHandler { [weak self] in
+            Task { @MainActor in self?.agentExited(pid) }
+        }
+        launched[pid] = (terminal, exit)
+        exit.resume()
+        // One gone before Flow read the event ends its session now, rather
+        // than when the source's event comes round.
+        if !AgentEnvironment.isRunning(pid) { agentExited(pid) }
+    }
+
+    /// An agent can start another in its terminal, such as Claude running
+    /// `codex exec`, so the session ends with the last of them.
+    private func agentExited(_ pid: pid_t) {
+        guard let agent = launched.removeValue(forKey: pid) else { return }
+        agent.exit.cancel()
+        guard !launched.values.contains(where: { $0.terminal == agent.terminal }) else { return }
+        sessions.agentExited(in: agent.terminal, at: Date())
     }
 
     private func clearNotifications(for terminal: UUID) {
@@ -148,9 +196,11 @@ final class AgentCoordinator {
     }
 
     private func alert(_ update: AgentSessionStore.Update) {
-        guard update.alerts, let terminals, let names = terminals.names(of: update.surface) else { return }
+        guard let terminals, let kind = AgentAlertKind(update: update, isVisible: terminals.isInView(update.surface)),
+            let names = terminals.names(of: update.surface)
+        else { return }
         let title = [names.workspace, names.title, names.directory?.abbreviatingHome].compactMap { $0 }.first { !$0.isEmpty } ?? "Flow"
-        let alert = AgentAlert.make(for: update, title: title, isVisible: terminals.isInView(update.surface), options: options())
+        let alert = AgentAlert.make(kind, for: update, title: title, options: options())
         switch output {
         case .recorder(let record):
             record(alert, update.surface)

@@ -16,7 +16,7 @@ struct AgentLauncher: Equatable {
         guard let executable = Self.resolve(adapter.binary, path: environment["PATH"], excluding: shims) else { return nil }
         self.executable = executable
         var arguments = arguments
-        if environment[AgentEnvironment.disabledKey] == nil {
+        if !AgentEnvironment.agentsDisabled(environment) {
             switch adapter.launch {
             case let .flags(rewrite):
                 arguments = rewrite(arguments, flw)
@@ -52,6 +52,18 @@ struct AgentLauncher: Equatable {
         URL(fileURLWithPath: path).resolvingSymlinksInPath().standardizedFileURL.path
     }
 
+    /// What `flw launch` tells Flow just before it becomes the agent, which
+    /// keeps its pid, so Flow notices when the agent exits without saying
+    /// so. Nil outside a Flow terminal or with agents disabled.
+    func launchedEvent(agent: String, pid: Int32, cwd: String, at: Date) -> AgentEvent? {
+        guard !AgentEnvironment.agentsDisabled(environment),
+            let surface = environment[AgentEnvironment.surfaceKey].flatMap(UUID.init(uuidString:))
+        else { return nil }
+        return AgentEvent(
+            agent: agent, kind: .launched, surfaceID: surface, workspaceID: environment[AgentEnvironment.workspaceKey].flatMap(UUID.init(uuidString:)),
+            cwd: cwd, at: at, pid: pid)
+    }
+
     func exec() -> Never {
         let argv = arguments.map { strdup($0) } + [nil]
         let envp = environment.map { strdup("\($0.key)=\($0.value)") } + [nil]
@@ -68,6 +80,20 @@ enum AgentShims {
     /// the app never remove each other's.
     static func root(pid: pid_t = getpid(), temporaryDirectory: String = NSTemporaryDirectory()) -> String {
         (temporaryDirectory as NSString).appendingPathComponent("flow-shims/\(pid)")
+    }
+
+    /// Where the shell integration installs a terminal's shims.
+    static func directory(for surface: UUID, root: String = root()) -> String {
+        (root as NSString).appendingPathComponent(surface.uuidString)
+    }
+
+    static func remove(surface: UUID, root: String = root()) {
+        try? FileManager.default.removeItem(atPath: directory(for: surface, root: root))
+    }
+
+    /// Every terminal's shims, when this Flow quits.
+    static func removeAll(root: String = root()) {
+        try? FileManager.default.removeItem(atPath: root)
     }
 
     static func script(for adapter: AgentAdapter, directory: String, flw: String) -> String {

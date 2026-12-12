@@ -61,20 +61,29 @@ struct NotificationsSettingsView: View {
     }
 }
 
-/// The macOS alert sounds, played as they are picked.
-private struct SoundPicker: View {
+/// The macOS alert sounds, played as they are picked. A sound changed in
+/// the config file while Settings is open is not played.
+struct SoundPicker: View {
     @Binding var selection: String
+    var play: (String) -> Void = { NSSound(named: $0)?.play() }
+
+    static func picking(_ selection: Binding<String>, play: @escaping (String) -> Void) -> Binding<String> {
+        Binding(
+            get: { selection.wrappedValue },
+            set: { sound in
+                guard sound != selection.wrappedValue else { return }
+                selection.wrappedValue = sound
+                play(sound)
+            })
+    }
 
     var body: some View {
-        Picker("Sound", selection: $selection) {
+        Picker("Sound", selection: Self.picking($selection, play: play)) {
             Text("None").tag("")
             Divider()
             ForEach(FlowOption.sounds, id: \.self) { name in
                 Text(name).tag(name)
             }
-        }
-        .onChange(of: selection) {
-            NSSound(named: selection)?.play()
         }
     }
 }

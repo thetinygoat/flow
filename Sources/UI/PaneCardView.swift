@@ -16,12 +16,13 @@ final class PaneCardView: NSView {
     var onAction: ((Action) -> Void)?
     private let header = PaneHeaderView()
     private let hover = HoverTracker()
+    private let fill = CardFill()
 
     var colors: WindowColors? {
         didSet {
             header.colors = colors
             updateBorder()
-            needsDisplay = true
+            updateFill()
         }
     }
 
@@ -36,7 +37,7 @@ final class PaneCardView: NSView {
     /// Laid over the space around the terminal as the terminal lays it over
     /// itself, so an unfocused pane is dimmed as a whole.
     var dimColor: NSColor? {
-        didSet { if dimColor != oldValue { needsDisplay = true } }
+        didSet { if dimColor != oldValue { updateFill() } }
     }
 
     var isZoomed = false {
@@ -75,6 +76,7 @@ final class PaneCardView: NSView {
         header.onAction = { [weak self] action in self?.onAction?(action) }
         header.showsLock = surface.indicatesSecureInput
         surface.onSecureInputIndication = { [weak self] indicates in self?.header.showsLock = indicates }
+        addSubview(fill)
         addSubview(header)
         addSubview(surface)
         updateHeader()
@@ -94,7 +96,8 @@ final class PaneCardView: NSView {
             x: insets.left, y: insets.bottom,
             width: max(0, bounds.width - insets.left - insets.right),
             height: max(0, bounds.height - headerHeight - insets.top - insets.bottom))
-        needsDisplay = true
+        fill.frame = bounds
+        fill.hole = surface.frame
     }
 
     private var headerLeadingInset: CGFloat {
@@ -102,19 +105,8 @@ final class PaneCardView: NSView {
         return max(0, titlebarInset - convert(bounds, to: nil).minX)
     }
 
-    /// Fills around the terminal rather than under it, so a translucent
-    /// background is not laid over the terminal's own.
-    override func draw(_ dirtyRect: NSRect) {
-        guard let colors else { return }
-        let path = NSBezierPath(rect: bounds)
-        path.append(NSBezierPath(rect: surface.frame))
-        path.windingRule = .evenOdd
-        colors.pane.setFill()
-        path.fill()
-        if let dimColor {
-            dimColor.setFill()
-            path.fill()
-        }
+    private func updateFill() {
+        fill.setColors(pane: colors?.pane, dim: colors == nil ? nil : dimColor)
     }
 
     private func updateBorder() {
@@ -260,5 +252,51 @@ private final class PaneHeaderView: NSView {
     override func mouseDown(with event: NSEvent) {
         onAction?(.focus)
         window?.titlebarMouseDown(event)
+    }
+}
+
+/// Fills a card around its terminal rather than under it, so a translucent
+/// background is not laid over the terminal's own. Shape layers draw it, so
+/// the card needs no bitmap the size of the pane.
+private final class CardFill: NSView {
+    var hole: NSRect = .zero {
+        didSet { if hole != oldValue { needsLayout = true } }
+    }
+    private let pane = CAShapeLayer()
+    private let dim = CAShapeLayer()
+
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        wantsLayer = true
+        for shape in [pane, dim] {
+            shape.fillRule = .evenOdd
+            shape.fillColor = nil
+            shape.actions = ["path": NSNull(), "fillColor": NSNull(), "bounds": NSNull(), "position": NSNull()]
+            layer?.addSublayer(shape)
+        }
+    }
+
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) is not supported")
+    }
+
+    func setColors(pane paneColor: NSColor?, dim dimColor: NSColor?) {
+        pane.fillColor = paneColor?.cgColor
+        dim.fillColor = dimColor?.cgColor
+    }
+
+    override func layout() {
+        super.layout()
+        let path = CGMutablePath()
+        path.addRect(bounds)
+        path.addRect(hole)
+        for shape in [pane, dim] {
+            shape.frame = bounds
+            shape.path = path
+        }
+    }
+
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        nil
     }
 }

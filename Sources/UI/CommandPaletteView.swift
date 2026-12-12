@@ -466,7 +466,10 @@ private final class PaletteDivider: NSView {
 /// Selected the way the sidebar's rows are: a pane of glass, a gap in from
 /// the panel's edges and rounded to match its corners.
 private final class PaletteRowView: NSTableRowView {
-    var colors: WindowColors?
+    var colors: WindowColors? {
+        didSet { glass.colors = colors }
+    }
+
     private let glass = SelectionGlass(cornerRadius: PalettePanel.cornerRadius - PalettePanel.inset)
 
     override var isSelected: Bool {

@@ -200,6 +200,7 @@ private final class TabItemView: NSView {
         label.textColor = isSelected ? colors?.text ?? .labelColor : colors?.secondaryText ?? .secondaryLabelColor
         close.contentTintColor = colors?.secondaryText ?? .secondaryLabelColor
         agentMark.colors = colors
+        glass.colors = colors
         updateClose()
     }
 

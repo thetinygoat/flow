@@ -398,7 +398,10 @@ private final class WorkspaceRowView: NSTableRowView {
     /// Between the selection's edges and what the row shows.
     static let padding: CGFloat = 9
 
-    var colors: WindowColors?
+    var colors: WindowColors? {
+        didSet { glass.colors = colors }
+    }
+
     private let glass = SelectionGlass(cornerRadius: 8)
 
     override var isSelected: Bool {

@@ -243,23 +243,22 @@ final class TerminalWindow: NSObject, NSWindowDelegate {
 
     /// Hidden panes have no frames to navigate by, so a zoomed tab is laid out
     /// in full before looking for the neighbor.
+    /// From a zoomed pane, the neighbour is zoomed in its place when
+    /// `split-preserve-zoom` includes navigation, and the tab unzooms
+    /// otherwise. With no neighbour nothing changes.
     func gotoSplit(_ direction: PaneNavigation, from surface: TerminalSurfaceView) {
-        guard let (_, tab) = store.workspace(containing: surface) else { return }
-        let wasZoomed = tab.panes.zoomed != nil
-        if wasZoomed {
-            tab.panes.unzoom()
-            controller.terminalArea.show(store.selected)
-            controller.terminalArea.view.layoutSubtreeIfNeeded()
-        }
-        guard let target = tab.panes.neighbor(of: surface, direction: direction, frame: { $0.convert($0.bounds, to: nil) }) else {
-            if wasZoomed { tab.panes.toggleZoom(surface) }
-            store.notifyChanged()
+        guard let (_, tab) = store.workspace(containing: surface), let target = tab.panes.neighbor(of: surface, direction: direction) else {
             controller.terminalArea.focusSelectedSurface()
             return
         }
+        let wasZoomed = tab.panes.zoomed != nil
         tab.focus(target)
-        if wasZoomed && config().zoomFollowsNavigation {
-            tab.panes.toggleZoom(target)
+        if wasZoomed {
+            if config().zoomFollowsNavigation {
+                tab.panes.toggleZoom(target)
+            } else {
+                tab.panes.unzoom()
+            }
         }
         store.notifyChanged()
         controller.terminalArea.focusSelectedSurface()

@@ -201,25 +201,47 @@ final class PaneTreeModel<Leaf: PaneLeaf> {
         version += 1
     }
 
-    /// `frame` supplies each leaf's on-screen rectangle, in a shared coordinate
-    /// space with y pointing up, for the directional cases.
-    func neighbor(of leaf: Leaf, direction: PaneNavigation, frame: (Leaf) -> CGRect) -> Leaf? {
+    /// Where each terminal sits in the unit square, with y pointing up: in a
+    /// side-by-side split the first pane is on the left, and in a stacked
+    /// one it is on top. Zoom doesn't change the geometry.
+    func frames() -> [(leaf: Leaf, frame: CGRect)] {
+        var result: [(leaf: Leaf, frame: CGRect)] = []
+        func visit(_ node: PaneNode<Leaf>, in frame: CGRect) {
+            switch node.content {
+            case .leaf(let leaf):
+                result.append((leaf, frame))
+            case .split(.horizontal, let first, let second):
+                let width = frame.width * node.ratio
+                visit(first, in: CGRect(x: frame.minX, y: frame.minY, width: width, height: frame.height))
+                visit(second, in: CGRect(x: frame.minX + width, y: frame.minY, width: frame.width - width, height: frame.height))
+            case .split(.vertical, let first, let second):
+                let height = frame.height * node.ratio
+                visit(first, in: CGRect(x: frame.minX, y: frame.maxY - height, width: frame.width, height: height))
+                visit(second, in: CGRect(x: frame.minX, y: frame.minY, width: frame.width, height: frame.height - height))
+            }
+        }
+        visit(root, in: CGRect(x: 0, y: 0, width: 1, height: 1))
+        return result
+    }
+
+    func neighbor(of leaf: Leaf, direction: PaneNavigation) -> Leaf? {
         let all = leaves
         guard all.count > 1, let index = all.firstIndex(where: { $0 === leaf }) else { return nil }
         switch direction {
         case .previous: return all[(index + all.count - 1) % all.count]
         case .next: return all[(index + 1) % all.count]
-        default: return spatialNeighbor(of: leaf, direction: direction, among: all, frame: frame)
+        case .up, .down, .left, .right: return spatialNeighbor(of: leaf, direction: direction)
         }
     }
 
     /// Picks the closest pane in the given direction that overlaps the current
-    /// one on the other axis.
-    private func spatialNeighbor(of leaf: Leaf, direction: PaneNavigation, among all: [Leaf], frame: (Leaf) -> CGRect) -> Leaf? {
-        let origin = frame(leaf)
+    /// one on the other axis, and of those the one overlapping it most.
+    private func spatialNeighbor(of leaf: Leaf, direction: PaneNavigation) -> Leaf? {
+        let frames = frames()
+        guard let origin = frames.first(where: { $0.leaf === leaf })?.frame else { return nil }
+        let tolerance: CGFloat = 1e-6
         var best: (leaf: Leaf, distance: CGFloat, overlap: CGFloat)?
-        for other in all where other !== leaf {
-            let candidate = frame(other)
+        for (other, candidate) in frames where other !== leaf {
             let distance: CGFloat
             let overlap: CGFloat
             switch direction {
@@ -235,10 +257,10 @@ final class PaneTreeModel<Leaf: PaneLeaf> {
             case .down:
                 distance = origin.minY - candidate.maxY
                 overlap = min(origin.maxX, candidate.maxX) - max(origin.minX, candidate.minX)
-            default:
+            case .previous, .next:
                 return nil
             }
-            guard distance >= -1, overlap > 0 else { continue }
+            guard distance >= -tolerance, overlap > tolerance else { continue }
             if let current = best, (distance, -overlap) >= (current.distance, -current.overlap) { continue }
             best = (other, distance, overlap)
         }

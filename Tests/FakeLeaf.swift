@@ -6,7 +6,6 @@ final class FakeLeaf: PaneLeaf {
     var title: String
     var workingDirectory: String?
     var needsConfirmQuit = false
-    var frame = CGRect.zero
 
     init(_ title: String = "", id: UUID = UUID(), workingDirectory: String? = nil) {
         self.id = id

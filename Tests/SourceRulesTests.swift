@@ -67,7 +67,7 @@ struct SourceRule {
             folders: ["Sources"],
             exempt: ["Sources/Workspace/Workspace.swift"],
             // Until tabs and pane trees report their own changes (plan 3.3).
-            allowed: ["Sources/UI/TerminalWindow.swift": 12],
+            allowed: ["Sources/UI/TerminalWindow.swift": 11],
             violations: matches(#"\.notifyChanged\(\)"#)
         ),
         SourceRule(

@@ -130,8 +130,9 @@ final class SidebarRenameTests: XCTestCase, @preconcurrency SidebarViewControlle
 }
 
 @MainActor
-final class TerminalWindowRenameTests: XCTestCase, @preconcurrency TerminalWindowDelegate {
+final class TerminalWindowDelegateTests: XCTestCase, @preconcurrency TerminalWindowDelegate {
     private var changes = 0
+    private var saves = 0
     private var window: TerminalWindow!
     private var workspace: Workspace!
 
@@ -158,6 +159,7 @@ final class TerminalWindowRenameTests: XCTestCase, @preconcurrency TerminalWindo
     }
     func terminalWindowDidChange(_ window: TerminalWindow) { changes += 1 }
     func terminalWindowWillClose(_ window: TerminalWindow) {}
+    func terminalWindowNeedsSave(_ window: TerminalWindow) { saves += 1 }
 
     func testACancelledRenameChangesNothing() {
         window.sidebar(window.controller.sidebar, didFinishRenaming: workspace, with: .cancelled)
@@ -172,5 +174,13 @@ final class TerminalWindowRenameTests: XCTestCase, @preconcurrency TerminalWindo
         window.sidebar(window.controller.sidebar, didFinishRenaming: workspace, with: .cleared)
         XCTAssertEqual(changes, 2)
         XCTAssertNil(workspace.customName)
+    }
+
+    func testMovingOrResizingTheWindowAsksForASave() throws {
+        let nsWindow = try XCTUnwrap(window.window)
+        NotificationCenter.default.post(name: NSWindow.didMoveNotification, object: nsWindow)
+        NotificationCenter.default.post(name: NSWindow.didEndLiveResizeNotification, object: nsWindow)
+        XCTAssertEqual(saves, 2)
+        XCTAssertEqual(changes, 0)
     }
 }

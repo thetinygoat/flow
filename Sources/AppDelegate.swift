@@ -771,6 +771,10 @@ extension AppDelegate: TerminalWindowDelegate, TerminalSurfaceViewDelegate {
         scheduleSave()
     }
 
+    func terminalWindowNeedsSave(_ window: TerminalWindow) {
+        scheduleSave()
+    }
+
     func terminalWindowWillClose(_ window: TerminalWindow) {
         windows.removeAll { $0 === window }
         if windows.isEmpty {

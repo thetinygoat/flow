@@ -137,9 +137,7 @@ private final class TabItemView: NSView {
     }
 
     init() {
-        self.close = NSButton(
-            image: NSImage(systemSymbolName: "xmark", accessibilityDescription: "Close tab")!,
-            target: nil, action: nil)
+        self.close = .symbol("xmark", description: "Close tab", configuration: .init(pointSize: 10, weight: .semibold))
         super.init(frame: .zero)
         hover.track(self) { [weak self] in
             self?.updateClose()
@@ -154,9 +152,6 @@ private final class TabItemView: NSView {
 
         close.target = self
         close.action = #selector(closeTapped)
-        close.isBordered = false
-        close.imagePosition = .imageOnly
-        close.symbolConfiguration = .init(pointSize: 10, weight: .semibold)
         close.setContentHuggingPriority(.required, for: .horizontal)
 
         agentMark.isHidden = true

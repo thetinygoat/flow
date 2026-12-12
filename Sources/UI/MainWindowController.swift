@@ -114,10 +114,8 @@ final class MainWindowController: NSWindowController {
     /// A button that fits its symbol lets the symbol itself line up with
     /// the edge the button is placed on.
     private func titlebarButton(symbol: String, description: String, action: Selector, fitsSymbol: Bool = false) -> NSButton {
-        let image = NSImage(systemSymbolName: symbol, accessibilityDescription: description)!
-        let button = NSButton(image: image, target: self, action: action)
-        button.isBordered = false
-        button.toolTip = description
+        let button = NSButton.symbol(symbol, description: description, toolTip: true, target: self, action: action)
+        let image = button.image ?? NSImage()
         button.translatesAutoresizingMaskIntoConstraints = false
         titlebarButtons.append(button)
         NSLayoutConstraint.activate([

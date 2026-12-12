@@ -164,7 +164,7 @@ private final class SearchButton: NSButton {
     init(symbol: String, label: String, target: AnyObject, action: Selector) {
         super.init(frame: .zero)
         hover.track(self) { [weak self] in self?.updateAppearance() }
-        image = NSImage(systemSymbolName: symbol, accessibilityDescription: label)
+        image = .symbol(symbol, description: label)
         imagePosition = .imageOnly
         isBordered = false
         toolTip = label

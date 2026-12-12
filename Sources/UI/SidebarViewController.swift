@@ -442,7 +442,7 @@ private final class WorkspaceCellView: NSTableCellView, NSTextFieldDelegate {
     let titleLabel = NSTextField(labelWithString: "")
     let subtitleLabel = NSTextField(labelWithString: "")
     private let gitLabel = NSTextField(labelWithString: "")
-    private let closeButton = NSButton(image: NSImage(systemSymbolName: "xmark", accessibilityDescription: "Close workspace")!, target: nil, action: nil)
+    private let closeButton = NSButton.symbol("xmark", description: "Close workspace", configuration: .init(pointSize: 9, weight: .semibold))
     private let agentMark = AgentMarkView()
     private var onRename: ((RenameOutcome) -> Void)?
     private var nameBeforeRenaming = ""
@@ -508,9 +508,6 @@ private final class WorkspaceCellView: NSTableCellView, NSTextFieldDelegate {
         stack.spacing = 1
         stack.translatesAutoresizingMaskIntoConstraints = false
         addSubview(stack)
-        closeButton.isBordered = false
-        closeButton.imagePosition = .imageOnly
-        closeButton.symbolConfiguration = .init(pointSize: 9, weight: .semibold)
         closeButton.isHidden = true
         closeButton.target = self
         closeButton.action = #selector(closeTapped)

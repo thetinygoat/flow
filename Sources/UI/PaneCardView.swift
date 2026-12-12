@@ -137,9 +137,9 @@ final class PaneCardView: NSView {
 /// the pane and a drag moves the window.
 private final class PaneHeaderView: NSView {
     var onAction: ((PaneCardView.Action) -> Void)?
-    private let icon = NSImageView(image: NSImage(systemSymbolName: "terminal", accessibilityDescription: nil)!)
+    private let icon = NSImageView(image: .symbol("terminal", description: nil))
     private let label = NSTextField(labelWithString: "")
-    private let lock = NSImageView(image: NSImage(systemSymbolName: "lock.fill", accessibilityDescription: "Secure keyboard entry is on")!)
+    private let lock = NSImageView(image: .symbol("lock.fill", description: "Secure keyboard entry is on"))
     private var actions: [(button: NSButton, action: PaneCardView.Action)] = []
     private lazy var zoomButton = button(symbol: "arrow.up.left.and.arrow.down.right", description: "Zoom Split", action: .toggleZoom)
     private lazy var buttons = NSStackView(views: [
@@ -167,9 +167,9 @@ private final class PaneHeaderView: NSView {
 
     var isZoomed = false {
         didSet {
-            zoomButton.image = NSImage(
-                systemSymbolName: isZoomed ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right",
-                accessibilityDescription: isZoomed ? "Show All Panes" : "Zoom Split")
+            zoomButton.image = .symbol(
+                isZoomed ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right",
+                description: isZoomed ? "Show All Panes" : "Zoom Split")
             zoomButton.toolTip = isZoomed ? "Show All Panes" : "Zoom Split"
             updateColors()
         }
@@ -228,11 +228,9 @@ private final class PaneHeaderView: NSView {
     }
 
     private func button(symbol: String, description: String, action: PaneCardView.Action) -> NSButton {
-        let button = NSButton(image: NSImage(systemSymbolName: symbol, accessibilityDescription: description)!, target: self, action: #selector(pressed(_:)))
-        button.isBordered = false
-        button.imagePosition = .imageOnly
-        button.symbolConfiguration = .init(pointSize: 11, weight: .regular)
-        button.toolTip = description
+        let button = NSButton.symbol(
+            symbol, description: description, toolTip: true, configuration: .init(pointSize: 11, weight: .regular), target: self,
+            action: #selector(pressed(_:)))
         actions.append((button, action))
         button.translatesAutoresizingMaskIntoConstraints = false
         NSLayoutConstraint.activate([

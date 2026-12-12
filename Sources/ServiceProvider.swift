@@ -18,13 +18,25 @@ final class ServiceProvider: NSObject {
     }
 
     private func open(from pasteboard: NSPasteboard, newWindow: Bool, error: AutoreleasingUnsafeMutablePointer<NSString>) {
-        guard let urls = pasteboard.readObjects(forClasses: [NSURL.self]) as? [URL], !urls.isEmpty else {
+        let files = pasteboard.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL] ?? []
+        let urls = files.isEmpty ? pasteboard.string(forType: .string).flatMap(Self.fileURL(fromText:)).map { [$0] } ?? [] : files
+        guard !urls.isEmpty else {
             error.pointee = "No folder was selected."
             return
         }
         for directory in Self.directories(for: urls) {
             open(directory, newWindow)
         }
+    }
+
+    /// A path selected as text, such as one in a document or a terminal.
+    /// Only an absolute or `~` path to something that exists counts, since
+    /// there is no folder to resolve a relative one against.
+    static func fileURL(fromText text: String) -> URL? {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        let path = NSString(string: trimmed).expandingTildeInPath
+        guard path.hasPrefix("/"), !path.contains("\n"), FileManager.default.fileExists(atPath: path) else { return nil }
+        return trimmed.hasSuffix("/") ? URL(fileURLWithPath: path, isDirectory: true) : URL(fileURLWithPath: path)
     }
 
     static func directories(for urls: [URL]) -> [String] {

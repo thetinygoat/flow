@@ -40,6 +40,13 @@ final class ConfigSettingTests: XCTestCase {
     func testDurationsReadAndWriteLikeGhostty() {
         XCTAssertEqual(ConfigDuration.parse("5s"), .seconds(5))
         XCTAssertEqual(ConfigDuration.parse("1m 30s"), .seconds(90))
+        XCTAssertEqual(ConfigDuration.parse("1m30s"), .seconds(90))
+        XCTAssertNil(ConfigDuration.parse("99999999999999999y"))
+        let largest = ConfigDuration.parse("999999999999999s 999ms")
+        XCTAssertNotNil(largest)
+        XCTAssertEqual(largest.map(ConfigDuration.format), "999999999999999999ms")
+        XCTAssertNil(ConfigDuration.parse("9223372036854775s 999ms"), "format would overflow counting it in milliseconds")
+        XCTAssertNil(ConfigDuration.parse("9000000000000000000s 9000000000000000000s"))
         XCTAssertEqual(ConfigDuration.parse("1h"), .seconds(3600))
         XCTAssertEqual(ConfigDuration.parse("500ms"), .milliseconds(500))
         XCTAssertEqual(ConfigDuration.parse("1d 2h"), .seconds(93600))

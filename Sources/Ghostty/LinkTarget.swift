@@ -5,7 +5,13 @@ import Foundation
 /// paths have no scheme, so they become file URLs, with `~` expanded and
 /// relative paths resolved against the terminal's directory.
 enum LinkTarget {
+    /// Opened as links without looking for a file of the same name.
+    private static let webSchemes: Set = ["http", "https", "mailto"]
+
     static func url(for text: String, relativeTo directory: String?) -> URL? {
+        if let candidate = URL(string: text), let scheme = candidate.scheme?.lowercased(), webSchemes.contains(scheme) {
+            return candidate
+        }
         let path = resolvedPath(text, relativeTo: directory)
         // Something like `notes.txt:12` parses as a URL with the scheme
         // "notes.txt", so a matching file wins over the scheme.

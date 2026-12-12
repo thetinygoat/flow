@@ -78,4 +78,12 @@ final class ConfigDocumentTests: XCTestCase {
         XCTAssertTrue(ConfigDocument("# a\n\n   # b\n").isEmpty)
         XCTAssertFalse(ConfigDocument("# a\ntheme = Nord\n").isEmpty)
     }
+
+    func testAValueThatStartsAndEndsWithAQuoteReadsBackUnchanged() {
+        var document = ConfigDocument("")
+        document["font-family"] = #""a b" "c""#
+        XCTAssertEqual(ConfigDocument(document.text)["font-family"], #""a b" "c""#)
+        document["font-family"] = "plain"
+        XCTAssertEqual(document.text, "font-family = plain\n")
+    }
 }

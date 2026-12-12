@@ -5,6 +5,9 @@ protocol TerminalWindowDelegate: AnyObject {
     func terminalWindow(_ window: TerminalWindow, makeSurface id: UUID, in directory: String?, workspace: UUID, startImmediately: Bool) -> TerminalSurfaceView
     func terminalWindowDidChange(_ window: TerminalWindow)
     func terminalWindowWillClose(_ window: TerminalWindow)
+    /// Something saved changed without a store change: a divider or the
+    /// window's frame.
+    func terminalWindowNeedsSave(_ window: TerminalWindow)
 }
 
 /// One window and the workspaces in it. Everything that happens inside a
@@ -359,6 +362,23 @@ final class TerminalWindow: NSObject, NSWindowDelegate {
         delegate?.terminalWindowWillClose(self)
     }
 
+    func windowDidFailToEnterFullScreen(_ window: NSWindow) {
+        controller.setFullScreen(false)
+    }
+
+    func windowDidFailToExitFullScreen(_ window: NSWindow) {
+        controller.setFullScreen(true)
+    }
+
+    func windowDidMove(_ notification: Notification) {
+        delegate?.terminalWindowNeedsSave(self)
+    }
+
+    /// Zoom, tiling and other apps resize windows without a live resize.
+    func windowDidResize(_ notification: Notification) {
+        delegate?.terminalWindowNeedsSave(self)
+    }
+
     /// Menu commands only cancel the key window's palette, and a palette in
     /// a window the user has left would otherwise stay open.
     func windowDidResignKey(_ notification: Notification) {
@@ -416,5 +436,9 @@ extension TerminalWindow: PaneTreeViewDelegate {
 
     func paneTree(_ view: PaneTreeView, close surface: TerminalSurfaceView) {
         close(surface)
+    }
+
+    func paneTreeDidResizeSplit(_ view: PaneTreeView) {
+        delegate?.terminalWindowNeedsSave(self)
     }
 }

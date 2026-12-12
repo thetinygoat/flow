@@ -464,9 +464,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         MainActor.assumeIsolated {
             for id in agentSessions.sessions.keys where surface(withID: id) == nil {
                 agentSessions.remove(id)
-                notifications.clear(for: id)
             }
         }
+        notifications.clearClosed()
     }
 
     // MARK: App
@@ -768,6 +768,10 @@ extension AppDelegate: TerminalWindowDelegate, TerminalSurfaceViewDelegate {
 
     func terminalWindowDidChange(_ window: TerminalWindow) {
         forgetClosedTerminals()
+        scheduleSave()
+    }
+
+    func terminalWindowNeedsSave(_ window: TerminalWindow) {
         scheduleSave()
     }
 

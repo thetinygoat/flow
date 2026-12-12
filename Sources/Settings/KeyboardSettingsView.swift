@@ -116,7 +116,7 @@ final class ShortcutRecorderView: NSView {
     var onRecord: (KeyTrigger) -> Void = { _ in }
 
     private let label = NSTextField(labelWithString: "")
-    private var isRecording = false {
+    private(set) var isRecording = false {
         didSet { refresh() }
     }
     private var held: KeyTrigger.Modifiers = []
@@ -145,6 +145,28 @@ final class ShortcutRecorderView: NSView {
     }
 
     override var acceptsFirstResponder: Bool { true }
+
+    /// Switching to another app or window would leave it taking keys meant
+    /// for elsewhere when the user comes back.
+    override func viewWillMove(toWindow newWindow: NSWindow?) {
+        super.viewWillMove(toWindow: newWindow)
+        if let window {
+            NotificationCenter.default.removeObserver(self, name: NSWindow.didResignKeyNotification, object: window)
+        }
+        if let newWindow {
+            NotificationCenter.default.addObserver(
+                self, selector: #selector(windowDidResignKey(_:)), name: NSWindow.didResignKeyNotification, object: newWindow)
+        }
+    }
+
+    deinit {
+        NotificationCenter.default.removeObserver(self)
+    }
+
+    @objc private func windowDidResignKey(_ notification: Notification) {
+        guard isRecording, window?.firstResponder === self else { return }
+        window?.makeFirstResponder(nil)
+    }
 
     override func mouseDown(with event: NSEvent) {
         window?.makeFirstResponder(isRecording ? nil : self)

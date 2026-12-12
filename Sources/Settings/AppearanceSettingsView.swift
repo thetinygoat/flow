@@ -2,6 +2,13 @@ import AppKit
 import SwiftUI
 
 struct AppearanceSettingsView: View {
+    /// What the stepper allows, and what a size typed into the field is held to.
+    static let fontSizes: ClosedRange<Double> = 6...72
+
+    static func clampedFontSize(_ size: Double) -> Double {
+        min(max(size, fontSizes.lowerBound), fontSizes.upperBound)
+    }
+
     let store: SettingsStore
 
     private var theme: Binding<ThemeChoice> {
@@ -18,6 +25,10 @@ struct AppearanceSettingsView: View {
                 let families = FontFamilies.setting(family.isEmpty ? nil : family, in: store.values(for: Option.fontFamily), choices: choices)
                 store.setValues(families, for: Option.fontFamily)
             })
+    }
+
+    private var fontSize: Binding<Double> {
+        Binding(get: { store.value(Option.fontSize) }, set: { store.set(Option.fontSize, Self.clampedFontSize($0)) })
     }
 
     var body: some View {
@@ -52,11 +63,11 @@ struct AppearanceSettingsView: View {
                 }
                 LabeledContent("Size") {
                     HStack {
-                        TextField("Size", value: store.binding(Option.fontSize), format: .number.precision(.fractionLength(0...1)))
+                        TextField("Size", value: fontSize, format: .number.precision(.fractionLength(0...1)))
                             .labelsHidden()
                             .multilineTextAlignment(.trailing)
                             .frame(width: 48)
-                        Stepper("Size", value: store.binding(Option.fontSize), in: 6...72, step: 1)
+                        Stepper("Size", value: fontSize, in: Self.fontSizes, step: 1)
                             .labelsHidden()
                     }
                 }

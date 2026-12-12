@@ -91,6 +91,14 @@ final class UntrustedLinkTests: XCTestCase {
         XCTAssertEqual(UntrustedLink("https://example.com/a\u{202E}b").displayString, "https://example.com/a\\u{202E}b")
     }
 
+    func testDisplayShowsOnlyAbsoluteAndHomePathsAsPaths() {
+        XCTAssertEqual(UntrustedLink("example.com/x").displayString, "example.com/x")
+        XCTAssertEqual(UntrustedLink("example.com/\u{202E}x").displayString, "example.com/\\u{202E}x")
+        XCTAssertEqual(UntrustedLink("~/a/../b.txt").displayString, NSHomeDirectory() + "/b.txt")
+        XCTAssertEqual(UntrustedLink("/tmp/a/../b").displayString, "/tmp/b")
+        XCTAssertEqual(UntrustedLink("~nosuchuser999/x").displayString, "~nosuchuser999/x")
+    }
+
     private func makeDirectory() throws -> URL {
         let directory = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString, directoryHint: .isDirectory)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)

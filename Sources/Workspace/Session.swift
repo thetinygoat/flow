@@ -57,9 +57,19 @@ struct Session: Codable, Equatable {
         return base.appendingPathComponent(AppFolder.name, isDirectory: true).appendingPathComponent("session.json")
     }()
 
+    /// A file that cannot be read is copied to `session.json.unreadable`
+    /// first, since the next save replaces it.
     static func load(from url: URL = fileURL) -> Session? {
         guard let data = try? Data(contentsOf: url) else { return nil }
-        return try? JSONDecoder().decode(Session.self, from: data)
+        do {
+            return try JSONDecoder().decode(Session.self, from: data)
+        } catch {
+            logger.error("could not read the saved session, keeping a copy: \(error)")
+            let copy = URL(fileURLWithPath: url.path + ".unreadable")
+            try? FileManager.default.removeItem(at: copy)
+            try? FileManager.default.copyItem(at: url, to: copy)
+            return nil
+        }
     }
 
     @discardableResult

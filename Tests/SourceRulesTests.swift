@@ -40,7 +40,8 @@ struct SourceRule {
         SourceRule(
             name: "Private AppKit",
             folders: ["Sources", "Tools"],
-            allowed: ["Sources/UI/WindowChrome.swift": 5],
+            // AppKit has no public way to place the window buttons or to clear the full-screen bar, so these stay.
+            allowed: ["Sources/UI/WindowChrome.swift": 5, "Sources/UI/FullScreenTitlebar.swift": 2],
             violations: matches(#"NSSelectorFromString|setValue\(.*forKey:"#)
         ),
         SourceRule(

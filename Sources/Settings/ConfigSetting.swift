@@ -81,9 +81,18 @@ enum ConfigDuration {
                 let unit = units.first(where: { remaining.hasPrefix($0.suffix) })
             else { return nil }
             remaining = remaining.dropFirst(unit.suffix.count)
+            guard seconds(total) + Double(amount) * seconds(unit.duration) <= maximumSeconds else { return nil }
             total += unit.duration * amount
         }
         return total
+    }
+
+    /// About 30 million years: far beyond any useful duration, small enough
+    /// that `format` can count it in milliseconds, and exact as a `Double`.
+    private static let maximumSeconds: Double = 1e15
+
+    private static func seconds(_ duration: Duration) -> Double {
+        Double(duration.components.seconds) + Double(duration.components.attoseconds) / 1e18
     }
 
     static func format(_ duration: Duration) -> String {

@@ -80,7 +80,7 @@ final class TerminalAreaViewController: NSViewController, TabBarViewDelegate {
     func reloadTabs() {
         let tabs = workspace?.tabs ?? []
         let selectedIndex = workspace?.selectedTab.flatMap { selected in tabs.firstIndex { $0 === selected } }
-        tabBar.reload(titles: tabs.map(\.title), indicators: tabs.map(agentIndicator), selectedIndex: selectedIndex)
+        tabBar.reload(tabs.map { TabBarItem(title: $0.title, indicator: agentIndicator($0)) }, selectedIndex: selectedIndex)
         tabBar.isHidden = tabs.count < 2
         updateInsets()
         paneTreeView.updateTitles()

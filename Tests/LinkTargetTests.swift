@@ -31,6 +31,15 @@ final class LinkTargetTests: XCTestCase {
         XCTAssertTrue(url?.isFileURL == true)
     }
 
+    func testWebLinksNeverBecomeFiles() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let lookalike = directory.appendingPathComponent("https:/example.com")
+        try FileManager.default.createDirectory(at: lookalike, withIntermediateDirectories: true)
+        try Data().write(to: lookalike.appendingPathComponent("a:1"))
+        XCTAssertEqual(LinkTarget.url(for: "https://example.com/a:1", relativeTo: directory.path)?.absoluteString, "https://example.com/a:1")
+    }
+
     func testEmptyTextOpensNothing() {
         XCTAssertNil(LinkTarget.url(for: "", relativeTo: nil))
     }

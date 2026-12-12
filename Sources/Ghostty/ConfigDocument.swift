@@ -117,8 +117,11 @@ struct ConfigDocument: Equatable {
         return (key, value)
     }
 
+    /// Quoted when reading it back would change it: empty, padded, or itself
+    /// starting and ending with a quote, which reading would drop.
     private static func format(_ value: String) -> String {
-        value.isEmpty || value != value.trimmingCharacters(in: .whitespaces) ? "\"\(value)\"" : value
+        let looksQuoted = value.count >= 2 && value.hasPrefix("\"") && value.hasSuffix("\"")
+        return value.isEmpty || looksQuoted || value != value.trimmingCharacters(in: .whitespaces) ? "\"\(value)\"" : value
     }
 }
 

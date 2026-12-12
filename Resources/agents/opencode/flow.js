@@ -76,10 +76,13 @@ export const Flow = async () => {
         case "permission.replied":
         case "question.replied":
         case "question.rejected": {
+          // A reply to a request never seen, such as one after session.idle,
+          // must not start the spinner again.
           const requests = pending.get(sessionID)
-          const tool = requests?.get(properties.requestID)
-          requests?.delete(properties.requestID)
-          if (requests?.size) break
+          if (!requests) break
+          const tool = requests.get(properties.requestID)
+          requests.delete(properties.requestID)
+          if (requests.size) break
           pending.delete(sessionID)
           send("working", sessionID, tool)
           break

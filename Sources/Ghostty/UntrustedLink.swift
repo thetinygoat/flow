@@ -80,13 +80,17 @@ struct UntrustedLink: Equatable {
     /// One line showing where the link really goes. A file's path is shown
     /// as it will be opened, so `..` or a symlink can't make it look like
     /// somewhere else, and any unsafe character left is shown as an escape.
+    /// Text that is neither a URL nor an absolute or `~` path is shown as
+    /// typed, rather than as a path under whatever directory Flow runs in.
     var displayString: String {
         let normalized: String
         if let url = URL(string: string), url.scheme != nil {
             // Other URLs stay byte for byte, since a handler may care about repeated slashes.
             normalized = url.isFileURL ? url.standardizedFileURL.resolvingSymlinksInPath().path : string
+        } else if case let expanded = NSString(string: string).expandingTildeInPath, expanded.hasPrefix("/") {
+            normalized = URL(filePath: expanded).standardizedFileURL.path
         } else {
-            normalized = URL(filePath: string).standardizedFileURL.path
+            normalized = string
         }
         var result = ""
         for scalar in normalized.unicodeScalars {

@@ -555,6 +555,18 @@ final class AgentLauncherTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: shims))
     }
 
+    func testAnEmptyDisableSettingLeavesAgentsOn() throws {
+        _ = try makeExecutable("bin", "claude")
+        func arguments(_ disabled: String?) throws -> [String] {
+            var environment = ["PATH": path("bin")]
+            environment["FLOW_AGENTS_DISABLED"] = disabled
+            return try XCTUnwrap(AgentLauncher(.claudeCode, arguments: ["-p"], environment: environment, flw: "/flw")).arguments
+        }
+        XCTAssertEqual(try arguments(""), try arguments(nil), "empty is the same as unset")
+        XCTAssertEqual(try arguments("1"), ["claude", "-p"], "set leaves the arguments alone")
+        XCTAssertNotEqual(try arguments(nil), ["claude", "-p"])
+    }
+
     func testOtherLaunchKinds() throws {
         let real = try makeExecutable("bin", "agent")
         let translate: (HookPayload) -> AgentEvent? = { _ in nil }

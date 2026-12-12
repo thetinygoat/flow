@@ -16,7 +16,7 @@ struct AgentLauncher: Equatable {
         guard let executable = Self.resolve(adapter.binary, path: environment["PATH"], excluding: shims) else { return nil }
         self.executable = executable
         var arguments = arguments
-        if environment[AgentEnvironment.disabledKey] == nil {
+        if !AgentEnvironment.agentsDisabled(environment) {
             switch adapter.launch {
             case let .flags(rewrite):
                 arguments = rewrite(arguments, flw)
@@ -56,7 +56,7 @@ struct AgentLauncher: Equatable {
     /// keeps its pid, so Flow notices when the agent exits without saying
     /// so. Nil outside a Flow terminal or with agents disabled.
     func launchedEvent(agent: String, pid: Int32, cwd: String, at: Date) -> AgentEvent? {
-        guard environment[AgentEnvironment.disabledKey] == nil,
+        guard !AgentEnvironment.agentsDisabled(environment),
             let surface = environment[AgentEnvironment.surfaceKey].flatMap(UUID.init(uuidString:))
         else { return nil }
         return AgentEvent(

@@ -10,8 +10,8 @@ final class AgentNotificationTests: XCTestCase {
     ) -> AgentSessionStore.Update {
         let at = Date()
         let old = previous.map { AgentSessionStore.Session(agent: "test", sessionID: "s", state: $0, detail: previousDetail, startedAt: at, updatedAt: at) }
-        let new = AgentSessionStore.Session(agent: "test", sessionID: "s", state: state, detail: detail, attention: attention, startedAt: at, updatedAt: at)
-        return AgentSessionStore.Update(surface: surface, kind: kind, previous: old, session: new)
+        let new = AgentSessionStore.Session(agent: "test", sessionID: "s", state: state, detail: detail, startedAt: at, updatedAt: at)
+        return AgentSessionStore.Update(surface: surface, kind: kind, previous: old, session: new, attention: attention)
     }
 
     /// The words, for an update that alerts; which ones do is `AgentAlertTests`'.

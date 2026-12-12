@@ -27,7 +27,7 @@ struct AgentNotification: Equatable {
         case .needsInput:
             return AgentNotification(title: title, body: session.detail.nonEmpty.map { waitingReasons[$0] ?? $0 } ?? waitingBody)
         case .finished:
-            let message = update.kind == .attention ? session.attention : session.detail
+            let message = update.kind == .attention ? update.attention : session.detail
             return AgentNotification(title: title, body: message.nonEmpty ?? finishedBody)
         }
     }

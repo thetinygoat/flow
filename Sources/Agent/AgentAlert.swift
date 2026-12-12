@@ -20,7 +20,7 @@ enum AgentAlertKind: Equatable, Hashable {
         case .turnEnded:
             self = .finished
         case .attention:
-            guard update.session.attention.nonEmpty != nil else { return nil }
+            guard update.attention.nonEmpty != nil else { return nil }
             self = .finished
         case .sessionStarted, .turnStarted, .working, .sessionEnded, .launched, .unknown:
             return nil

@@ -155,6 +155,42 @@ final class FillView: NSView {
     }
 }
 
+/// A list row whose selection is a pane of glass, `inset` in from the row's
+/// edges.
+class GlassRowView: NSTableRowView {
+    var colors: WindowColors? {
+        didSet { glass.colors = colors }
+    }
+
+    private let inset: NSEdgeInsets
+    private let glass: SelectionGlass
+
+    init(inset: NSEdgeInsets, cornerRadius: CGFloat) {
+        self.inset = inset
+        glass = SelectionGlass(cornerRadius: cornerRadius)
+        super.init(frame: .zero)
+    }
+
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) is not supported")
+    }
+
+    override var isSelected: Bool {
+        didSet { glass.show(isSelected, in: self) }
+    }
+
+    override func layout() {
+        super.layout()
+        glass.frame = NSRect(
+            x: bounds.minX + inset.left, y: bounds.minY + inset.top,
+            width: max(0, bounds.width - inset.left - inset.right), height: max(0, bounds.height - inset.top - inset.bottom))
+    }
+
+    override func drawSelection(in dirtyRect: NSRect) {}
+
+    var selectionFrame: NSRect? { glass.superview === self ? glass.frame : nil }
+}
+
 /// The glass behind a selected row or tab. It sits under whatever the row
 /// shows and is only in the view tree while the row is selected, so the rows
 /// that aren't cost nothing.

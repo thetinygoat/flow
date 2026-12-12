@@ -423,27 +423,19 @@ private final class WorkspaceTableView: NSTableView {
 /// The selected row is a pane of glass over the canvas. It is as far from
 /// the window's edge as the panes are from it, and runs to the sidebar's edge
 /// so the gap to the panes is the gap between panes.
-private final class WorkspaceRowView: NSTableRowView {
+final class WorkspaceRowView: GlassRowView {
     static let leadingInset = ChromeMetrics.margin
     /// Between the selection's edges and what the row shows.
     static let padding: CGFloat = 9
 
-    var colors: WindowColors? {
-        didSet { glass.colors = colors }
+    init() {
+        super.init(
+            inset: NSEdgeInsets(top: 1, left: Self.leadingInset, bottom: 1, right: 0), cornerRadius: ChromeMetrics.selectionCornerRadius)
     }
 
-    private let glass = SelectionGlass(cornerRadius: ChromeMetrics.selectionCornerRadius)
-
-    override var isSelected: Bool {
-        didSet { glass.show(isSelected, in: self) }
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) is not supported")
     }
-
-    override func layout() {
-        super.layout()
-        glass.frame = NSRect(x: Self.leadingInset, y: bounds.minY + 1, width: bounds.width - Self.leadingInset, height: bounds.height - 2)
-    }
-
-    override func drawSelection(in dirtyRect: NSRect) {}
 }
 
 private final class WorkspaceCellView: NSTableCellView, NSTextFieldDelegate {

@@ -335,7 +335,7 @@ final class CommandPaletteView: NSView, NSTextFieldDelegate, NSTableViewDataSour
 /// blurs them past reading and is tinted as the window's backdrop is. The
 /// glass has to clip to its rounded corners, which would clip a shadow too,
 /// so the shadow is cast by this view around it.
-private final class PalettePanel: NSView {
+final class PalettePanel: NSView {
     /// As round as the cards the palette lies over.
     static let cornerRadius = ChromeMetrics.cornerRadius
     /// Between the panel's edges and a selected row, as between panes.
@@ -458,23 +458,16 @@ private final class PaletteDivider: NSView {
 
 /// Selected the way the sidebar's rows are: a pane of glass, a gap in from
 /// the panel's edges and rounded to match its corners.
-private final class PaletteRowView: NSTableRowView {
-    var colors: WindowColors? {
-        didSet { glass.colors = colors }
+final class PaletteRowView: GlassRowView {
+    init() {
+        super.init(
+            inset: NSEdgeInsets(top: 0, left: PalettePanel.inset, bottom: 0, right: PalettePanel.inset),
+            cornerRadius: PalettePanel.cornerRadius - PalettePanel.inset)
     }
 
-    private let glass = SelectionGlass(cornerRadius: PalettePanel.cornerRadius - PalettePanel.inset)
-
-    override var isSelected: Bool {
-        didSet { glass.show(isSelected, in: self) }
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) is not supported")
     }
-
-    override func layout() {
-        super.layout()
-        glass.frame = bounds.insetBy(dx: PalettePanel.inset, dy: 0)
-    }
-
-    override func drawSelection(in dirtyRect: NSRect) {}
 }
 
 private final class PaletteItemView: NSTableCellView {

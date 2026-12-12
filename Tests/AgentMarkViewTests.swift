@@ -26,6 +26,34 @@ final class AgentMarkViewTests: XCTestCase {
         XCTAssertFalse(mark.isSpinning)
     }
 
+    /// A smooth spin has WindowServer composite the whole screen for every
+    /// frame of the display, which ran the GPU hot.
+    func testTheSpinAsksForAFewFramesASecond() throws {
+        try XCTSkipIf(NSWorkspace.shared.accessibilityDisplayShouldReduceMotion, "Reduce Motion is on")
+        let mark = AgentMarkView()
+        let window = window(with: mark)
+        defer { window.close() }
+        mark.indicator = .working
+        let spin = try XCTUnwrap(mark.spin as? CAKeyframeAnimation)
+        XCTAssertEqual(spin.calculationMode, .discrete)
+        let framesPerSecond = Double(try XCTUnwrap(spin.values).count) / spin.duration
+        XCTAssertLessThanOrEqual(framesPerSecond, 6)
+        XCTAssertEqual(spin.repeatCount, .infinity)
+    }
+
+    /// Marks that began at different moments would each ask for their own frames.
+    func testEveryMarkStepsAtTheSameMoments() throws {
+        try XCTSkipIf(NSWorkspace.shared.accessibilityDisplayShouldReduceMotion, "Reduce Motion is on")
+        let mark = AgentMarkView()
+        let window = window(with: mark)
+        defer { window.close() }
+        mark.indicator = .working
+        let begin = try XCTUnwrap(mark.spin).beginTime
+        XCTAssertGreaterThan(begin, 0, "on the clock, not from when the mark began")
+        let periods = begin / AgentMarkView.spinPeriod
+        XCTAssertEqual(periods, periods.rounded(), accuracy: 0.001)
+    }
+
     func testTheBadgeIsMadeOnlyWhenItShows() {
         let mark = AgentMarkView()
         mark.indicator = .working

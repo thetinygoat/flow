@@ -21,14 +21,12 @@ final class CommandPaletteView: NSView, NSTextFieldDelegate, NSTableViewDataSour
     var onChoose: ((CommandPalette.Item) -> Void)?
     var onCancel: (() -> Void)?
 
-    /// As tall as a sidebar row.
-    private static let rowHeight: CGFloat = 44
+    private static let rowHeight: CGFloat = 32
+    private static let fieldHeight: CGFloat = 40
     private static let visibleRows = 9
     /// Lines the search field and the rows' titles up with what a pane's
     /// header shows, measured from a selected row's edge.
     fileprivate static let contentInset = PalettePanel.inset + PaneCardView.headerPadding
-    fileprivate static let iconWidth: CGFloat = 22
-    fileprivate static let iconSpacing: CGFloat = 10
 
     private var items: [CommandPalette.Item]
     private let agentIndicator: @MainActor ([UUID]) -> AgentIndicator?
@@ -39,7 +37,6 @@ final class CommandPaletteView: NSView, NSTextFieldDelegate, NSTableViewDataSour
     private var titleBarClickMonitor: Any?
 
     private let field = PaletteField()
-    private let searchIcon = NSImageView(image: NSImage(systemSymbolName: "magnifyingglass", accessibilityDescription: nil)!)
     private let divider = PaletteDivider()
     private let message = NSTextField(labelWithString: "")
     private let tableView = NSTableView()
@@ -57,7 +54,6 @@ final class CommandPaletteView: NSView, NSTextFieldDelegate, NSTableViewDataSour
                 .font: field.font as Any,
             ])
             field.caretColor = colors.text
-            searchIcon.contentTintColor = colors.secondaryText
             divider.color = colors.border
             message.textColor = colors.secondaryText
             tableView.enumerateAvailableRowViews { rowView, _ in
@@ -79,7 +75,7 @@ final class CommandPaletteView: NSView, NSTextFieldDelegate, NSTableViewDataSour
         field.isBordered = false
         field.drawsBackground = false
         field.focusRingType = .none
-        field.font = .systemFont(ofSize: 15)
+        field.font = .systemFont(ofSize: 14)
         field.delegate = self
         field.cell?.isScrollable = true
         field.cell?.wraps = false
@@ -105,13 +101,11 @@ final class CommandPaletteView: NSView, NSTextFieldDelegate, NSTableViewDataSour
         scrollView.scrollerStyle = .overlay
         scrollView.automaticallyAdjustsContentInsets = false
 
-        searchIcon.symbolConfiguration = .init(pointSize: 13, weight: .regular)
-
         message.font = .systemFont(ofSize: 13)
 
         panel.translatesAutoresizingMaskIntoConstraints = false
         addSubview(panel)
-        for view in [searchIcon, field, divider, scrollView, message] {
+        for view in [field, divider, scrollView, message] {
             view.translatesAutoresizingMaskIntoConstraints = false
             panel.content.addSubview(view)
         }
@@ -121,7 +115,7 @@ final class CommandPaletteView: NSView, NSTextFieldDelegate, NSTableViewDataSour
         tableHeight.priority = .dragThatCannotResizeWindow
         // Above what any view inside asks for, so only a narrow window makes
         // the panel narrower.
-        let preferredWidth = panel.widthAnchor.constraint(equalToConstant: 480)
+        let preferredWidth = panel.widthAnchor.constraint(equalToConstant: 420)
         preferredWidth.priority = .defaultHigh + 1
         NSLayoutConstraint.activate([
             panel.centerXAnchor.constraint(equalTo: centerXAnchor),
@@ -129,17 +123,14 @@ final class CommandPaletteView: NSView, NSTextFieldDelegate, NSTableViewDataSour
             preferredWidth,
             panel.widthAnchor.constraint(lessThanOrEqualTo: widthAnchor, constant: -48),
             panel.bottomAnchor.constraint(lessThanOrEqualTo: bottomAnchor, constant: -24),
-            searchIcon.leadingAnchor.constraint(equalTo: panel.leadingAnchor, constant: Self.contentInset),
-            searchIcon.widthAnchor.constraint(equalToConstant: Self.iconWidth),
-            searchIcon.centerYAnchor.constraint(equalTo: field.centerYAnchor),
-            field.leadingAnchor.constraint(equalTo: searchIcon.trailingAnchor, constant: Self.iconSpacing),
+            field.leadingAnchor.constraint(equalTo: panel.leadingAnchor, constant: Self.contentInset),
             field.trailingAnchor.constraint(equalTo: panel.trailingAnchor, constant: -Self.contentInset),
             // The field takes a row of its own, with the hairline inside its
             // bottom edge so the rows below stay on whole points.
-            field.centerYAnchor.constraint(equalTo: panel.topAnchor, constant: Self.rowHeight / 2),
+            field.centerYAnchor.constraint(equalTo: panel.topAnchor, constant: Self.fieldHeight / 2),
             divider.leadingAnchor.constraint(equalTo: panel.leadingAnchor),
             divider.trailingAnchor.constraint(equalTo: panel.trailingAnchor),
-            divider.bottomAnchor.constraint(equalTo: panel.topAnchor, constant: Self.rowHeight),
+            divider.bottomAnchor.constraint(equalTo: panel.topAnchor, constant: Self.fieldHeight),
             // Clipped a gap inside the panel rather than scrolling under its
             // edges, so a selected row is never closer to them than the gap.
             scrollView.leadingAnchor.constraint(equalTo: panel.leadingAnchor),
@@ -519,8 +510,7 @@ private final class PaletteItemView: NSTableCellView {
             addSubview(view)
         }
         NSLayoutConstraint.activate([
-            // Under the search field's text.
-            title.leadingAnchor.constraint(equalTo: leadingAnchor, constant: CommandPaletteView.contentInset + CommandPaletteView.iconWidth + CommandPaletteView.iconSpacing),
+            title.leadingAnchor.constraint(equalTo: leadingAnchor, constant: CommandPaletteView.contentInset),
             title.centerYAnchor.constraint(equalTo: centerYAnchor),
             title.trailingAnchor.constraint(lessThanOrEqualTo: agentDot.leadingAnchor, constant: -16),
             agentDot.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -CommandPaletteView.contentInset),

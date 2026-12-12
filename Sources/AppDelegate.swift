@@ -204,7 +204,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func makeWindow(frame: CGRect?) -> TerminalWindow {
-        let window = TerminalWindow(frame: frame) { [unowned self] in self.runtime.config }
+        let window = TerminalWindow(frame: frame) { [unowned self] in
+            self.runtime.config
+        } makeSurface: { [unowned self] id, directory, workspace, startImmediately in
+            makeSurface(id: id, workingDirectory: directory, workspace: workspace, startImmediately: startImmediately)
+        }
         window.delegate = self
         window.agentIndicator = { [unowned self] terminals in agents.indicator(for: terminals) }
         window.controller.applyAppearance(config: runtime.config)
@@ -501,10 +505,6 @@ extension AppDelegate: NSMenuItemValidation {
 // MARK: - Windows and terminals
 
 extension AppDelegate: TerminalWindowDelegate, TerminalSurfaceViewDelegate {
-    func terminalWindow(_ window: TerminalWindow, makeSurface id: UUID, in directory: String?, workspace: UUID, startImmediately: Bool) -> TerminalSurfaceView {
-        makeSurface(id: id, workingDirectory: directory, workspace: workspace, startImmediately: startImmediately)
-    }
-
     func terminalWindowDidChange(_ window: TerminalWindow) {
         forgetClosedTerminals()
         scheduleSave()

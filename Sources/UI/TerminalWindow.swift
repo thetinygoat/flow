@@ -3,7 +3,6 @@ import GhosttyKit
 
 @MainActor
 protocol TerminalWindowDelegate: AnyObject {
-    func terminalWindow(_ window: TerminalWindow, makeSurface id: UUID, in directory: String?, workspace: UUID, startImmediately: Bool) -> TerminalSurfaceView
     func terminalWindowDidChange(_ window: TerminalWindow)
     func terminalWindowWillClose(_ window: TerminalWindow)
     /// Something saved changed without a store change: a divider or the
@@ -22,9 +21,14 @@ final class TerminalWindow: NSObject, NSWindowDelegate {
     /// tab bar and the palettes.
     var agentIndicator: @MainActor ([UUID]) -> AgentIndicator? = { _ in nil }
     private let config: () -> GhosttyConfig
+    private let surfaceFactory: SurfaceFactory
 
-    init(frame: CGRect?, config: @escaping () -> GhosttyConfig) {
+    /// Makes a terminal with the given id, in a directory and workspace.
+    typealias SurfaceFactory = @MainActor (_ id: UUID, _ directory: String?, _ workspace: UUID, _ startImmediately: Bool) -> TerminalSurfaceView
+
+    init(frame: CGRect?, config: @escaping () -> GhosttyConfig, makeSurface: @escaping SurfaceFactory) {
         self.config = config
+        surfaceFactory = makeSurface
         controller = MainWindowController(store: store, frame: frame)
         super.init()
         controller.window?.delegate = self
@@ -117,14 +121,8 @@ final class TerminalWindow: NSObject, NSWindowDelegate {
     /// workspace, or the tabs to its right. One confirmation covers them all.
     func closeTabs(_ mode: TabCloseMode, from surface: TerminalSurfaceView) {
         guard let (workspace, tab) = store.workspace(containing: surface) else { return }
-        cancelCommandPalette()
         let closing = workspace.tabs(closing: mode, from: tab)
-        guard !closing.isEmpty, confirmClose(closing.flatMap(\.panes.surfaces), what: closing.count == 1 ? "tab" : "tabs") else { return }
-        store.performBatch {
-            closing.forEach(workspace.remove)
-            if workspace.tabs.isEmpty { store.remove(workspace) }
-        }
-        closeWindowIfEmpty()
+        close(tabs: closing, in: workspace, what: closing.count == 1 ? "tab" : "tabs")
     }
 
     func selectWorkspace(at index: Int) {
@@ -227,7 +225,7 @@ final class TerminalWindow: NSObject, NSWindowDelegate {
     }
 
     private func makeSurface(id: UUID = UUID(), in directory: String?, workspace: UUID, startImmediately: Bool = true) -> TerminalSurfaceView {
-        delegate!.terminalWindow(self, makeSurface: id, in: directory, workspace: workspace, startImmediately: startImmediately)
+        surfaceFactory(id, directory, workspace, startImmediately)
     }
 
     private func addTab(to workspace: Workspace) {
@@ -336,10 +334,16 @@ final class TerminalWindow: NSObject, NSWindowDelegate {
 
     func close(_ tab: TerminalTab) {
         guard let workspace = store.workspaces.first(where: { $0.tabs.contains { $0 === tab } }) else { return }
+        close(tabs: [tab], in: workspace, what: "tab")
+    }
+
+    /// One confirmation for all of them. A workspace goes with its last tab,
+    /// and the window with its last workspace.
+    private func close(tabs: [TerminalTab], in workspace: Workspace, what: String) {
         cancelCommandPalette()
-        guard confirmClose(tab.panes.surfaces, what: "tab") else { return }
+        guard !tabs.isEmpty, confirmClose(tabs.flatMap(\.panes.surfaces), what: what) else { return }
         store.performBatch {
-            workspace.remove(tab)
+            tabs.forEach(workspace.remove)
             if workspace.tabs.isEmpty { store.remove(workspace) }
         }
         closeWindowIfEmpty()

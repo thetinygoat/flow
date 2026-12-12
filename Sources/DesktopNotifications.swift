@@ -29,11 +29,7 @@ final class DesktopNotifications: NSObject, UNUserNotificationCenterDelegate {
         replacing key: String? = nil, silent: Bool = false
     ) {
         guard evenIfInView || isInView?(terminal) != true else { return }
-        // Closed terminals are forgotten here rather than on every close path;
-        // their notifications could no longer bring anything to the front.
-        for closed in delivered.keys where isOpen?(closed) == false {
-            clear(for: closed)
-        }
+        clearClosed()
         center.requestAuthorization(options: [.alert, .sound]) { [weak self] granted, error in
             if let error { logger.warning("notification permission failed: \(error)") }
             guard granted, let self else { return }
@@ -43,7 +39,7 @@ final class DesktopNotifications: NSObject, UNUserNotificationCenterDelegate {
             content.subtitle = subtitle
             content.body = body
             content.sound = silent ? nil : .default
-            content.userInfo = ["terminal": terminal.uuidString]
+            content.userInfo = ["terminal": terminal.uuidString, "evenIfInView": evenIfInView]
             let id = key.map { "\($0).\(terminal.uuidString)" } ?? UUID().uuidString
             self.center.add(UNNotificationRequest(identifier: id, content: content, trigger: nil)) { error in
                 if let error {
@@ -60,6 +56,21 @@ final class DesktopNotifications: NSObject, UNUserNotificationCenterDelegate {
         center.removeDeliveredNotifications(withIdentifiers: Array(ids))
     }
 
+    /// Notifications of closed terminals could no longer bring anything to
+    /// the front.
+    func clearClosed() {
+        for closed in delivered.keys where isOpen?(closed) == false {
+            clear(for: closed)
+        }
+    }
+
+    /// The user may have brought the terminal into view while the
+    /// notification was being posted, so it is checked again as it arrives.
+    static func presentation(from terminal: UUID?, evenIfInView: Bool, isInView: (UUID) -> Bool) -> UNNotificationPresentationOptions {
+        guard let terminal, !evenIfInView, isInView(terminal) else { return [.banner, .sound, .list] }
+        return []
+    }
+
     private static func terminal(of notification: UNNotification) -> UUID? {
         (notification.request.content.userInfo["terminal"] as? String).flatMap(UUID.init(uuidString:))
     }
@@ -73,7 +84,11 @@ final class DesktopNotifications: NSObject, UNUserNotificationCenterDelegate {
         willPresent notification: UNNotification,
         withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void
     ) {
-        completionHandler([.banner, .sound, .list])
+        let terminal = Self.terminal(of: notification)
+        let evenIfInView = notification.request.content.userInfo["evenIfInView"] as? Bool ?? false
+        DispatchQueue.main.async {
+            completionHandler(Self.presentation(from: terminal, evenIfInView: evenIfInView) { self.isInView?($0) == true })
+        }
     }
 
     func userNotificationCenter(

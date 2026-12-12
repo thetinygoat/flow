@@ -1,9 +1,16 @@
 import Foundation
 
 /// The one mark shown for a group of terminals, such as a workspace or a tab.
-/// Cases are ordered by how urgently they need the user.
+/// Cases are ordered by how urgently they need the user: one that wants a
+/// look outranks one still working.
 enum AgentIndicator: Int, Comparable {
-    case done, working, waiting
+    case working, done, waiting
+
+    /// Whether the terminal has something for the user, rather than being
+    /// busy on its own.
+    var wantsLook: Bool {
+        self != .working
+    }
 
     /// Idle sessions the user has seen, and ended ones, show nothing.
     init?(_ session: AgentSessionStore.Session) {

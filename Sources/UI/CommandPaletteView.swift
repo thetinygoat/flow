@@ -463,25 +463,22 @@ private final class PaletteDivider: NSView {
     }
 }
 
-/// Selected the way the sidebar's rows are: raised, with a hairline border,
-/// a gap in from the panel's edges and rounded to match its corners.
+/// Selected the way the sidebar's rows are: a pane of glass, a gap in from
+/// the panel's edges and rounded to match its corners.
 private final class PaletteRowView: NSTableRowView {
-    var colors: WindowColors? {
-        didSet { needsDisplay = true }
+    var colors: WindowColors?
+    private let glass = SelectionGlass(cornerRadius: PalettePanel.cornerRadius - PalettePanel.inset)
+
+    override var isSelected: Bool {
+        didSet { glass.show(isSelected, in: self) }
     }
 
-    override func drawSelection(in dirtyRect: NSRect) {
-        guard let colors else { return }
-        let lineWidth = 1 / (window?.backingScaleFactor ?? 2)
-        let rect = bounds.insetBy(dx: PalettePanel.inset, dy: 0).insetBy(dx: lineWidth / 2, dy: lineWidth / 2)
-        let radius = PalettePanel.cornerRadius - PalettePanel.inset
-        let shape = NSBezierPath(roundedRect: rect, xRadius: radius, yRadius: radius)
-        colors.raised.setFill()
-        shape.fill()
-        colors.border.setStroke()
-        shape.lineWidth = lineWidth
-        shape.stroke()
+    override func layout() {
+        super.layout()
+        glass.frame = bounds.insetBy(dx: PalettePanel.inset, dy: 0)
     }
+
+    override func drawSelection(in dirtyRect: NSRect) {}
 }
 
 private final class PaletteItemView: NSTableCellView {
@@ -490,13 +487,14 @@ private final class PaletteItemView: NSTableCellView {
     private let title = NSTextField(labelWithString: "")
     private let subtitle = NSTextField(labelWithString: "")
     private let agentIcon = NSImageView()
-    private let agentDot = AgentDotView()
+    private let agentMark = AgentMarkView()
 
     var agentIndicator: AgentIndicator? {
-        get { agentDot.indicator }
+        get { agentMark.indicator }
         set {
-            agentDot.indicator = newValue
-            agentDot.isHidden = newValue == nil
+            agentMark.indicator = newValue
+            agentMark.isHidden = newValue == nil
+            title.font = .systemFont(ofSize: 13, weight: newValue?.wantsLook == true ? .bold : .medium)
         }
     }
 
@@ -505,6 +503,7 @@ private final class PaletteItemView: NSTableCellView {
             title.textColor = colors?.text
             subtitle.textColor = colors?.secondaryText
             agentIcon.contentTintColor = colors?.secondaryText
+            agentMark.colors = colors
         }
     }
 
@@ -531,7 +530,7 @@ private final class PaletteItemView: NSTableCellView {
         agentIcon.toolTip = item.agent
         agentIcon.isHidden = !showsAgent
 
-        for view in [agentIcon, text, agentDot] {
+        for view in [agentIcon, text, agentMark] {
             view.translatesAutoresizingMaskIntoConstraints = false
             addSubview(view)
         }
@@ -543,9 +542,9 @@ private final class PaletteItemView: NSTableCellView {
             agentIcon.heightAnchor.constraint(equalToConstant: Self.iconSize),
             text.leadingAnchor.constraint(equalTo: leadingAnchor, constant: showsAgent ? inset + Self.iconSize + 10 : inset),
             text.centerYAnchor.constraint(equalTo: centerYAnchor),
-            text.trailingAnchor.constraint(lessThanOrEqualTo: agentDot.leadingAnchor, constant: -16),
-            agentDot.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -inset),
-            agentDot.centerYAnchor.constraint(equalTo: centerYAnchor),
+            text.trailingAnchor.constraint(lessThanOrEqualTo: agentMark.leadingAnchor, constant: -16),
+            agentMark.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -inset),
+            agentMark.centerYAnchor.constraint(equalTo: centerYAnchor),
         ])
     }
 

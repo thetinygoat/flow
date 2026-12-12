@@ -23,10 +23,11 @@ final class AgentIndicatorTests: XCTestCase {
         send(.turnStarted, .turnEnded, to: surfaces[1])
         XCTAssertEqual(store.indicator(for: surfaces), .done)
         send(.turnStarted, to: surfaces[2])
-        XCTAssertEqual(store.indicator(for: surfaces), .working)
+        XCTAssertEqual(store.indicator(for: surfaces), .done, "a finished terminal outranks one still working")
+        XCTAssertEqual(store.indicator(for: surfaces[2...]), .working)
         send(.turnStarted, .needsInput, to: surfaces[3])
         XCTAssertEqual(store.indicator(for: surfaces), .waiting)
-        XCTAssertEqual(store.indicator(for: surfaces[1...2]), .working)
+        XCTAssertEqual(store.indicator(for: surfaces[1...2]), .done)
     }
 
     func testEndedSessionsShowNothing() {

@@ -89,7 +89,8 @@ private final class TabItemView: NSView {
     var onClose: (() -> Void)?
     private let label = NSTextField(labelWithString: "")
     private let close: NSButton
-    private let agentDot = AgentDotView()
+    private let agentMark = AgentMarkView()
+    private let glass = SelectionGlass(cornerRadius: 8)
     private var trackingArea: NSTrackingArea?
     private var isHovered = false {
         didSet {
@@ -104,16 +105,18 @@ private final class TabItemView: NSView {
     }
 
     var agentIndicator: AgentIndicator? {
-        get { agentDot.indicator }
+        get { agentMark.indicator }
         set {
-            agentDot.indicator = newValue
-            agentDot.isHidden = newValue == nil
+            agentMark.indicator = newValue
+            agentMark.isHidden = newValue == nil
+            label.font = .systemFont(ofSize: 13, weight: newValue?.wantsLook == true ? .semibold : .regular)
         }
     }
 
     var isSelected = false {
         didSet {
             guard isSelected != oldValue else { return }
+            glass.show(isSelected, in: self)
             updateStyle()
             needsDisplay = true
         }
@@ -144,8 +147,8 @@ private final class TabItemView: NSView {
         close.symbolConfiguration = .init(pointSize: 10, weight: .semibold)
         close.setContentHuggingPriority(.required, for: .horizontal)
 
-        agentDot.isHidden = true
-        let stack = NSStackView(views: [agentDot, label, close])
+        agentMark.isHidden = true
+        let stack = NSStackView(views: [agentMark, label, close])
         stack.orientation = .horizontal
         stack.distribution = .fill
         stack.spacing = 8
@@ -166,16 +169,15 @@ private final class TabItemView: NSView {
         fatalError("init(coder:) is not supported")
     }
 
+    override func layout() {
+        super.layout()
+        glass.frame = bounds
+    }
+
     override func draw(_ dirtyRect: NSRect) {
-        guard let colors, isSelected || isHovered else { return }
-        let scale = window?.backingScaleFactor ?? 2
-        let shape = NSBezierPath(roundedRect: bounds.insetBy(dx: 0.5 / scale, dy: 0.5 / scale), xRadius: 6, yRadius: 6)
-        (isSelected ? colors.raised : colors.hover).setFill()
-        shape.fill()
-        guard isSelected else { return }
-        colors.border.setStroke()
-        shape.lineWidth = 1 / scale
-        shape.stroke()
+        guard let colors, isHovered, !isSelected else { return }
+        colors.hover.setFill()
+        NSBezierPath(roundedRect: bounds, xRadius: 8, yRadius: 8).fill()
     }
 
     override func updateTrackingAreas() {
@@ -197,6 +199,7 @@ private final class TabItemView: NSView {
     private func updateStyle() {
         label.textColor = isSelected ? colors?.text ?? .labelColor : colors?.secondaryText ?? .secondaryLabelColor
         close.contentTintColor = colors?.secondaryText ?? .secondaryLabelColor
+        agentMark.colors = colors
         updateClose()
     }
 

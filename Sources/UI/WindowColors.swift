@@ -134,3 +134,30 @@ final class FillView: NSView {
         layer?.backgroundColor = color.cgColor
     }
 }
+
+/// The glass behind a selected row or tab. It sits under whatever the row
+/// shows and is only in the view tree while the row is selected, so the rows
+/// that aren't cost nothing.
+final class SelectionGlass: NSGlassEffectView {
+    init(cornerRadius: CGFloat) {
+        super.init(frame: .zero)
+        self.cornerRadius = cornerRadius
+    }
+
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) is not supported")
+    }
+
+    func show(_ shows: Bool, in view: NSView) {
+        if shows, superview !== view {
+            view.addSubview(self, positioned: .below, relativeTo: nil)
+            view.needsLayout = true
+        } else if !shows {
+            removeFromSuperview()
+        }
+    }
+
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        nil
+    }
+}

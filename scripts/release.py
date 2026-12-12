@@ -39,7 +39,7 @@ from pathlib import Path
 TEAM = "DP5STKBRSS"
 REPO = "thetinygoat/flow"
 NOTARY_PROFILE = "flow-notary"
-MINIMUM_SYSTEM = "14.0"
+MINIMUM_SYSTEM = "26.0"
 SPARKLE_NS = "http://www.andymatuschak.org/xml-namespaces/sparkle"
 FEED_KEEP = 15
 CHANGELOG = "https://getflowterm.app/changelog/"
@@ -153,7 +153,7 @@ def cask(version, sha256):
     strategy :github_latest
   end
 
-  depends_on macos: :sonoma
+  depends_on macos: :tahoe
 
   app "Flow.app"
 

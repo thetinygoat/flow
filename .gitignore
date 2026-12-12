@@ -1,6 +1,8 @@
 /Vendor/GhosttyKit.xcframework/
 /Vendor/GhosttyResources/
 /flow.xcodeproj/
+# Written by XcodeGen from project.yml.
+/Resources/Info.plist
 /build/
 /dist/
 /DerivedData/

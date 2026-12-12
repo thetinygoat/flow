@@ -33,7 +33,7 @@ import subprocess
 import sys
 import xml.etree.ElementTree as ET
 from datetime import datetime, timezone
-from email.utils import format_datetime, parsedate_to_datetime
+from email.utils import format_datetime
 from pathlib import Path
 
 TEAM = "DP5STKBRSS"
@@ -61,15 +61,20 @@ def step(message):
 
 
 def run(*args, check=True, capture=False, quiet=False):
+    """quiet keeps the command's output off the terminal, unless it fails,
+    when its error output is part of the error."""
     result = subprocess.run(
         [str(arg) for arg in args],
         cwd=ROOT,
         text=True,
         stdout=subprocess.PIPE if capture or quiet else None,
-        stderr=subprocess.DEVNULL if quiet else None,
+        stderr=subprocess.PIPE if quiet else None,
     )
     if check and result.returncode != 0:
-        raise ReleaseError(f"{args[0]} failed (exit {result.returncode}): {' '.join(map(str, args))}")
+        message = f"{args[0]} failed (exit {result.returncode}): {' '.join(map(str, args))}"
+        if quiet and result.stderr and result.stderr.strip():
+            message += "\n" + result.stderr.strip()
+        raise ReleaseError(message)
     return result
 
 
@@ -170,6 +175,18 @@ end
 '''
 
 
+def ghosttykit_problem(built, checked_out, pinned):
+    """Why the libghostty in Vendor/ can't go into a release, or None. It
+    must have been built from what is checked out, and that must be the
+    commit the repository pins, with no local changes."""
+    if built != checked_out:
+        return "libghostty is out of date or unrecorded; rebuild it with scripts/build-ghosttykit.sh"
+    if checked_out != f"ghostty {pinned}":
+        return (f"libghostty was built from {checked_out.removeprefix('ghostty ')}, not the pinned, unmodified "
+                f"ghostty {pinned}; check out the pinned commit, drop local changes, and rebuild")
+    return None
+
+
 def asset_sha256(digest):
     algorithm, _, value = (digest or "").partition(":")
     if algorithm != "sha256" or not re.fullmatch(r"[0-9a-f]{64}", value):
@@ -187,20 +204,14 @@ def _build_number(item):
     return int(text) if text and text.isdigit() else -1
 
 
-def _published(item):
-    try:
-        return parsedate_to_datetime(item.find("pubDate").text)
-    except (AttributeError, TypeError, ValueError):
-        return datetime.min.replace(tzinfo=timezone.utc)
-
-
 def update_appcast(feed, version, build, url, length, signature, notes_url, history_url, minimum_system, now=None):
     """Returns the feed with this release added.
 
     Sparkle offers each user the newest entry whose build number is higher
     than theirs and whose minimum macOS they meet, so older entries stay in
     the feed: a user on an older macOS still finds the last release that runs
-    there. The feed keeps the newest FEED_KEEP entries.
+    there. The feed keeps the newest FEED_KEEP entries, and the newest entry
+    for each minimum macOS.
 
     Sparkle shows notes from a Markdown link in a native text view, but any
     other link as a whole web page, so notes_url names the Markdown."""
@@ -235,11 +246,28 @@ def update_appcast(feed, version, build, url, length, signature, notes_url, hist
         _sparkle("edSignature"): signature,
     })
 
-    for stale in sorted(channel.findall("item"), key=_published, reverse=True)[FEED_KEEP:]:
+    for stale in stale_items(channel.findall("item")):
         channel.remove(stale)
 
     ET.indent(root)
     return ET.tostring(root, encoding="utf-8", xml_declaration=True)
+
+
+def stale_items(items):
+    """The entries past the newest FEED_KEEP, except the newest for each
+    minimum macOS, which is the last release people on that macOS can get.
+    Newest means the highest build, as Sparkle reads it."""
+    newest_first = sorted(items, key=_build_number, reverse=True)
+    kept_per_system = {}
+    for item in newest_first:
+        kept_per_system.setdefault(_minimum_system(item), item)
+    keep = set(map(id, newest_first[:FEED_KEEP])) | set(map(id, kept_per_system.values()))
+    return [item for item in newest_first if id(item) not in keep]
+
+
+def _minimum_system(item):
+    element = item.find(_sparkle("minimumSystemVersion"))
+    return element.text if element is not None else None
 
 
 # --- Steps ---
@@ -293,8 +321,10 @@ class Release:
             return None
         previous = DIST / "appcast-previous.xml"
         previous.unlink(missing_ok=True)
-        if not succeeds("gh", "release", "download", "--repo", REPO, "--pattern", "appcast.xml", "--output", previous):
-            raise ReleaseError("could not download the published appcast.xml")
+        try:
+            run("gh", "release", "download", "--repo", REPO, "--pattern", "appcast.xml", "--output", previous, quiet=True)
+        except ReleaseError as error:
+            raise ReleaseError(f"could not download the published appcast.xml: {error}")
         feed = previous.read_bytes()
         previous.unlink()
         return feed
@@ -310,10 +340,13 @@ class Release:
             run("git", "tag", "-f", "-a", self.tag, "-m", f"Flow {self.version}", quiet=True)
             print(f"moved the unpublished tag {self.tag} to HEAD")
 
-    def check(self):
-        step("Checking the tree and tools")
+    def require_clean_tree(self):
         if output("git", "status", "--porcelain"):
             raise ReleaseError("commit or stash your changes first")
+
+    def check(self):
+        step("Checking the tree and tools")
+        self.require_clean_tree()
         identity = developer_id(output("security", "find-identity", "-v", "-p", "codesigning"), TEAM)
         if not identity:
             raise ReleaseError(f"no Developer ID Application certificate for team {TEAM}")
@@ -321,13 +354,27 @@ class Release:
             raise ReleaseError("create-dmg not found (npm install --global create-dmg)")
         if not shutil.which("gh"):
             raise ReleaseError("gh not found")
-        if not succeeds("xcrun", "notarytool", "history", "--keychain-profile", NOTARY_PROFILE):
-            raise ReleaseError(f"notarytool profile {NOTARY_PROFILE} is missing")
+        if not shutil.which("xcodegen"):
+            raise ReleaseError("xcodegen not found (brew install xcodegen)")
+        try:
+            run("xcrun", "notarytool", "history", "--keychain-profile", NOTARY_PROFILE, quiet=True)
+        except ReleaseError as error:
+            raise ReleaseError(f"notarytool profile {NOTARY_PROFILE} is missing or unusable: {error}")
         if self.release_exists():
             raise ReleaseError(f"release {self.tag} already exists on GitHub; published releases are never replaced")
         stamp = ROOT / "Vendor" / "GhosttyKit.stamp"
-        if not stamp.exists() or stamp.read_text().strip() != output(ROOT / "scripts" / "ghosttykit-stamp.sh"):
-            raise ReleaseError("libghostty is out of date or unrecorded; rebuild it with scripts/build-ghosttykit.sh")
+        problem = ghosttykit_problem(
+            stamp.read_text().strip() if stamp.exists() else None,
+            output(ROOT / "scripts" / "ghosttykit-stamp.sh"),
+            output("git", "rev-parse", "HEAD:Vendor/ghostty"))
+        if problem:
+            raise ReleaseError(problem)
+        step("Running the tests")
+        # The app's tests and these scripts' own, as scripts/check.sh runs them.
+        run(ROOT / "scripts" / "check.sh")
+        # The tests take minutes, and the build and tag are of what is
+        # committed.
+        self.require_clean_tree()
         self.prepare_tag()
         print(f"signing as: {identity}")
         return identity
@@ -348,6 +395,11 @@ class Release:
         number = output("/usr/libexec/PlistBuddy", "-c", "Print :CFBundleVersion", plist)
         if built != self.version:
             raise ReleaseError(f"the app says {built}, expected {self.version}")
+        # The feed's entry names the minimum macOS, and keeps the last
+        # release for each.
+        minimum = output("/usr/libexec/PlistBuddy", "-c", "Print :LSMinimumSystemVersion", plist)
+        if minimum != MINIMUM_SYSTEM:
+            raise ReleaseError(f"the app needs macOS {minimum}, but MINIMUM_SYSTEM says {MINIMUM_SYSTEM}; make them agree")
         print(f"Flow {built} ({number})")
         return int(number)
 

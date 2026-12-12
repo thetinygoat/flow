@@ -107,13 +107,13 @@ You need Xcode 27, Zig 0.17 and xcodegen (`brew install zig xcodegen`).
 ```sh
 git clone --recursive https://github.com/thetinygoat/flow.git && cd flow
 ./scripts/build-ghosttykit.sh   # builds libghostty, slow, only needed once
-xcodegen generate               # writes flow.xcodeproj from project.yml
+xcodegen generate               # writes flow.xcodeproj and Resources/Info.plist from project.yml
 open flow.xcodeproj
 ```
 
 To build without opening Xcode, run `xcodebuild -scheme flow -configuration Debug build`.
 
-`Vendor/ghostty` is a git submodule pinned to Ghostty's latest stable release. `patches/` holds build fixes for Xcode 27 that landed upstream after that release, and the build script applies them.
+`Vendor/ghostty` is a git submodule pinned to Ghostty's latest stable release. A release is built only from that commit, unmodified.
 
 ### Tests
 

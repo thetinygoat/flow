@@ -9,7 +9,10 @@ final class ConfigSettingTests: XCTestCase {
         let config = try GhosttyConfig(file: nil)
         func get<T>(_ key: String, _ value: T) -> T {
             var result = value
-            XCTAssertTrue(key.withCString { ghostty_config_get(config.cValue, &result, $0, UInt(key.utf8.count)) }, key)
+            let found = withUnsafeMutableBytes(of: &result) { buffer in
+                key.withCString { ghostty_config_get(config.cValue, buffer.baseAddress, $0, UInt(key.utf8.count)) }
+            }
+            XCTAssertTrue(found, key)
             return result
         }
         func string(_ key: String) -> String {

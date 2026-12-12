@@ -13,6 +13,11 @@ settings:
     DEVELOPMENT_TEAM: ""
     OTHER_LDFLAGS: -lstdc++
     DEAD_CODE_STRIPPING: YES
+  configs:
+    # Not in Release, so a new Xcode's deprecation warning can't block a release.
+    Debug:
+      SWIFT_TREAT_WARNINGS_AS_ERRORS: YES
+      GCC_TREAT_WARNINGS_AS_ERRORS: YES
 packages:
   Sparkle:
     url: https://github.com/sparkle-project/Sparkle

@@ -67,6 +67,12 @@ final class PaneCardView: NSView {
         didSet { if titlebarInset != oldValue { needsLayout = true } }
     }
 
+    /// Set by the pane tree when this pane's top edge is the window's, under
+    /// the window buttons' row.
+    var isInTitlebarRow = false {
+        didSet { if isInTitlebarRow != oldValue { needsLayout = true } }
+    }
+
     init(surface: TerminalSurfaceView) {
         self.surface = surface
         super.init(frame: .zero)
@@ -99,10 +105,8 @@ final class PaneCardView: NSView {
     }
 
     private var headerLeadingInset: CGFloat {
-        guard titlebarInset > 0, let windowHeight = window?.contentView?.bounds.height else { return 0 }
-        let frame = convert(bounds, to: nil)
-        guard windowHeight - frame.maxY <= WindowChrome.margin else { return 0 }
-        return max(0, titlebarInset - frame.minX)
+        guard titlebarInset > 0, isInTitlebarRow, window != nil else { return 0 }
+        return max(0, titlebarInset - convert(bounds, to: nil).minX)
     }
 
     /// Fills around the terminal rather than under it, so a translucent

@@ -28,6 +28,10 @@ final class PaneTreeView: NSView {
     var titlebarInset: CGFloat = 0 {
         didSet { cards.values.forEach { $0.titlebarInset = titlebarInset } }
     }
+    /// False while the tab bar holds the window's top row, so no pane is in it.
+    var reachesTitlebarRow = true {
+        didSet { if reachesTitlebarRow != oldValue { updateTitlebarRow() } }
+    }
     /// Color laid over unfocused panes, nil when dimming is disabled.
     var unfocusedFill: NSColor?
     private var tree: PaneTree?
@@ -48,7 +52,22 @@ final class PaneTreeView: NSView {
         needsDisplay = true
         guard let tree else { return }
         addSubview(tree.zoomed.map(card(for:)) ?? build(tree.root))
+        updateTitlebarRow()
         needsLayout = true
+    }
+
+    /// The panes whose top edge is the tree's: all of a zoomed tab's one
+    /// pane, and otherwise those not below another.
+    static func topRow<Leaf>(of tree: PaneTreeModel<Leaf>) -> [Leaf] {
+        if let zoomed = tree.zoomed { return [zoomed] }
+        return tree.frames().filter { abs($0.frame.maxY - 1) < 1e-9 }.map(\.leaf)
+    }
+
+    private func updateTitlebarRow() {
+        let top = reachesTitlebarRow ? tree.map(Self.topRow(of:)) ?? [] : []
+        for card in cards.values {
+            card.isInTitlebarRow = top.contains { $0 === card.surface }
+        }
     }
 
     override func layout() {

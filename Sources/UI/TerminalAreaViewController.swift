@@ -67,6 +67,7 @@ final class TerminalAreaViewController: NSViewController, TabBarViewDelegate {
         tabBarLeading?.constant = leading
         tabBar.leadingInset = max(0, titlebarInset - leading)
         let top = tabBar.isHidden ? WindowChrome.margin : WindowChrome.margin + TabBarView.height + PaneTreeView.gap
+        paneTreeView.reachesTitlebarRow = tabBar.isHidden
         paneTreeView.insets = NSEdgeInsets(top: top, left: leading, bottom: WindowChrome.margin, right: WindowChrome.margin)
     }
 

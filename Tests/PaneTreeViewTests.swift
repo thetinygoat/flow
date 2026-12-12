@@ -44,4 +44,39 @@ final class PaneTreeViewTests: XCTestCase {
         }
         withExtendedLifetime(runtime) {}
     }
+
+    func testOnlyPanesAlongTheTopAreInTheTopRow() {
+        let a = FakeLeaf("a"), b = FakeLeaf("b"), c = FakeLeaf("c"), d = FakeLeaf("d")
+        let tree = TestTree(leaf: a)
+        tree.split(a, direction: .down, with: b)
+        tree.split(b, direction: .down, with: c)
+        tree.node(for: a)?.parent?.setRatio(0.37)
+        XCTAssertEqual(PaneTreeView.topRow(of: tree).map(\.title), ["a"])
+        tree.split(a, direction: .right, with: d)
+        XCTAssertEqual(PaneTreeView.topRow(of: tree).map(\.title), ["a", "d"])
+        tree.toggleZoom(c)
+        XCTAssertEqual(PaneTreeView.topRow(of: tree).map(\.title), ["c"])
+    }
+
+    func testOnlyTheTopCardIsInTheTitlebarRowAndNoneBelowATabBar() throws {
+        let runtime = try TestGhostty.runtime()
+        autoreleasepool {
+            let panes = (0..<3).map { _ in TerminalSurfaceView(runtime: runtime, startImmediately: false) }
+            let tree = PaneTree(leaf: panes[0])
+            tree.split(panes[0], direction: .down, with: panes[1])
+            tree.split(panes[1], direction: .down, with: panes[2])
+            let view = PaneTreeView(frame: NSRect(x: 0, y: 0, width: 800, height: 600))
+            view.show(tree)
+            @MainActor func rows() -> [Bool] {
+                panes.map { surface in (surface.superview as? PaneCardView)?.isInTitlebarRow ?? false }
+            }
+            XCTAssertNotNil(panes[0].superview as? PaneCardView)
+            XCTAssertEqual(rows(), [true, false, false])
+            view.reachesTitlebarRow = false
+            XCTAssertEqual(rows(), [false, false, false])
+            view.reachesTitlebarRow = true
+            XCTAssertEqual(rows(), [true, false, false])
+        }
+        withExtendedLifetime(runtime) {}
+    }
 }

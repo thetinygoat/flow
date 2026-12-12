@@ -2,7 +2,6 @@ import GhosttyKit
 import XCTest
 
 final class FlowOptionsTests: XCTestCase {
-    private static let initialized = ghostty_init(UInt(CommandLine.argc), CommandLine.unsafeArgv)
     private var directory: URL!
     private var domain: String!
     private var defaults: UserDefaults!
@@ -28,7 +27,7 @@ final class FlowOptionsTests: XCTestCase {
     /// Ghostty adding an option of the same name would leave it unreachable,
     /// since libghostty never sees Flow's options.
     func testGhosttyHasNoneOfFlowsOptions() throws {
-        XCTAssertEqual(Self.initialized, GHOSTTY_SUCCESS)
+        XCTAssertTrue(TestGhostty.initialized)
         let file = try config(FlowOption.keys.sorted().map { "\($0) = 1\n" }.joined())
         let config = try GhosttyConfig(file: file, flowKeys: [])
         XCTAssertEqual(config.diagnostics.count, FlowOption.keys.count, config.diagnostics.joined(separator: "\n"))

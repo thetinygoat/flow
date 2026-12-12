@@ -2,8 +2,6 @@ import GhosttyKit
 import XCTest
 
 final class KeyBindingsTests: XCTestCase {
-    private static let initialized = ghostty_init(UInt(CommandLine.argc), CommandLine.unsafeArgv)
-
     private func key(_ text: String) -> KeyTrigger {
         KeyTrigger(text)!
     }
@@ -77,7 +75,7 @@ final class KeyBindingsTests: XCTestCase {
     /// Flow's actions have to be unknown to Ghostty, or it would run them
     /// before Flow could.
     func testGhosttyKnowsNoneOfFlowsCommands() throws {
-        XCTAssertEqual(Self.initialized, GHOSTTY_SUCCESS)
+        XCTAssertTrue(TestGhostty.initialized)
         let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         let flows = KeyboardShortcuts.changeable
         try flows.map { "keybind = super+f1=\($0.action)\n" }.joined()
@@ -92,7 +90,7 @@ final class KeyBindingsTests: XCTestCase {
 
     /// Through the copy Flow hands libghostty, under either spelling.
     func testAKeyGivenToFlowsCommandIsFreeInGhostty() throws {
-        XCTAssertEqual(Self.initialized, GHOSTTY_SUCCESS)
+        XCTAssertTrue(TestGhostty.initialized)
         func isBound(_ action: String, after lines: String) throws -> Bool {
             let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
             try lines.write(to: file, atomically: true, encoding: .utf8)

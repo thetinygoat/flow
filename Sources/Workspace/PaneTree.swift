@@ -31,24 +31,77 @@ enum ResizeDirection {
 /// A node in a tab's split layout: either one terminal, or two child panes
 /// divided along an axis.
 final class PaneNode<Leaf: PaneLeaf> {
-    var leaf: Leaf?
-    var axis: SplitAxis?
-    var first: PaneNode?
-    var second: PaneNode?
-    var ratio: CGFloat = 0.5
-    weak var parent: PaneNode?
+    enum Content {
+        case leaf(Leaf)
+        case split(axis: SplitAxis, first: PaneNode, second: PaneNode)
+    }
+
+    private(set) var content: Content
+    /// The first child's share of the room, kept clear of the edges so
+    /// neither pane disappears.
+    private(set) var ratio: CGFloat
+    fileprivate(set) weak var parent: PaneNode?
+    /// Set on a tree's root only; a ratio set anywhere below reports here.
+    fileprivate var reportLayoutChange: (() -> Void)?
+
+    static var ratios: ClosedRange<CGFloat> { 0.05...0.95 }
+
+    static func clamped(_ ratio: CGFloat) -> CGFloat {
+        ratio.isFinite ? min(max(ratio, ratios.lowerBound), ratios.upperBound) : 0.5
+    }
 
     init(leaf: Leaf) {
-        self.leaf = leaf
+        content = .leaf(leaf)
+        ratio = 0.5
     }
 
     init(axis: SplitAxis, first: PaneNode, second: PaneNode, ratio: CGFloat) {
-        self.axis = axis
-        self.first = first
-        self.second = second
-        self.ratio = ratio
+        content = .split(axis: axis, first: first, second: second)
+        self.ratio = Self.clamped(ratio)
         first.parent = self
         second.parent = self
+    }
+
+    var leaf: Leaf? {
+        guard case .leaf(let leaf) = content else { return nil }
+        return leaf
+    }
+
+    var axis: SplitAxis? {
+        guard case .split(let axis, _, _) = content else { return nil }
+        return axis
+    }
+
+    var children: (first: PaneNode, second: PaneNode)? {
+        guard case .split(_, let first, let second) = content else { return nil }
+        return (first, second)
+    }
+
+    /// A divider moved. Reported as a layout change, which is saved but
+    /// redraws nothing else.
+    func setRatio(_ value: CGFloat) {
+        let clamped = Self.clamped(value)
+        guard clamped != ratio else { return }
+        ratio = clamped
+        var root = self
+        while let parent = root.parent { root = parent }
+        root.reportLayoutChange?()
+    }
+
+    /// For changes the tree reports as a whole.
+    fileprivate func resetRatio() {
+        ratio = 0.5
+    }
+
+    /// Takes the place of what `content` held, as when a pane is split or
+    /// takes over its removed sibling's place.
+    fileprivate func replace(with content: Content, ratio: CGFloat) {
+        self.content = content
+        self.ratio = Self.clamped(ratio)
+        if let (first, second) = children {
+            first.parent = self
+            second.parent = self
+        }
     }
 
     var leaves: [Leaf] {
@@ -58,17 +111,20 @@ final class PaneNode<Leaf: PaneLeaf> {
     }
 
     private func appendLeaves(to result: inout [Leaf]) {
-        if let leaf {
+        switch content {
+        case .leaf(let leaf):
             result.append(leaf)
-        } else {
-            first?.appendLeaves(to: &result)
-            second?.appendLeaves(to: &result)
+        case .split(_, let first, let second):
+            first.appendLeaves(to: &result)
+            second.appendLeaves(to: &result)
         }
     }
 
     func node(for leaf: Leaf) -> PaneNode? {
-        if self.leaf === leaf { return self }
-        return first?.node(for: leaf) ?? second?.node(for: leaf)
+        switch content {
+        case .leaf(let own): own === leaf ? self : nil
+        case .split(_, let first, let second): first.node(for: leaf) ?? second.node(for: leaf)
+        }
     }
 }
 
@@ -80,13 +136,23 @@ final class PaneTreeModel<Leaf: PaneLeaf> {
     /// The pane filling the whole tab while the others are hidden. Any change
     /// to the layout clears it.
     private(set) var zoomed: Leaf?
+    /// After each change to the panes or the zoom.
+    var onChange: (() -> Void)?
+    /// After a divider moves.
+    var onLayoutChange: (() -> Void)?
 
-    init(leaf: Leaf) {
-        root = PaneNode(leaf: leaf)
+    convenience init(leaf: Leaf) {
+        self.init(root: PaneNode(leaf: leaf))
     }
 
     init(root: PaneNode<Leaf>) {
         self.root = root
+        root.reportLayoutChange = { [weak self] in self?.onLayoutChange?() }
+    }
+
+    private func changed() {
+        version += 1
+        onChange?()
     }
 
     var leaves: [Leaf] {
@@ -105,36 +171,28 @@ final class PaneTreeModel<Leaf: PaneLeaf> {
         guard let node = root.node(for: leaf) else { return }
         let existing = PaneNode(leaf: leaf)
         let added = PaneNode(leaf: newLeaf)
-        node.leaf = nil
-        node.ratio = 0.5
-        switch direction {
-        case .right: (node.axis, node.first, node.second) = (.horizontal, existing, added)
-        case .left: (node.axis, node.first, node.second) = (.horizontal, added, existing)
-        case .down: (node.axis, node.first, node.second) = (.vertical, existing, added)
-        case .up: (node.axis, node.first, node.second) = (.vertical, added, existing)
-        }
-        existing.parent = node
-        added.parent = node
+        let content: PaneNode<Leaf>.Content =
+            switch direction {
+            case .right: .split(axis: .horizontal, first: existing, second: added)
+            case .left: .split(axis: .horizontal, first: added, second: existing)
+            case .down: .split(axis: .vertical, first: existing, second: added)
+            case .up: .split(axis: .vertical, first: added, second: existing)
+            }
+        node.replace(with: content, ratio: 0.5)
         zoomed = nil
-        version += 1
+        changed()
     }
 
     /// Removes a terminal from the layout. Returns the terminal that should take
     /// focus next, or nil when the removed one was the last.
     func remove(_ leaf: Leaf) -> Leaf? {
-        guard let node = root.node(for: leaf), let parent = node.parent,
-            let first = parent.first, let second = parent.second
-        else { return nil }
+        guard let node = root.node(for: leaf), let parent = node.parent, let (first, second) = parent.children else { return nil }
         let sibling = node === first ? second : first
-        parent.leaf = sibling.leaf
-        parent.axis = sibling.axis
-        parent.first = sibling.first
-        parent.second = sibling.second
-        parent.ratio = sibling.ratio
-        parent.first?.parent = parent
-        parent.second?.parent = parent
+        parent.replace(with: sibling.content, ratio: sibling.ratio)
+        node.parent = nil
+        sibling.parent = nil
         zoomed = nil
-        version += 1
+        changed()
         return parent.leaves.first
     }
 
@@ -147,45 +205,73 @@ final class PaneTreeModel<Leaf: PaneLeaf> {
             guard root.leaf == nil, contains(leaf) else { return }
             zoomed = leaf
         }
-        version += 1
+        changed()
     }
 
     func unzoom() {
         guard zoomed != nil else { return }
         zoomed = nil
-        version += 1
+        changed()
     }
 
     func equalize() {
+        var different = zoomed != nil
         func visit(_ node: PaneNode<Leaf>) {
-            node.ratio = 0.5
-            node.first.map(visit)
-            node.second.map(visit)
+            guard let (first, second) = node.children else { return }
+            different = different || node.ratio != 0.5
+            node.resetRatio()
+            visit(first)
+            visit(second)
         }
         visit(root)
+        guard different else { return }
         zoomed = nil
-        version += 1
+        changed()
     }
 
-    /// `frame` supplies each leaf's on-screen rectangle, in a shared coordinate
-    /// space with y pointing up, for the directional cases.
-    func neighbor(of leaf: Leaf, direction: PaneNavigation, frame: (Leaf) -> CGRect) -> Leaf? {
+    /// Where each terminal sits in the unit square, with y pointing up: in a
+    /// side-by-side split the first pane is on the left, and in a stacked
+    /// one it is on top. Zoom doesn't change the geometry.
+    /// How far apart two edges of `frames()` may be and still meet.
+    static var tolerance: CGFloat { 1e-6 }
+
+    func frames() -> [(leaf: Leaf, frame: CGRect)] {
+        var result: [(leaf: Leaf, frame: CGRect)] = []
+        func visit(_ node: PaneNode<Leaf>, in frame: CGRect) {
+            switch node.content {
+            case .leaf(let leaf):
+                result.append((leaf, frame))
+            case .split(.horizontal, let first, let second):
+                let width = frame.width * node.ratio
+                visit(first, in: CGRect(x: frame.minX, y: frame.minY, width: width, height: frame.height))
+                visit(second, in: CGRect(x: frame.minX + width, y: frame.minY, width: frame.width - width, height: frame.height))
+            case .split(.vertical, let first, let second):
+                let height = frame.height * node.ratio
+                visit(first, in: CGRect(x: frame.minX, y: frame.maxY - height, width: frame.width, height: height))
+                visit(second, in: CGRect(x: frame.minX, y: frame.minY, width: frame.width, height: frame.height - height))
+            }
+        }
+        visit(root, in: CGRect(x: 0, y: 0, width: 1, height: 1))
+        return result
+    }
+
+    func neighbor(of leaf: Leaf, direction: PaneNavigation) -> Leaf? {
         let all = leaves
         guard all.count > 1, let index = all.firstIndex(where: { $0 === leaf }) else { return nil }
         switch direction {
         case .previous: return all[(index + all.count - 1) % all.count]
         case .next: return all[(index + 1) % all.count]
-        default: return spatialNeighbor(of: leaf, direction: direction, among: all, frame: frame)
+        case .up, .down, .left, .right: return spatialNeighbor(of: leaf, direction: direction)
         }
     }
 
     /// Picks the closest pane in the given direction that overlaps the current
-    /// one on the other axis.
-    private func spatialNeighbor(of leaf: Leaf, direction: PaneNavigation, among all: [Leaf], frame: (Leaf) -> CGRect) -> Leaf? {
-        let origin = frame(leaf)
+    /// one on the other axis, and of those the one overlapping it most.
+    private func spatialNeighbor(of leaf: Leaf, direction: PaneNavigation) -> Leaf? {
+        let frames = frames()
+        guard let origin = frames.first(where: { $0.leaf === leaf })?.frame else { return nil }
         var best: (leaf: Leaf, distance: CGFloat, overlap: CGFloat)?
-        for other in all where other !== leaf {
-            let candidate = frame(other)
+        for (other, candidate) in frames where other !== leaf {
             let distance: CGFloat
             let overlap: CGFloat
             switch direction {
@@ -201,10 +287,10 @@ final class PaneTreeModel<Leaf: PaneLeaf> {
             case .down:
                 distance = origin.minY - candidate.maxY
                 overlap = min(origin.maxX, candidate.maxX) - max(origin.minX, candidate.minX)
-            default:
+            case .previous, .next:
                 return nil
             }
-            guard distance >= -1, overlap > 0 else { continue }
+            guard distance >= -Self.tolerance, overlap > Self.tolerance else { continue }
             if let current = best, (distance, -overlap) >= (current.distance, -current.overlap) { continue }
             best = (other, distance, overlap)
         }

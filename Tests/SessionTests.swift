@@ -84,7 +84,7 @@ final class SessionTests: XCTestCase {
         let tab = TestTab(leaf: a)
         tab.panes.split(a, direction: .right, with: b)
         tab.panes.split(b, direction: .down, with: c)
-        tab.panes.root.ratio = 0.3
+        tab.panes.root.setRatio(0.3)
         first.add(tab)
         first.add(TestTab(leaf: FakeLeaf(workingDirectory: "/d")))
         first.select(tab)
@@ -108,7 +108,7 @@ final class SessionTests: XCTestCase {
         XCTAssertTrue(restored.workspaces[0].selectedTab === restoredTab)
         XCTAssertEqual(restoredTab.panes.leaves.map(\.workingDirectory), ["/a", "/b", "/c"])
         XCTAssertEqual(restoredTab.panes.root.ratio, 0.3)
-        XCTAssertEqual(restoredTab.panes.root.second?.axis, .vertical)
+        XCTAssertEqual(restoredTab.panes.root.children?.second.axis, .vertical)
         XCTAssertTrue(restoredTab.focusedLeaf === restoredTab.panes.leaves[0])
     }
 
@@ -156,6 +156,46 @@ final class SessionTests: XCTestCase {
         XCTAssertEqual(restoredTab.panes.zoomed?.workingDirectory, "/b")
         XCTAssertTrue(restoredTab.focusedLeaf === restoredTab.panes.zoomed, "the zoomed pane gets focus")
         XCTAssertNil(restored.workspaces[0].tabs[1].panes.zoomed)
+    }
+
+    private func threePanes(focusing index: Int?) -> Session.Window {
+        let layout = Session.Layout.split(
+            axis: .horizontal, ratio: 0.5, first: .terminal(id: UUID(), workingDirectory: "/a"),
+            second: .split(
+                axis: .vertical, ratio: 0.5, first: .terminal(id: UUID(), workingDirectory: "/b"),
+                second: .terminal(id: UUID(), workingDirectory: "/c")))
+        return Session.Window(
+            workspaces: [.init(id: UUID(), customName: nil, tabs: [.init(layout: layout, zoomedPane: nil, focusedPane: index)], selectedTab: 0)],
+            selectedWorkspace: 0, frame: nil)
+    }
+
+    private func focusedDirectory(restoring window: Session.Window) -> String? {
+        let restored = TestStore()
+        restored.restore(window) { id, directory, _ in FakeLeaf(id: id, workingDirectory: directory) }
+        return restored.workspaces.first?.tabs.first?.focusedLeaf.workingDirectory
+    }
+
+    func testTheFocusedPaneSurvivesARelaunch() throws {
+        let store = TestStore()
+        store.restore(threePanes(focusing: nil)) { id, directory, _ in FakeLeaf(id: id, workingDirectory: directory) }
+        let tab = try XCTUnwrap(store.workspaces.first?.tabs.first)
+        tab.focus(tab.panes.leaves[1])
+        let saved = try JSONDecoder().decode(Session.self, from: JSONEncoder().encode(Session(windows: [store.snapshot()])))
+        XCTAssertEqual(saved.windows[0].workspaces[0].tabs[0].focusedPane, 1)
+        XCTAssertEqual(focusedDirectory(restoring: saved.windows[0]), "/b")
+    }
+
+    func testAFileWithoutAFocusedPaneFocusesTheFirst() throws {
+        let json = try JSONEncoder().encode(threePanes(focusing: nil).workspaces[0].tabs[0])
+        XCTAssertFalse(String(decoding: json, as: UTF8.self).contains("focusedPane"))
+        let tab = try JSONDecoder().decode(Session.Tab.self, from: json)
+        XCTAssertNil(tab.focusedPane)
+        XCTAssertEqual(focusedDirectory(restoring: threePanes(focusing: nil)), "/a")
+    }
+
+    func testAFocusedPaneOutOfRangeFocusesTheFirst() {
+        XCTAssertEqual(focusedDirectory(restoring: threePanes(focusing: 3)), "/a")
+        XCTAssertEqual(focusedDirectory(restoring: threePanes(focusing: -1)), "/a")
     }
 
     func testOutOfRangeZoomIsIgnored() {
@@ -210,6 +250,16 @@ final class SessionTests: XCTestCase {
 
     func testMissingFileLoadsNil() {
         XCTAssertNil(Session.load(from: URL(fileURLWithPath: "/nonexistent/session.json")))
+    }
+
+    func testRestoredRatiosAreKeptClearOfTheEdges() {
+        for (saved, expected) in [(0.0, 0.05), (7, 0.95), (.nan, 0.5)] as [(Double, CGFloat)] {
+            let layout = Session.Layout.split(
+                axis: .horizontal, ratio: saved,
+                first: .terminal(id: UUID(), workingDirectory: nil), second: .terminal(id: UUID(), workingDirectory: nil))
+            let node: PaneNode<FakeLeaf> = layout.makeNode { id, _ in FakeLeaf("t", id: id) }
+            XCTAssertEqual(node.ratio, expected, "\(saved)")
+        }
     }
 
     func testAnUnreadableFileIsKeptBesideItBeforeItIsReplaced() throws {

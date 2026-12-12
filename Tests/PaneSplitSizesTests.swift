@@ -45,5 +45,7 @@ final class PaneSplitSizesTests: XCTestCase {
         XCTAssertEqual(PaneTreeView.dividerRange(available: 100), 50...50)
         XCTAssertEqual(PaneTreeView.dividerRange(available: 0), 0...0)
         XCTAssertEqual(PaneTreeView.dividerRange(available: 161), 80...81)
+        XCTAssertEqual(PaneTreeView.dividerRange(available: 1713), 86...1627, "no closer to an edge than a ratio can hold")
+        XCTAssertEqual(PaneTreeView.dividerRange(available: 1), 0...1)
     }
 }

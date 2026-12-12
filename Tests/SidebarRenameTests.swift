@@ -183,4 +183,10 @@ final class TerminalWindowDelegateTests: XCTestCase, @preconcurrency TerminalWin
         XCTAssertEqual(saves, 2)
         XCTAssertEqual(changes, 0)
     }
+
+    func testAMovedDividerAsksForASaveWithoutAChange() {
+        window.store.onLayoutChange?()
+        XCTAssertEqual(saves, 1)
+        XCTAssertEqual(changes, 0)
+    }
 }

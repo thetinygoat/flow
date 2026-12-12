@@ -106,8 +106,8 @@ final class CommandPaletteTests: XCTestCase {
 
     func testNamesIgnoreHowFarADividerIsDragged() {
         let (tree, _) = tree([("a", .right), ("b", .down)])
-        tree.root.ratio = 0.9
-        tree.root.second?.ratio = 0.1
+        tree.root.setRatio(0.9)
+        tree.root.children?.second.setRatio(0.1)
         XCTAssertEqual(names(tree), ["a": "Left", "b": "Top right", "c": "Bottom right"])
     }
 

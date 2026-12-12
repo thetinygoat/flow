@@ -32,6 +32,10 @@ final class TerminalWindow: NSObject, NSWindowDelegate {
             self.controller.refresh()
             self.delegate?.terminalWindowDidChange(self)
         }
+        store.onLayoutChange = { [weak self] in
+            guard let self else { return }
+            self.delegate?.terminalWindowNeedsSave(self)
+        }
     }
 
     var window: NSWindow? { controller.window }
@@ -109,11 +113,9 @@ final class TerminalWindow: NSObject, NSWindowDelegate {
         cancelCommandPalette()
         let closing = workspace.tabs(closing: mode, from: tab)
         guard !closing.isEmpty, confirmClose(closing.flatMap(\.panes.surfaces), what: closing.count == 1 ? "tab" : "tabs") else { return }
-        closing.forEach(workspace.remove)
-        if workspace.tabs.isEmpty {
-            store.remove(workspace)
-        } else {
-            store.notifyChanged()
+        store.performBatch {
+            closing.forEach(workspace.remove)
+            if workspace.tabs.isEmpty { store.remove(workspace) }
         }
         closeWindowIfEmpty()
     }
@@ -151,7 +153,6 @@ final class TerminalWindow: NSObject, NSWindowDelegate {
     func selectTab(at index: Int) {
         guard let workspace = store.selected, index < workspace.tabs.count else { return }
         workspace.select(workspace.tabs[index])
-        store.notifyChanged()
         controller.terminalArea.focusSelectedSurface()
     }
 
@@ -160,10 +161,12 @@ final class TerminalWindow: NSObject, NSWindowDelegate {
     func reveal(_ surface: TerminalSurfaceView) {
         guard let (_, tab) = store.workspace(containing: surface) else { return }
         cancelCommandPalette()
-        if let zoomed = tab.panes.zoomed, zoomed !== surface {
-            tab.panes.unzoom()
+        store.performBatch {
+            if let zoomed = tab.panes.zoomed, zoomed !== surface {
+                tab.panes.unzoom()
+            }
+            show(surface)
         }
-        show(surface)
         controller.showWindow(nil)
         NSApp.activate()
         controller.terminalArea.focusSelectedSurface()
@@ -173,9 +176,11 @@ final class TerminalWindow: NSObject, NSWindowDelegate {
     /// tab's focused pane, without moving keyboard focus there.
     private func show(_ surface: TerminalSurfaceView) {
         guard let (workspace, tab) = store.workspace(containing: surface) else { return }
-        workspace.select(tab)
-        tab.focus(surface)
-        store.select(workspace)
+        store.performBatch {
+            workspace.select(tab)
+            tab.focus(surface)
+            store.select(workspace)
+        }
     }
 
     // MARK: Command palette
@@ -221,7 +226,6 @@ final class TerminalWindow: NSObject, NSWindowDelegate {
     private func addTab(to workspace: Workspace) {
         let surface = makeSurface(in: workspace.selectedTab?.focusedSurface.workingDirectory, workspace: workspace.id)
         workspace.add(TerminalTab(leaf: surface))
-        store.notifyChanged()
         controller.terminalArea.focusSelectedSurface()
     }
 
@@ -229,10 +233,7 @@ final class TerminalWindow: NSObject, NSWindowDelegate {
 
     func split(_ surface: TerminalSurfaceView, direction: SplitDirection) {
         guard let (workspace, tab) = store.workspace(containing: surface) else { return }
-        let added = makeSurface(in: surface.workingDirectory, workspace: workspace.id)
-        tab.panes.split(surface, direction: direction, with: added)
-        tab.focus(added)
-        store.notifyChanged()
+        tab.split(surface, direction: direction, with: makeSurface(in: surface.workingDirectory, workspace: workspace.id))
         controller.terminalArea.focusSelectedSurface()
     }
 
@@ -241,35 +242,34 @@ final class TerminalWindow: NSObject, NSWindowDelegate {
         split(surface, direction: direction)
     }
 
-    /// Hidden panes have no frames to navigate by, so a zoomed tab is laid out
-    /// in full before looking for the neighbor.
+    /// From a zoomed pane, the neighbour is zoomed in its place when
+    /// `split-preserve-zoom` includes navigation, and the tab unzooms
+    /// otherwise. With no neighbour nothing changes.
     func gotoSplit(_ direction: PaneNavigation, from surface: TerminalSurfaceView) {
-        guard let (_, tab) = store.workspace(containing: surface) else { return }
-        let wasZoomed = tab.panes.zoomed != nil
-        if wasZoomed {
-            tab.panes.unzoom()
-            controller.terminalArea.show(store.selected)
-            controller.terminalArea.view.layoutSubtreeIfNeeded()
-        }
-        guard let target = tab.panes.neighbor(of: surface, direction: direction, frame: { $0.convert($0.bounds, to: nil) }) else {
-            if wasZoomed { tab.panes.toggleZoom(surface) }
-            store.notifyChanged()
+        guard let (_, tab) = store.workspace(containing: surface), let target = tab.panes.neighbor(of: surface, direction: direction) else {
             controller.terminalArea.focusSelectedSurface()
             return
         }
-        tab.focus(target)
-        if wasZoomed && config().zoomFollowsNavigation {
-            tab.panes.toggleZoom(target)
+        store.performBatch {
+            let wasZoomed = tab.panes.zoomed != nil
+            tab.focus(target)
+            if wasZoomed {
+                if config().zoomFollowsNavigation {
+                    tab.panes.toggleZoom(target)
+                } else {
+                    tab.panes.unzoom()
+                }
+            }
         }
-        store.notifyChanged()
         controller.terminalArea.focusSelectedSurface()
     }
 
     func toggleZoom(_ surface: TerminalSurfaceView) {
         guard let (_, tab) = store.workspace(containing: surface) else { return }
-        tab.panes.toggleZoom(surface)
-        tab.focus(surface)
-        store.notifyChanged()
+        store.performBatch {
+            tab.panes.toggleZoom(surface)
+            tab.focus(surface)
+        }
         controller.terminalArea.focusSelectedSurface()
     }
 
@@ -280,7 +280,6 @@ final class TerminalWindow: NSObject, NSWindowDelegate {
     func equalizeSplits(from surface: TerminalSurfaceView) {
         guard let (_, tab) = store.workspace(containing: surface) else { return }
         tab.panes.equalize()
-        store.notifyChanged()
         controller.terminalArea.focusSelectedSurface()
     }
 
@@ -292,9 +291,7 @@ final class TerminalWindow: NSObject, NSWindowDelegate {
     func surfaceDidFocus(_ surface: TerminalSurfaceView) {
         guard let (_, tab) = store.workspace(containing: surface) else { return }
         store.noteFocus(surface)
-        guard tab.focusedSurface !== surface else { return }
         tab.focus(surface)
-        controller.refresh()
     }
 
     // MARK: Closing
@@ -320,7 +317,6 @@ final class TerminalWindow: NSObject, NSWindowDelegate {
         guard tab.panes.surfaces.count > 1 else { return close(tab) }
         guard confirmClose([surface], what: "pane") else { return }
         tab.removePane(surface)
-        store.notifyChanged()
         controller.terminalArea.focusSelectedSurface()
     }
 
@@ -335,11 +331,9 @@ final class TerminalWindow: NSObject, NSWindowDelegate {
         guard let workspace = store.workspaces.first(where: { $0.tabs.contains { $0 === tab } }) else { return }
         cancelCommandPalette()
         guard confirmClose(tab.panes.surfaces, what: "tab") else { return }
-        workspace.remove(tab)
-        if workspace.tabs.isEmpty {
-            store.remove(workspace)
-        } else {
-            store.notifyChanged()
+        store.performBatch {
+            workspace.remove(tab)
+            if workspace.tabs.isEmpty { store.remove(workspace) }
         }
         closeWindowIfEmpty()
     }
@@ -396,11 +390,10 @@ extension TerminalWindow: SidebarViewControllerDelegate, TerminalAreaViewControl
 
     func sidebar(_ sidebar: SidebarViewController, didFinishRenaming workspace: Workspace, with outcome: RenameOutcome) {
         switch outcome {
-        case .renamed(let name): workspace.customName = name
-        case .cleared: workspace.customName = nil
+        case .renamed(let name): workspace.rename(to: name)
+        case .cleared: workspace.rename(to: nil)
         case .cancelled: break
         }
-        if outcome != .cancelled { store.notifyChanged() }
         // Return ends the rename while AppKit is still closing the field, and
         // it then hands focus to the window, so the terminal takes it after.
         DispatchQueue.main.async { [weak self] in
@@ -414,7 +407,6 @@ extension TerminalWindow: SidebarViewControllerDelegate, TerminalAreaViewControl
 
     func terminalArea(_ area: TerminalAreaViewController, didSelect tab: TerminalTab, in workspace: Workspace) {
         workspace.select(tab)
-        store.notifyChanged()
         controller.terminalArea.focusSelectedSurface()
     }
 
@@ -438,7 +430,4 @@ extension TerminalWindow: PaneTreeViewDelegate {
         close(surface)
     }
 
-    func paneTreeDidResizeSplit(_ view: PaneTreeView) {
-        delegate?.terminalWindowNeedsSave(self)
-    }
 }

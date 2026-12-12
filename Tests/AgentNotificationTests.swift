@@ -14,21 +14,9 @@ final class AgentNotificationTests: XCTestCase {
         return AgentSessionStore.Update(surface: surface, kind: kind, previous: old, session: new)
     }
 
-    func notification(_ update: AgentSessionStore.Update, isVisible: Bool = false) -> AgentNotification? {
-        AgentNotification.make(for: update, title: "~/Code/flow", isVisible: isVisible)
-    }
-
-    func testAlertClassificationMatchesNotificationAndSoundEligibility() {
-        let kinds: [AgentEvent.Kind] = [
-            .sessionStarted, .turnStarted, .working, .needsInput,
-            .turnEnded, .sessionEnded, .attention, .unknown,
-        ]
-        for kind in kinds {
-            let event = update(kind, state: .working, attention: "look here")
-            let canNotify = event.alerts
-            XCTAssertEqual(canNotify, notification(event) != nil, "\(kind)")
-            XCTAssertEqual(canNotify, AgentSound.make(for: event, isVisible: false) != nil, "\(kind)")
-        }
+    /// The words, for an update that alerts; which ones do is `AgentAlertTests`'.
+    func notification(_ update: AgentSessionStore.Update) -> AgentNotification? {
+        AgentAlertKind(update: update, isVisible: false).map { AgentNotification.make($0, for: update, title: "~/Code/flow") }
     }
 
     func testWaitingNamesTheReasonWhenItKnowsIt() {
@@ -53,8 +41,7 @@ final class AgentNotificationTests: XCTestCase {
         XCTAssertEqual(notification(update(.needsInput, state: .waiting, detail: "elicitation_url_dialog"))?.body, "Needs you to open a link")
     }
 
-    func testTheSameWaitIsNotRepeated() {
-        XCTAssertNil(notification(update(.needsInput, from: .waiting, previousDetail: "agent_needs_input", state: .waiting, detail: "agent_needs_input")))
+    func testANewReasonToWaitIsNamed() {
         XCTAssertEqual(
             notification(update(.needsInput, from: .waiting, previousDetail: "agent_needs_input", state: .waiting, detail: "permission_prompt"))?.body,
             "Needs permission")
@@ -68,18 +55,6 @@ final class AgentNotificationTests: XCTestCase {
 
     func testAttentionShowsItsMessage() {
         XCTAssertEqual(notification(update(.attention, state: .working, attention: "look here"))?.body, "look here")
-        XCTAssertNil(notification(update(.attention, state: .working)))
     }
 
-    func testNothingIsPostedForATerminalInView() {
-        XCTAssertNil(notification(update(.needsInput, state: .waiting), isVisible: true))
-        XCTAssertNil(notification(update(.turnEnded, state: .idle), isVisible: true))
-        XCTAssertNil(notification(update(.attention, state: .working, attention: "hi"), isVisible: true))
-    }
-
-    func testOtherEventsPostNothing() {
-        for kind in [AgentEvent.Kind.sessionStarted, .turnStarted, .working, .sessionEnded] {
-            XCTAssertNil(notification(update(kind, state: .working)))
-        }
-    }
 }

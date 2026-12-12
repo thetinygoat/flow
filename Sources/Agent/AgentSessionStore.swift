@@ -26,13 +26,6 @@ final class AgentSessionStore {
 
     /// One applied event, with the terminal's session before and after it.
     struct Update {
-        var alerts: Bool {
-            switch kind {
-            case .needsInput, .turnEnded, .attention: true
-            case .sessionStarted, .turnStarted, .working, .sessionEnded, .launched, .unknown: false
-            }
-        }
-
         var surface: UUID
         var kind: AgentEvent.Kind
         var previous: Session?

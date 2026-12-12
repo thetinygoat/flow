@@ -8,7 +8,7 @@ final class AgentSounds {
     private var throttle = AgentSoundThrottle()
     private var isSilenced = false
 
-    func play(_ sound: AgentSound, named name: String) {
+    func play(_ sound: AgentAlertKind, named name: String) {
         guard !isSilenced, throttle.allows(sound, at: Date()),
             let player = sounds[name] ?? NSSound(named: name)
         else { return }

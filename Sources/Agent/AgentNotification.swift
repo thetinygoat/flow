@@ -21,19 +21,14 @@ struct AgentNotification: Equatable {
         "question": waitingBody,
     ]
 
-    static func make(for update: AgentSessionStore.Update, title: String, isVisible: Bool) -> AgentNotification? {
-        guard !isVisible else { return nil }
+    static func make(_ kind: AgentAlertKind, for update: AgentSessionStore.Update, title: String) -> AgentNotification {
         let session = update.session
-        switch update.kind {
+        switch kind {
         case .needsInput:
-            guard !update.repeatsWait else { return nil }
             return AgentNotification(title: title, body: session.detail.nonEmpty.map { waitingReasons[$0] ?? $0 } ?? waitingBody)
-        case .turnEnded:
-            return AgentNotification(title: title, body: session.detail.nonEmpty ?? finishedBody)
-        case .attention:
-            return session.attention.nonEmpty.map { AgentNotification(title: title, body: $0) }
-        case .sessionStarted, .turnStarted, .working, .sessionEnded, .launched, .unknown:
-            return nil
+        case .finished:
+            let message = update.kind == .attention ? session.attention : session.detail
+            return AgentNotification(title: title, body: message.nonEmpty ?? finishedBody)
         }
     }
 }

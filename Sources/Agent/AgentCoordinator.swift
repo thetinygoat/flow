@@ -193,9 +193,11 @@ final class AgentCoordinator {
     }
 
     private func alert(_ update: AgentSessionStore.Update) {
-        guard update.alerts, let terminals, let names = terminals.names(of: update.surface) else { return }
+        guard let terminals, let kind = AgentAlertKind(update: update, isVisible: terminals.isInView(update.surface)),
+            let names = terminals.names(of: update.surface)
+        else { return }
         let title = [names.workspace, names.title, names.directory?.abbreviatingHome].compactMap { $0 }.first { !$0.isEmpty } ?? "Flow"
-        let alert = AgentAlert.make(for: update, title: title, isVisible: terminals.isInView(update.surface), options: options())
+        let alert = AgentAlert.make(kind, for: update, title: title, options: options())
         switch output {
         case .recorder(let record):
             record(alert, update.surface)

@@ -35,7 +35,8 @@ final class MainWindowController: NSWindowController {
         if let frame {
             window.setFrame(Session.Window.placing(frame, on: NSScreen.screens.map(\.visibleFrame)), display: false)
         } else if let front = NSApp.keyWindow ?? NSApp.mainWindow {
-            window.setFrame(front.frame.offsetBy(dx: 24, dy: -24), display: false)
+            let visible = (front.screen ?? NSScreen.main)?.visibleFrame ?? front.frame
+            window.setFrame(Self.cascaded(from: front.frame, in: visible), display: false)
         } else {
             window.center()
         }
@@ -130,6 +131,15 @@ final class MainWindowController: NSWindowController {
         guard workspace === store.selected else { return }
         terminalArea.reloadTabs()
         updateWindowTitle()
+    }
+
+    /// Offset from the front window, and kept on its screen when the offset
+    /// would push it off.
+    static func cascaded(from front: NSRect, in visible: NSRect) -> NSRect {
+        var frame = front.offsetBy(dx: 24, dy: -24)
+        frame.origin.x = max(visible.minX, min(frame.minX, visible.maxX - frame.width))
+        frame.origin.y = min(visible.maxY - frame.height, max(frame.minY, visible.minY))
+        return frame
     }
 
     private func updateWindowTitle() {

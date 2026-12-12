@@ -17,7 +17,7 @@
 
 1. a bug fix comes with a test that failed before it. if no test is possible, say why and give the steps you ran by hand.
 2. before fixing something a review or audit found, reproduce it or show the path that reaches it. a finding you cannot reach is not a bug.
-3. one place for each fact. a number, option key, shortcut or rule written twice will drift: give it one home and refer to it. the menu's shortcuts are checked against the shortcuts list by a test.
+3. one place for each fact. a number, option key, shortcut or rule written twice will drift: give it one home and refer to it. the menu's shortcuts are checked against the shortcuts list by a test. config option keys are cases of `FlowKey` or `OptionKey`, and the lists of keys come from those enums.
 4. a model tells its observers when it changes. never follow a change with a notify or refresh call from outside; if a change is not noticed, fix the model.
 5. make the wrong state impossible instead of checking for it. an enum, not a set of optionals that must agree. `!` only on a constant that cannot fail.
 6. nothing slow on the main thread: no files, processes or sockets in view code, property getters, `layout()` or `draw(_:)`.

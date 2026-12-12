@@ -89,4 +89,26 @@ final class FlowOptionsTests: XCTestCase {
         FlowOption.moveFromDefaults(defaults, domain: domain, to: file)
         XCTAssertFalse(FileManager.default.fileExists(atPath: file.path))
     }
+
+    func testEveryOptionKeyIsListed() {
+        XCTAssertEqual(
+            FlowOption.keys,
+            [
+                "secure-keyboard-entry", "agent-needs-input-notification", "agent-needs-input-sound", "agent-finished-notification",
+                "agent-finished-sound", "telemetry",
+            ])
+        XCTAssertEqual(
+            Option.keys,
+            [
+                "font-family", "theme", "font-size", "font-thicken", "cursor-style", "cursor-style-blink", "background-opacity",
+                "unfocused-split-opacity", "scrollbar", "command", "confirm-close-surface", "copy-on-select", "shell-integration-features",
+                "mouse-hide-while-typing", "macos-auto-secure-input", "notify-on-command-finish", "notify-on-command-finish-action",
+                "notify-on-command-finish-after",
+            ])
+        let settings = [
+            FlowOption.secureKeyboardEntry.key, FlowOption.needsInputNotification.key, FlowOption.needsInputSound.key,
+            FlowOption.finishedNotification.key, FlowOption.finishedSound.key, FlowOption.telemetry.key,
+        ]
+        XCTAssertEqual(Set(settings), FlowOption.keys)
+    }
 }

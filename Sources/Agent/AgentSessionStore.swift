@@ -29,7 +29,7 @@ final class AgentSessionStore {
         var alerts: Bool {
             switch kind {
             case .needsInput, .turnEnded, .attention: true
-            case .sessionStarted, .turnStarted, .working, .sessionEnded, .unknown: false
+            case .sessionStarted, .turnStarted, .working, .sessionEnded, .launched, .unknown: false
             }
         }
 
@@ -74,6 +74,8 @@ final class AgentSessionStore {
             logger.notice("agent event of an unknown kind dropped")
             return
         }
+        // The coordinator watches the process; there is no session yet.
+        guard event.kind != .launched else { return }
         guard let surface = event.surfaceID, isLive(surface) else {
             logger.notice("agent event \(event.kind.rawValue, privacy: .public) dropped: no terminal \(event.surfaceID?.uuidString ?? "nil", privacy: .public)")
             return
@@ -105,7 +107,7 @@ final class AgentSessionStore {
         }
 
         switch event.kind {
-        case .sessionStarted, .unknown:
+        case .sessionStarted, .launched, .unknown:
             break
         case .turnStarted, .working:
             session.state = .working
@@ -139,6 +141,17 @@ final class AgentSessionStore {
             AgentEvent(
                 agent: session.agent, kind: kind, sessionID: session.sessionID, surfaceID: surface,
                 workspaceID: workspaceID, cwd: cwd, at: at, detail: detail))
+    }
+
+    /// The agent's process has gone. Its session ends, unless the agent
+    /// ended it first; hooks it sent before exiting are older, so the
+    /// ordering check drops them.
+    func agentExited(in surface: UUID, at: Date) {
+        guard let session = sessions[surface], session.state != .ended else { return }
+        apply(
+            AgentEvent(
+                agent: session.agent, kind: .sessionEnded, sessionID: session.sessionID, surfaceID: surface, workspaceID: nil, cwd: "",
+                at: max(at, session.updatedAt)))
     }
 
     func markSeen(_ surface: UUID) {

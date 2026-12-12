@@ -142,4 +142,19 @@ final class FlwCommandTests: XCTestCase {
         XCTAssertEqual(try parse(["help"]), .usage)
         XCTAssertEqual(try parse(["frobnicate"]), .usage)
     }
+
+    func testLaunchedCarriesItsPid() throws {
+        let event = AgentEvent(
+            agent: "claude", kind: .launched, surfaceID: UUID(), workspaceID: nil, cwd: "/", at: Date(timeIntervalSince1970: 1_790_000_000),
+            pid: 4242)
+        let line = try event.line()
+        XCTAssertTrue(String(decoding: line, as: UTF8.self).contains(#""pid":4242"#))
+        XCTAssertEqual(try AgentEvent(line: line), event)
+    }
+
+    func testALineWithoutAPidDecodes() throws {
+        let event = try AgentEvent(line: Data(#"{"kind":"working"}"#.utf8))
+        XCTAssertNil(event.pid)
+        XCTAssertFalse(String(decoding: try event.line(), as: UTF8.self).contains("pid"))
+    }
 }

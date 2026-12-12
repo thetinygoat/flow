@@ -526,6 +526,22 @@ final class AgentLauncherTests: XCTestCase {
         XCTAssertEqual(launcher.environment, ["PATH": environment["PATH"]!, "HOME": "/Users/me"])
     }
 
+    func testTheLauncherAnnouncesTheAgentToItsTerminal() throws {
+        _ = try makeExecutable("bin", "claude")
+        let surface = UUID(), workspace = UUID(), at = Date(timeIntervalSince1970: 5)
+        let inFlow = ["PATH": path("bin"), "FLOW_SURFACE_ID": surface.uuidString, "FLOW_WORKSPACE_ID": workspace.uuidString]
+        let launcher = try XCTUnwrap(AgentLauncher(.claudeCode, arguments: [], environment: inFlow, flw: "/flw"))
+        XCTAssertEqual(
+            launcher.launchedEvent(agent: "claude", pid: 42, cwd: "/p", at: at),
+            AgentEvent(agent: "claude", kind: .launched, surfaceID: surface, workspaceID: workspace, cwd: "/p", at: at, pid: 42))
+        let outside = try XCTUnwrap(AgentLauncher(.claudeCode, arguments: [], environment: ["PATH": path("bin")], flw: "/flw"))
+        XCTAssertNil(outside.launchedEvent(agent: "claude", pid: 42, cwd: "/p", at: at), "no terminal to tell")
+        var disabled = inFlow
+        disabled["FLOW_AGENTS_DISABLED"] = "1"
+        let off = try XCTUnwrap(AgentLauncher(.claudeCode, arguments: [], environment: disabled, flw: "/flw"))
+        XCTAssertNil(off.launchedEvent(agent: "claude", pid: 42, cwd: "/p", at: at))
+    }
+
     func testOtherLaunchKinds() throws {
         let real = try makeExecutable("bin", "agent")
         let translate: (HookPayload) -> AgentEvent? = { _ in nil }

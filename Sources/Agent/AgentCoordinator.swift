@@ -29,6 +29,8 @@ final class AgentCoordinator {
     private let options: () -> FlowOptions
     private let output: Output
     private var listener: AgentSocketListener?
+    /// The agents `flw launch` became, by pid, and the terminal each runs in.
+    private var launched: [pid_t: (terminal: UUID, exit: DispatchSourceProcess)] = [:]
 
     /// Where alerts go: the desktop, or a test that can't make desktop
     /// notifications without an app bundle.
@@ -68,7 +70,7 @@ final class AgentCoordinator {
     func start() {
         AgentSocketListener.removeStaleSockets()
         let listener = AgentSocketListener(url: socket) { [weak self] event in
-            self?.sessions.apply(event)
+            self?.apply(event)
         }
         do {
             try listener.start()
@@ -86,10 +88,13 @@ final class AgentCoordinator {
     func stop() {
         if case .desktop(_, let sounds) = output { sounds.silence() }
         listener?.stop()
+        launched.values.forEach { $0.exit.cancel() }
+        launched = [:]
     }
 
     func apply(_ event: AgentEvent) {
-        sessions.apply(event)
+        guard event.kind == .launched else { return sessions.apply(event) }
+        watch(event)
     }
 
     func indicator(for terminals: some Sequence<UUID>) -> AgentIndicator? {
@@ -140,7 +145,33 @@ final class AgentCoordinator {
         for id in sessions.sessions.keys where terminals?.isOpen(id) != true {
             sessions.remove(id)
         }
+        for (pid, agent) in launched where terminals?.isOpen(agent.terminal) != true {
+            agent.exit.cancel()
+            launched[pid] = nil
+        }
         notifications?.clearClosed()
+    }
+
+    /// An agent that crashes or is killed runs no hook to end its session,
+    /// so its process exiting ends it.
+    private func watch(_ event: AgentEvent) {
+        guard let pid = event.pid, pid > 0, let terminal = event.surfaceID, terminals?.isOpen(terminal) == true else { return }
+        launched[pid]?.exit.cancel()
+        let exit = DispatchSource.makeProcessSource(identifier: pid, eventMask: .exit, queue: .main)
+        exit.setEventHandler { [weak self] in
+            Task { @MainActor in self?.agentExited(pid) }
+        }
+        launched[pid] = (terminal, exit)
+        exit.resume()
+        // It can exit before Flow reads the event, and a source made after
+        // that never fires.
+        if !AgentEnvironment.isRunning(pid) { agentExited(pid) }
+    }
+
+    private func agentExited(_ pid: pid_t) {
+        guard let agent = launched.removeValue(forKey: pid) else { return }
+        agent.exit.cancel()
+        sessions.agentExited(in: agent.terminal, at: Date())
     }
 
     private func clearNotifications(for terminal: UUID) {

@@ -52,6 +52,18 @@ struct AgentLauncher: Equatable {
         URL(fileURLWithPath: path).resolvingSymlinksInPath().standardizedFileURL.path
     }
 
+    /// What `flw launch` tells Flow just before it becomes the agent, which
+    /// keeps its pid, so Flow notices when the agent exits without saying
+    /// so. Nil outside a Flow terminal or with agents disabled.
+    func launchedEvent(agent: String, pid: Int32, cwd: String, at: Date) -> AgentEvent? {
+        guard environment[AgentEnvironment.disabledKey] == nil,
+            let surface = environment[AgentEnvironment.surfaceKey].flatMap(UUID.init(uuidString:))
+        else { return nil }
+        return AgentEvent(
+            agent: agent, kind: .launched, surfaceID: surface, workspaceID: environment[AgentEnvironment.workspaceKey].flatMap(UUID.init(uuidString:)),
+            cwd: cwd, at: at, pid: pid)
+    }
+
     func exec() -> Never {
         let argv = arguments.map { strdup($0) } + [nil]
         let envp = environment.map { strdup("\($0.key)=\($0.value)") } + [nil]

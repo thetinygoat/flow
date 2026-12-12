@@ -59,4 +59,40 @@ final class AgentCoordinatorTests: XCTestCase {
         agents.forgetClosedTerminals()
         XCTAssertNil(agents.runningAgent(in: terminal))
     }
+
+    private func launched(_ pid: Int32) -> AgentEvent {
+        AgentEvent(agent: "claude", kind: .launched, surfaceID: terminal, workspaceID: nil, cwd: "/", at: Date(), pid: pid)
+    }
+
+    private func waitUntil(_ condition: () -> Bool) {
+        let deadline = Date().addingTimeInterval(5)
+        while !condition(), Date() < deadline { RunLoop.main.run(until: Date().addingTimeInterval(0.01)) }
+    }
+
+    func testAKilledAgentsSessionEnds() throws {
+        let agents = coordinator()
+        let agent = Process()
+        agent.executableURL = URL(fileURLWithPath: "/bin/sleep")
+        agent.arguments = ["30"]
+        try agent.run()
+        defer { if agent.isRunning { agent.terminate() } }
+        agents.apply(launched(agent.processIdentifier))
+        agents.apply(event(.turnStarted))
+        XCTAssertNotNil(agents.indicator(for: [terminal]))
+        kill(agent.processIdentifier, SIGKILL)
+        waitUntil { agents.runningAgent(in: terminal) == nil }
+        XCTAssertNil(agents.runningAgent(in: terminal))
+        XCTAssertNil(agents.indicator(for: [terminal]))
+    }
+
+    func testAnAgentGoneBeforeItsLaunchIsReadEndsAtOnce() throws {
+        let agents = coordinator()
+        let agent = Process()
+        agent.executableURL = URL(fileURLWithPath: "/usr/bin/true")
+        try agent.run()
+        agent.waitUntilExit()
+        agents.apply(event(.turnStarted))
+        agents.apply(launched(agent.processIdentifier))
+        XCTAssertNil(agents.runningAgent(in: terminal))
+    }
 }

@@ -261,6 +261,20 @@ final class AgentSessionStoreTests: XCTestCase {
         store.route(notification: message, from: surface ?? self.surface, workspaceID: workspace, cwd: "/project", at: now)
     }
 
+    func testAnAgentThatExitsEndsItsSession() {
+        send(.turnStarted, at: Date(timeIntervalSince1970: 1), agent: "codex")
+        let before = changes
+        store.agentExited(in: surface, at: Date(timeIntervalSince1970: 2))
+        XCTAssertEqual(session?.state, .ended)
+        XCTAssertNil(store.indicator(for: [surface]))
+        XCTAssertEqual(changes, before + 1)
+        send(.needsInput, detail: "x", at: Date(timeIntervalSince1970: 1.5), agent: "codex")
+        XCTAssertEqual(session?.state, .ended, "a hook sent before the exit arrives late")
+        XCTAssertEqual(route("Approval requested: x"), .post, "the terminal's notifications are its own again")
+        store.agentExited(in: surface, at: Date(timeIntervalSince1970: 3))
+        XCTAssertEqual(changes, before + 1, "an ended session stays ended")
+    }
+
     func testAnApprovalCodexShowsTheUserWaitsOnThem() {
         send(.turnStarted, at: Date(timeIntervalSince1970: 1), agent: "codex")
         let route = route("Approval requested: x")

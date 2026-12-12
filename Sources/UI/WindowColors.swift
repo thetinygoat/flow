@@ -77,6 +77,34 @@ extension NSColor {
     }
 }
 
+/// The window's frosted glass: whatever lies behind, blurred and tinted. Laid
+/// behind the window it frosts the desktop; within it, the panes under the
+/// command palette, which so reads as the same glass as the window.
+final class FrostedView: NSVisualEffectView {
+    private let tint = FillView()
+
+    var tintColor: NSColor {
+        get { tint.color }
+        set { tint.color = newValue }
+    }
+
+    init(blendingMode: NSVisualEffectView.BlendingMode) {
+        super.init(frame: .zero)
+        material = .underWindowBackground
+        self.blendingMode = blendingMode
+        // Stays frosted while the window is in the background, as the
+        // terminals in it do not change either.
+        state = .active
+        tint.frame = bounds
+        tint.autoresizingMask = [.width, .height]
+        addSubview(tint)
+    }
+
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) is not supported")
+    }
+}
+
 /// A view filled with one colour.
 final class FillView: NSView {
     var color: NSColor = .clear {

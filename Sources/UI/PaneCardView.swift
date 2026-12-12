@@ -9,6 +9,8 @@ final class PaneCardView: NSView {
     }
 
     static let headerHeight: CGFloat = 28
+    /// Between a header's edges and what it shows.
+    static let headerPadding: CGFloat = 8
     /// Concentric with the window's own corners, a margin further in.
     static let cornerRadius: CGFloat = 16 - WindowChrome.margin
     /// With the terminal's own padding, keeps the text off the rounded
@@ -192,12 +194,11 @@ private final class PaneHeaderView: NSView {
     }
 
     var leadingInset: CGFloat {
-        get { iconLeading.constant - Self.padding }
-        set { iconLeading.constant = Self.padding + newValue }
+        get { iconLeading.constant - PaneCardView.headerPadding }
+        set { iconLeading.constant = PaneCardView.headerPadding + newValue }
     }
 
-    private static let padding: CGFloat = 8
-    private lazy var iconLeading = icon.leadingAnchor.constraint(equalTo: leadingAnchor, constant: Self.padding)
+    private lazy var iconLeading = icon.leadingAnchor.constraint(equalTo: leadingAnchor, constant: PaneCardView.headerPadding)
 
     init() {
         super.init(frame: .zero)

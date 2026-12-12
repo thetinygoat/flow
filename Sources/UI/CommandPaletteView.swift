@@ -23,8 +23,14 @@ final class CommandPaletteView: NSView, NSTextFieldDelegate, NSTableViewDataSour
     var onChoose: ((CommandPalette.Item) -> Void)?
     var onCancel: (() -> Void)?
 
-    private static let rowHeight: CGFloat = 50
+    /// As tall as a sidebar row, with the same two lines of text.
+    private static let rowHeight: CGFloat = 44
     private static let visibleRows = 9
+    /// Lines the search field and the rows' titles up with what a pane's
+    /// header shows, measured from a selected row's edge.
+    fileprivate static let contentInset = PalettePanel.inset + PaneCardView.headerPadding
+    fileprivate static let iconWidth: CGFloat = 22
+    fileprivate static let iconSpacing: CGFloat = 10
 
     private var items: [CommandPalette.Item]
     private let agentIndicator: @MainActor ([UUID]) -> AgentIndicator?
@@ -36,12 +42,34 @@ final class CommandPaletteView: NSView, NSTextFieldDelegate, NSTableViewDataSour
     private var commandReleaseMonitor: Any?
     private var titleBarClickMonitor: Any?
 
-    private let field = NSTextField()
+    private let field = PaletteField()
+    private let searchIcon = NSImageView(image: NSImage(systemSymbolName: "magnifyingglass", accessibilityDescription: nil)!)
+    private let divider = PaletteDivider()
     private let message = NSTextField(labelWithString: "")
     private let tableView = NSTableView()
     private let scrollView = NSScrollView()
     private let panel = PalettePanel()
     private var tableHeight: NSLayoutConstraint!
+
+    var colors: WindowColors? {
+        didSet {
+            guard let colors else { return }
+            panel.colors = colors
+            field.textColor = colors.text
+            field.placeholderAttributedString = NSAttributedString(string: mode.placeholder, attributes: [
+                .foregroundColor: colors.secondaryText,
+                .font: field.font as Any,
+            ])
+            field.caretColor = colors.text
+            searchIcon.contentTintColor = colors.secondaryText
+            divider.color = colors.border
+            message.textColor = colors.secondaryText
+            tableView.enumerateAvailableRowViews { rowView, _ in
+                (rowView as? PaletteRowView)?.colors = colors
+                (rowView.view(atColumn: 0) as? PaletteItemView)?.colors = colors
+            }
+        }
+    }
 
     init(_ mode: CommandPalette.Mode, items: [CommandPalette.Item], current: UUID?,
          agentIndicator: @escaping @MainActor ([UUID]) -> AgentIndicator?) {
@@ -55,7 +83,7 @@ final class CommandPaletteView: NSView, NSTextFieldDelegate, NSTableViewDataSour
         field.isBordered = false
         field.drawsBackground = false
         field.focusRingType = .none
-        field.font = .systemFont(ofSize: 20)
+        field.font = .systemFont(ofSize: 15)
         field.delegate = self
         field.cell?.isScrollable = true
         field.cell?.wraps = false
@@ -81,14 +109,9 @@ final class CommandPaletteView: NSView, NSTextFieldDelegate, NSTableViewDataSour
         scrollView.scrollerStyle = .overlay
         scrollView.automaticallyAdjustsContentInsets = false
 
-        let searchIcon = NSImageView(image: NSImage(systemSymbolName: "magnifyingglass", accessibilityDescription: nil)!)
-        searchIcon.symbolConfiguration = .init(pointSize: 18, weight: .regular)
-        searchIcon.contentTintColor = .secondaryLabelColor
+        searchIcon.symbolConfiguration = .init(pointSize: 13, weight: .regular)
 
-        let divider = PaletteDivider()
-
-        message.font = .systemFont(ofSize: 14)
-        message.textColor = .secondaryLabelColor
+        message.font = .systemFont(ofSize: 13)
 
         panel.translatesAutoresizingMaskIntoConstraints = false
         addSubview(panel)
@@ -111,20 +134,23 @@ final class CommandPaletteView: NSView, NSTextFieldDelegate, NSTableViewDataSour
             panel.widthAnchor.constraint(lessThanOrEqualTo: widthAnchor, constant: -48),
             panel.bottomAnchor.constraint(lessThanOrEqualTo: bottomAnchor, constant: -24),
             // As wide as a row's icon, so the field lines up with the titles below.
-            searchIcon.leadingAnchor.constraint(equalTo: panel.leadingAnchor, constant: 20),
-            searchIcon.widthAnchor.constraint(equalToConstant: 22),
+            searchIcon.leadingAnchor.constraint(equalTo: panel.leadingAnchor, constant: Self.contentInset),
+            searchIcon.widthAnchor.constraint(equalToConstant: Self.iconWidth),
             searchIcon.centerYAnchor.constraint(equalTo: field.centerYAnchor),
-            field.leadingAnchor.constraint(equalTo: searchIcon.trailingAnchor, constant: 12),
-            field.trailingAnchor.constraint(equalTo: panel.trailingAnchor, constant: -20),
-            field.topAnchor.constraint(equalTo: panel.topAnchor, constant: 18),
+            field.leadingAnchor.constraint(equalTo: searchIcon.trailingAnchor, constant: Self.iconSpacing),
+            field.trailingAnchor.constraint(equalTo: panel.trailingAnchor, constant: -Self.contentInset),
+            // The field takes a row of its own, with the hairline inside its
+            // bottom edge so the rows below stay on whole points.
+            field.centerYAnchor.constraint(equalTo: panel.topAnchor, constant: Self.rowHeight / 2),
             divider.leadingAnchor.constraint(equalTo: panel.leadingAnchor),
             divider.trailingAnchor.constraint(equalTo: panel.trailingAnchor),
-            divider.topAnchor.constraint(equalTo: field.bottomAnchor, constant: 18),
-            divider.heightAnchor.constraint(equalToConstant: 1),
+            divider.bottomAnchor.constraint(equalTo: panel.topAnchor, constant: Self.rowHeight),
+            // Clipped a gap inside the panel rather than scrolling under its
+            // edges, so a selected row is never closer to them than the gap.
             scrollView.leadingAnchor.constraint(equalTo: panel.leadingAnchor),
             scrollView.trailingAnchor.constraint(equalTo: panel.trailingAnchor),
-            scrollView.topAnchor.constraint(equalTo: divider.bottomAnchor),
-            scrollView.bottomAnchor.constraint(equalTo: panel.bottomAnchor),
+            scrollView.topAnchor.constraint(equalTo: divider.bottomAnchor, constant: PalettePanel.inset),
+            scrollView.bottomAnchor.constraint(equalTo: panel.bottomAnchor, constant: -PalettePanel.inset),
             tableHeight,
             message.centerXAnchor.constraint(equalTo: scrollView.centerXAnchor),
             message.centerYAnchor.constraint(equalTo: scrollView.centerYAnchor),
@@ -310,12 +336,15 @@ final class CommandPaletteView: NSView, NSTextFieldDelegate, NSTableViewDataSour
 
     func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
         let view = PaletteItemView(item: shown[row])
+        view.colors = colors
         showAgent(in: view, row: row)
         return view
     }
 
     func tableView(_ tableView: NSTableView, rowViewForRow row: Int) -> NSTableRowView? {
-        PaletteRowView()
+        let rowView = PaletteRowView()
+        rowView.colors = colors
+        return rowView
     }
 
     /// A search reloads the list and selects its best match in steps, which
@@ -326,27 +355,41 @@ final class CommandPaletteView: NSView, NSTextFieldDelegate, NSTableViewDataSour
     }
 }
 
-/// The blurred material has to clip to its rounded corners, which would clip
-/// a shadow too, so the shadow is cast by this view around it.
+/// Frosted like the window, and over the panes rather than the desktop: it
+/// blurs them past reading and is tinted as the window's backdrop is. The
+/// glass has to clip to its rounded corners, which would clip a shadow too,
+/// so the shadow is cast by this view around it.
 private final class PalettePanel: NSView {
-    private static let cornerRadius: CGFloat = 14
-    let content = NSVisualEffectView()
+    /// As round as the cards the palette lies over.
+    static let cornerRadius = PaneCardView.cornerRadius
+    /// Between the panel's edges and a selected row, as between panes.
+    static let inset = PaneTreeView.gap
+    let content = NSView()
+    private let glass = FrostedView(blendingMode: .withinWindow)
+
+    var colors: WindowColors? {
+        didSet { updateColors() }
+    }
 
     override init(frame: NSRect) {
         super.init(frame: frame)
         wantsLayer = true
-        layer?.shadowOpacity = 0.35
-        layer?.shadowRadius = 24
-        layer?.shadowOffset = NSSize(width: 0, height: -8)
+        // Soft, as the hairline already sets the panel apart: the shadow
+        // only lifts it off panes of the same colour. Set on the view, as
+        // AppKit keeps its layer's shadow in step with the view's.
+        let shadow = NSShadow()
+        shadow.shadowColor = .shadowColor.withAlphaComponent(0.25)
+        shadow.shadowBlurRadius = 16
+        shadow.shadowOffset = NSSize(width: 0, height: -4)
+        self.shadow = shadow
 
-        content.material = .popover
-        content.blendingMode = .withinWindow
-        content.state = .active
         content.wantsLayer = true
         content.layer?.cornerRadius = Self.cornerRadius
         content.layer?.masksToBounds = true
-        content.layer?.borderWidth = 1
         content.translatesAutoresizingMaskIntoConstraints = false
+        glass.frame = content.bounds
+        glass.autoresizingMask = [.width, .height]
+        content.addSubview(glass)
         addSubview(content)
         NSLayoutConstraint.activate([
             content.leadingAnchor.constraint(equalTo: leadingAnchor),
@@ -365,11 +408,19 @@ private final class PalettePanel: NSView {
         layer?.shadowPath = CGPath(roundedRect: bounds, cornerWidth: Self.cornerRadius, cornerHeight: Self.cornerRadius, transform: nil)
     }
 
-    override func viewDidChangeEffectiveAppearance() {
-        super.viewDidChangeEffectiveAppearance()
-        effectiveAppearance.performAsCurrentDrawingAppearance {
-            content.layer?.borderColor = NSColor.separatorColor.cgColor
-        }
+    /// The border is drawn inside the edge, as a pane's is, so it is one
+    /// sharp device pixel. It is a focused pane's, as the palette has the
+    /// keyboard.
+    private func updateColors() {
+        guard let colors else { return }
+        glass.tintColor = colors.canvas
+        content.layer?.borderColor = colors.focusedBorder.cgColor
+        content.layer?.borderWidth = 1 / (window?.backingScaleFactor ?? 2)
+    }
+
+    override func viewDidChangeBackingProperties() {
+        super.viewDidChangeBackingProperties()
+        updateColors()
     }
 
     /// Clicks inside the panel stay in it rather than reaching the backdrop.
@@ -380,22 +431,73 @@ private final class PalettePanel: NSView {
     override func otherMouseDown(with event: NSEvent) {}
 }
 
-/// A separator box turns vertical whenever a layout pass makes it taller than
-/// wide, and then holds the panel to its own width. The colour is set in each
-/// layer update so it follows the window turning light or dark.
-private final class PaletteDivider: NSView {
-    override var wantsUpdateLayer: Bool { true }
+/// The search field. It has a field editor of its own, so the caret can take
+/// the theme's colour without changing the one the window's other fields
+/// share.
+private final class PaletteField: NSTextField {
+    override class var cellClass: AnyClass? {
+        get { PaletteFieldCell.self }
+        set {}
+    }
 
-    override func updateLayer() {
-        layer?.backgroundColor = NSColor.separatorColor.cgColor
+    var caretColor: NSColor? {
+        get { (cell as? PaletteFieldCell)?.editor.insertionPointColor }
+        set { (cell as? PaletteFieldCell)?.editor.insertionPointColor = newValue }
     }
 }
 
-/// Selected the way the sidebar's rows are, edge to edge in grey.
+private final class PaletteFieldCell: NSTextFieldCell {
+    let editor: NSTextView = {
+        let editor = NSTextView()
+        editor.isFieldEditor = true
+        return editor
+    }()
+
+    override func fieldEditor(for controlView: NSView) -> NSTextView? {
+        editor
+    }
+}
+
+/// A hairline, one device pixel tall on any display.
+private final class PaletteDivider: NSView {
+    var color: NSColor = .clear {
+        didSet { needsDisplay = true }
+    }
+
+    override var wantsUpdateLayer: Bool { true }
+
+    override func updateLayer() {
+        layer?.backgroundColor = color.cgColor
+    }
+
+    override var intrinsicContentSize: NSSize {
+        NSSize(width: NSView.noIntrinsicMetric, height: 1 / (window?.backingScaleFactor ?? 2))
+    }
+
+    override func viewDidChangeBackingProperties() {
+        super.viewDidChangeBackingProperties()
+        invalidateIntrinsicContentSize()
+    }
+}
+
+/// Selected the way the sidebar's rows are: raised, with a hairline border,
+/// a gap in from the panel's edges and rounded to match its corners.
 private final class PaletteRowView: NSTableRowView {
+    var colors: WindowColors? {
+        didSet { needsDisplay = true }
+    }
+
     override func drawSelection(in dirtyRect: NSRect) {
-        NSColor.labelColor.withAlphaComponent(0.1).setFill()
-        bounds.fill()
+        guard let colors else { return }
+        let lineWidth = 1 / (window?.backingScaleFactor ?? 2)
+        let rect = bounds.insetBy(dx: PalettePanel.inset, dy: 0).insetBy(dx: lineWidth / 2, dy: lineWidth / 2)
+        let radius = PalettePanel.cornerRadius - PalettePanel.inset
+        let shape = NSBezierPath(roundedRect: rect, xRadius: radius, yRadius: radius)
+        colors.raised.setFill()
+        shape.fill()
+        colors.border.setStroke()
+        shape.lineWidth = lineWidth
+        shape.stroke()
     }
 }
 
@@ -418,20 +520,32 @@ private final class PaletteItemView: NSTableCellView {
         }
     }
 
+    var colors: WindowColors? {
+        didSet {
+            guard let colors else { return }
+            title.textColor = colors.text
+            for label in [detail, workspace] {
+                label.textColor = colors.secondaryText
+            }
+            for image in [zoomIcon, agentIcon] {
+                image.contentTintColor = colors.secondaryText
+            }
+            icon.color = colors.secondaryText
+        }
+    }
+
     init(item: CommandPalette.Item) {
         icon = PaneLayoutIcon(layout: item.layout)
         super.init(frame: .zero)
         title.stringValue = item.title
-        title.font = .systemFont(ofSize: 14, weight: .medium)
+        title.font = .systemFont(ofSize: 13, weight: .medium)
         title.lineBreakMode = .byTruncatingTail
         detail.stringValue = item.detail
         detail.font = .monospacedSystemFont(ofSize: 11, weight: .regular)
-        detail.textColor = .secondaryLabelColor
         detail.lineBreakMode = .byTruncatingMiddle
         detail.isHidden = item.detail.isEmpty
         workspace.stringValue = item.workspace
-        workspace.font = .systemFont(ofSize: 12)
-        workspace.textColor = .secondaryLabelColor
+        workspace.font = .systemFont(ofSize: 11)
         workspace.lineBreakMode = .byTruncatingTail
         workspace.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
 
@@ -445,7 +559,6 @@ private final class PaletteItemView: NSTableCellView {
             zoomIcon.image = NSImage(systemSymbolName: symbol, accessibilityDescription: label)
             zoomIcon.symbolConfiguration = .init(pointSize: 12, weight: .semibold)
             zoomIcon.toolTip = label
-            zoomIcon.contentTintColor = .secondaryLabelColor
         }
 
         let text = NSStackView(views: [title, detail])
@@ -458,7 +571,6 @@ private final class PaletteItemView: NSTableCellView {
         // An agent Flow has no icon for goes without one.
         agentIcon.image = item.agent.flatMap { NSImage(named: "Agents/\($0)") }
         agentIcon.isHidden = agentIcon.image == nil
-        agentIcon.contentTintColor = .secondaryLabelColor
         agentIcon.imageScaling = .scaleProportionallyUpOrDown
         agentIcon.toolTip = item.agent
 
@@ -470,11 +582,11 @@ private final class PaletteItemView: NSTableCellView {
             addSubview(view)
         }
         NSLayoutConstraint.activate([
-            icon.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 20),
+            icon.leadingAnchor.constraint(equalTo: leadingAnchor, constant: CommandPaletteView.contentInset),
             icon.centerYAnchor.constraint(equalTo: centerYAnchor),
-            icon.widthAnchor.constraint(equalToConstant: 22),
+            icon.widthAnchor.constraint(equalToConstant: CommandPaletteView.iconWidth),
             icon.heightAnchor.constraint(equalToConstant: 16),
-            text.leadingAnchor.constraint(equalTo: icon.trailingAnchor, constant: 12),
+            text.leadingAnchor.constraint(equalTo: icon.trailingAnchor, constant: CommandPaletteView.iconSpacing),
             text.centerYAnchor.constraint(equalTo: centerYAnchor),
             text.trailingAnchor.constraint(lessThanOrEqualTo: accessories.leadingAnchor, constant: -16),
             agentIcon.widthAnchor.constraint(equalToConstant: 14),
@@ -483,7 +595,7 @@ private final class PaletteItemView: NSTableCellView {
             // On the title's line, at the middle of its lowercase letters,
             // which sit below the middle of the label.
             accessories.centerYAnchor.constraint(equalTo: title.firstBaselineAnchor, constant: -title.font!.xHeight / 2),
-            workspace.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -20),
+            workspace.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -CommandPaletteView.contentInset),
             workspace.firstBaselineAnchor.constraint(equalTo: title.firstBaselineAnchor),
         ])
     }
@@ -498,6 +610,10 @@ private final class PaletteItemView: NSTableCellView {
 private final class PaneLayoutIcon: NSView {
     private let layout: CommandPalette.PaneLayout
 
+    var color: NSColor? {
+        didSet { needsDisplay = true }
+    }
+
     init(layout: CommandPalette.PaneLayout) {
         self.layout = layout
         super.init(frame: .zero)
@@ -510,6 +626,7 @@ private final class PaneLayoutIcon: NSView {
     override var isFlipped: Bool { true }
 
     override func draw(_ dirtyRect: NSRect) {
+        guard let color else { return }
         let area = bounds.insetBy(dx: 1, dy: 1)
         for (index, frame) in layout.frames.enumerated() {
             let rect = CGRect(
@@ -520,10 +637,10 @@ private final class PaneLayoutIcon: NSView {
             ).insetBy(dx: 1, dy: 1)
             let path = NSBezierPath(roundedRect: rect, xRadius: 2, yRadius: 2)
             if index == layout.highlighted && layout.frames.count > 1 {
-                NSColor.secondaryLabelColor.withAlphaComponent(0.5).setFill()
+                color.withAlphaComponent(0.5).setFill()
                 path.fill()
             }
-            NSColor.secondaryLabelColor.setStroke()
+            color.setStroke()
             path.lineWidth = 1
             path.stroke()
         }

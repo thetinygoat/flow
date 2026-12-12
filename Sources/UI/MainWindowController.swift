@@ -7,6 +7,7 @@ final class MainWindowController: NSWindowController {
     private let store: WorkspaceStore
     private let content: WindowContentViewController
     private(set) var commandPalette: CommandPaletteView?
+    private var colors: WindowColors?
     var agentIndicator: @MainActor ([UUID]) -> AgentIndicator? = { _ in nil }
     var onNewWorkspace: (() -> Void)?
     private var titlebarButtons: [NSButton] = []
@@ -93,10 +94,12 @@ final class MainWindowController: NSWindowController {
     func applyAppearance(config: GhosttyConfig) {
         guard let window else { return }
         let colors = WindowColors(config: config)
+        self.colors = colors
         window.appearance = config.windowAppearance
         content.backdropColor = colors.canvas
         sidebar.colors = colors
         terminalArea.colors = colors
+        commandPalette?.colors = colors
         for button in titlebarButtons {
             button.contentTintColor = colors.secondaryText
         }
@@ -144,6 +147,7 @@ final class MainWindowController: NSWindowController {
     func showCommandPalette(_ palette: CommandPaletteView) {
         closeCommandPalette()
         commandPalette = palette
+        palette.colors = colors
         palette.translatesAutoresizingMaskIntoConstraints = false
         content.view.addSubview(palette)
         NSLayoutConstraint.activate([

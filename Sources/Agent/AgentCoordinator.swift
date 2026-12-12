@@ -144,6 +144,11 @@ final class AgentCoordinator {
         }
     }
 
+    /// An OSC 9;4 progress report taken down by the program that kept it up.
+    func progressRemoved(in terminal: UUID) {
+        sessions.progressRemoved(in: terminal, at: Date())
+    }
+
     func post(title: String, body: String, subtitle: String, from terminal: UUID, evenIfInView: Bool = false) {
         notifications?.post(title: title, body: body, subtitle: subtitle, from: terminal, evenIfInView: evenIfInView)
     }

@@ -66,6 +66,17 @@ final class AgentCoordinatorTests: XCTestCase {
         XCTAssertNil(agents.runningAgent(in: terminal))
     }
 
+    func testAnAgentThatTakesItsProgressDownStopsWorkingWithoutAnAlert() {
+        let agents = coordinator()
+        agents.apply(event(.turnStarted))
+        XCTAssertEqual(agents.indicator(for: [terminal]), .working)
+        terminals.changed = []
+        agents.progressRemoved(in: terminal)
+        XCTAssertNil(agents.indicator(for: [terminal]))
+        XCTAssertEqual(terminals.changed, [terminal])
+        XCTAssertTrue(alerts.isEmpty)
+    }
+
     private func launched(_ pid: Int32) -> AgentEvent {
         AgentEvent(agent: "claude", kind: .launched, surfaceID: terminal, workspaceID: nil, cwd: "/", at: Date(), pid: pid)
     }

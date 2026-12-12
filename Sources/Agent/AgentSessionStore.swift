@@ -148,6 +148,21 @@ final class AgentSessionStore {
                 workspaceID: workspaceID, cwd: cwd, at: at, detail: detail))
     }
 
+    /// The program in the terminal took down the progress it was reporting.
+    /// An agent reports progress for as long as it works, so one that was
+    /// working has stopped, and this may be all that says so: Claude Code
+    /// runs no hook when the user interrupts a turn, nor when it stops to
+    /// ask for permission, which its hook reports seconds later. Nothing has
+    /// finished, so nothing is left for the user to look at.
+    func progressRemoved(in surface: UUID, at: Date) {
+        guard var session = sessions[surface], session.state == .working else { return }
+        session.state = .idle
+        session.updatedAt = max(session.updatedAt, at)
+        session.indicatorSince = nil
+        sessions[surface] = session
+        onChange?(surface)
+    }
+
     /// The agent's process has gone. Its session ends, unless the agent
     /// ended it first. Any hook it sent before exiting is dropped when it
     /// arrives, even with no session yet.

@@ -24,6 +24,8 @@ protocol GhosttyRuntimeDelegate: AnyObject {
     func runtime(_ runtime: GhosttyRuntime, wantsCommandPaletteFrom surface: TerminalSurfaceView)
     func runtime(_ runtime: GhosttyRuntime, wantsNotification title: String, body: String, from surface: TerminalSurfaceView)
     func runtime(_ runtime: GhosttyRuntime, didFinish command: CommandFinish, in surface: TerminalSurfaceView)
+    /// The program in the terminal took down the progress it was reporting.
+    func runtime(_ runtime: GhosttyRuntime, didRemoveProgressIn surface: TerminalSurfaceView)
 }
 
 /// Owns the single `ghostty_app_t` and receives its callbacks. Every libghostty
@@ -379,7 +381,13 @@ final class GhosttyRuntime {
             config = GhosttyConfig(copying: action.action.config_change.config, readFrom: config.copy)
             onConfigChange?()
 
-        case GHOSTTY_ACTION_CONFIG_CHANGE, GHOSTTY_ACTION_RENDERER_HEALTH, GHOSTTY_ACTION_COLOR_CHANGE, GHOSTTY_ACTION_PROGRESS_REPORT:
+        case GHOSTTY_ACTION_PROGRESS_REPORT:
+            guard let surface else { return false }
+            if action.action.progress_report.state == GHOSTTY_PROGRESS_STATE_REMOVE {
+                delegate?.runtime(self, didRemoveProgressIn: surface)
+            }
+
+        case GHOSTTY_ACTION_CONFIG_CHANGE, GHOSTTY_ACTION_RENDERER_HEALTH, GHOSTTY_ACTION_COLOR_CHANGE:
             break
 
         default:

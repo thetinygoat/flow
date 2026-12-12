@@ -114,4 +114,81 @@ final class AgentSocketListenerTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: dead.path))
         XCTAssertTrue(FileManager.default.fileExists(atPath: other.path))
     }
+
+    /// A read handler that holds the last reference ran `deinit` on the
+    /// listener's own queue, where waiting for that queue never returned.
+    /// Writers keep the queue busy so the reference is dropped mid-read.
+    func testDroppingTheListenerWhileClientsWriteNeverHangs() throws {
+        let line = try AgentEvent(agent: "test", kind: .working, surfaceID: UUID(), workspaceID: nil, cwd: "/", at: Date()).line()
+        let burst = Data(repeating: 0, count: 0) + Array(repeating: line, count: 20).reduce(Data(), +)
+        for round in 0..<200 {
+            let url = directory.appendingPathComponent("r\(round).sock")
+            var listener: AgentSocketListener? = AgentSocketListener(url: url) { _ in }
+            try listener?.start()
+            let stop = NSLock()
+            var stopped = false
+            let writers = DispatchGroup()
+            for _ in 0..<4 {
+                DispatchQueue.global().async(group: writers) {
+                    while stop.withLock({ !stopped }) {
+                        guard let fd = UnixSocket.connect(to: url.path) else { return }
+                        _ = UnixSocket.write(burst, to: fd)
+                        close(fd)
+                    }
+                }
+            }
+            usleep(2000)
+            listener = nil
+            let deadline = Date().addingTimeInterval(2)
+            while FileManager.default.fileExists(atPath: url.path), Date() < deadline {
+                usleep(1000)
+            }
+            stop.withLock { stopped = true }
+            writers.wait()
+            XCTAssertFalse(FileManager.default.fileExists(atPath: url.path), "round \(round): the listener hung in deinit")
+            if FileManager.default.fileExists(atPath: url.path) { return }
+        }
+    }
+
+    func testStopTwiceIsHarmless() throws {
+        let url = directory.appendingPathComponent("agent.sock")
+        let listener = AgentSocketListener(url: url) { _ in }
+        try listener.start()
+        listener.stop()
+        listener.stop()
+        XCTAssertFalse(FileManager.default.fileExists(atPath: url.path))
+    }
+
+    func testStartLeavesTheProcessUmaskAloneAndLocksTheDirectory() throws {
+        let before = umask(0o022)
+        umask(before)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o755])
+        let url = directory.appendingPathComponent("agent.sock")
+        let listener = AgentSocketListener(url: url) { _ in }
+        try listener.start()
+        defer { listener.stop() }
+
+        let after = umask(0)
+        umask(after)
+        XCTAssertEqual(after, before)
+        XCTAssertEqual(try FileManager.default.attributesOfItem(atPath: directory.path)[.posixPermissions] as? Int, 0o700)
+        XCTAssertEqual(try FileManager.default.attributesOfItem(atPath: url.path)[.posixPermissions] as? Int, 0o600)
+    }
+
+    func testNewDirectoryIsCreatedLocked() throws {
+        let url = directory.appendingPathComponent("nested/agent.sock")
+        let listener = AgentSocketListener(url: url) { _ in }
+        try listener.start()
+        defer { listener.stop() }
+        XCTAssertEqual(try FileManager.default.attributesOfItem(atPath: url.deletingLastPathComponent().path)[.posixPermissions] as? Int, 0o700)
+    }
+
+    func testBacksOffOnlyWhenOutOfResources() {
+        for code in [EMFILE, ENFILE, ENOBUFS, ENOMEM] {
+            XCTAssertTrue(AgentSocketListener.backsOff(after: code), "\(code)")
+        }
+        for code in [EAGAIN, ECONNABORTED, EINTR] {
+            XCTAssertFalse(AgentSocketListener.backsOff(after: code), "\(code)")
+        }
+    }
 }

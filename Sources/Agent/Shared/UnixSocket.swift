@@ -16,6 +16,11 @@ enum UnixSocket {
         _ = fcntl(fd, F_SETFD, FD_CLOEXEC)
     }
 
+    static func setNonBlocking(_ fd: Int32) -> Bool {
+        let flags = fcntl(fd, F_GETFL)
+        return flags >= 0 && fcntl(fd, F_SETFL, flags | O_NONBLOCK) == 0
+    }
+
     /// Runs `body` with the socket address for `path`, or returns nil when the
     /// path is too long to be one.
     static func withAddress<T>(_ path: String, _ body: (UnsafePointer<sockaddr>, socklen_t) -> T) -> T? {

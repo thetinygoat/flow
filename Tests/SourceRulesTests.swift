@@ -47,11 +47,7 @@ struct SourceRule {
         SourceRule(
             name: "Process-wide state",
             folders: ["Sources", "Tools"],
-            allowed: [
-                "Sources/main.swift": 1,
-                // The umask around bind (plan 2.3).
-                "Sources/Agent/AgentSocketListener.swift": 2,
-            ],
+            allowed: ["Sources/main.swift": 1],
             violations: matches(#"(?:(?<![\w.])|(?<=\bDarwin\.)|(?<=\bGlibc\.))(umask|setenv|putenv|chdir)\("#)
         ),
         SourceRule(

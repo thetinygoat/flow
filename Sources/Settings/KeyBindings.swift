@@ -65,12 +65,20 @@ struct KeyBindings: Equatable {
                 keys = [:]
                 continue
             }
-            guard let trigger else { continue }
+            // A sequence's first key leads into it, so that key is no longer
+            // Flow's, as in Ghostty, where a leader replaces a binding.
+            guard let trigger = trigger ?? Self.leader(of: keybind) else { continue }
             keys = keys.filter { $0.value.press != trigger.press }
+            guard case .bind(.some, _, _) = keybind else { continue }
             if let command = keybind.command, !line.isIncluded {
                 keys[command.action] = trigger
             }
         }
+    }
+
+    private static func leader(of keybind: Keybind) -> KeyTrigger? {
+        guard case .bind(nil, let text, _) = keybind, let first = text.split(separator: ">").first else { return nil }
+        return KeyTrigger(String(first))
     }
 
     init(document: ConfigDocument, includes: [ConfigDocument] = []) {

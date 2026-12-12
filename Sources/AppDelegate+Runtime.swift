@@ -51,6 +51,10 @@ extension AppDelegate: GhosttyRuntimeDelegate {
         reloadConfig()
     }
 
+    func runtimeDidChangeColorScheme(_ runtime: GhosttyRuntime) {
+        loadedSettings?.isDark = runtime.isDark
+    }
+
     func runtimeWantsOpenConfig(_ runtime: GhosttyRuntime) {
         showSettings()
     }

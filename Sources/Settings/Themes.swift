@@ -13,7 +13,7 @@ struct ThemeChoice: Equatable {
 
     init(_ value: String?) {
         guard let value, !value.isEmpty else { self.init(light: nil, dark: nil); return }
-        guard value.contains(where: { ",:".contains($0) }) else { self.init(light: value, dark: value); return }
+        guard value.contains(where: { ",:=".contains($0) }) else { self.init(light: value, dark: value); return }
         var light: String?, dark: String?
         for part in value.split(separator: ",") {
             let pair = part.split(separator: ":", maxSplits: 1).map { $0.trimmingCharacters(in: .whitespaces) }

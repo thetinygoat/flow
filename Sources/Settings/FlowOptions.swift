@@ -106,9 +106,13 @@ struct FlowOptions {
         bindings = KeyBindings(document: document, includes: includes)
     }
 
-    /// `text` is the file's, when the caller has read it already.
-    init(file: URL, text: String?? = nil) {
-        let document = ConfigDocument((text ?? ConfigFile.read(file)) ?? "")
+    init(file: URL) {
+        self.init(file: file, text: ConfigFile.read(file))
+    }
+
+    /// `text` is the file's, read by the caller; nil when it could not be.
+    init(file: URL, text: String?) {
+        let document = ConfigDocument(text ?? "")
         self.init(document, includes: ConfigFile.includes(of: document, at: file).map(\.document))
     }
 

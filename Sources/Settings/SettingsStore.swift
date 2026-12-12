@@ -31,14 +31,14 @@ final class SettingsStore {
     /// The changes not yet written, kept until a write succeeds and replayed
     /// onto the file whenever it is found changed on disk.
     @ObservationIgnored private var pendingChanges: [(inout ConfigDocument) -> Void] = []
-    @ObservationIgnored private var themeCache: (theme: String?, isDark: Bool, documents: [ConfigDocument]) = (nil, false, [])
-    /// Whether the dark theme of a light and dark pair is the one in effect.
-    @ObservationIgnored private let isDark: @MainActor () -> Bool
+    @ObservationIgnored private var themeCache: (theme: String?, light: [ConfigDocument], dark: [ConfigDocument]) = (nil, [], [])
+    /// Whether the dark theme of a light and dark pair is the one in
+    /// effect. Its owner keeps it in step with the terminals' appearance.
+    var isDark: Bool
 
-    /// `isDark` is the app's appearance unless given.
-    init(file: URL = ConfigFile.url, isDark: (@MainActor () -> Bool)? = nil) {
+    init(file: URL = ConfigFile.url, isDark: Bool = false) {
         self.file = file
-        self.isDark = isDark ?? { NSApplication.shared.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua }
+        self.isDark = isDark
         document = ConfigDocument("")
         refreshFromDisk()
         findOverrides()
@@ -51,35 +51,36 @@ final class SettingsStore {
     }
 
     func value<Value>(_ setting: ConfigSetting<Value>) -> Value {
-        document[setting.key].flatMap(setting.parse) ?? inherited(setting)
+        document[setting.key].flatMap(setting.parse) ?? inherited(setting, isDark: isDark)
     }
 
     /// What applies when the file leaves an option out: the theme's value,
     /// since a theme file can set any option, or else Ghostty's default.
-    private func inherited<Value>(_ setting: ConfigSetting<Value>) -> Value {
-        themeDocuments.lazy.compactMap { $0[setting.key].flatMap(setting.parse) }.first ?? setting.defaultValue
+    private func inherited<Value>(_ setting: ConfigSetting<Value>, isDark: Bool) -> Value {
+        themeDocuments(isDark: isDark).lazy.compactMap { $0[setting.key].flatMap(setting.parse) }.first ?? setting.defaultValue
     }
 
-    /// The file of the theme in effect, light or dark, which Ghostty loads
-    /// before this file, so a line here wins over it.
-    private var themeDocuments: [ConfigDocument] {
+    /// The file of the light or the dark theme, which Ghostty loads before
+    /// this file, so a line here wins over it.
+    private func themeDocuments(isDark: Bool) -> [ConfigDocument] {
         let theme = document[Option.theme]
-        let isDark = isDark()
-        if themeCache.theme != theme || themeCache.isDark != isDark {
+        if themeCache.theme != theme {
             let choice = ThemeChoice(theme)
-            let documents = [isDark ? choice.dark : choice.light].compactMap { $0 }.compactMap(Themes.file(named:)).compactMap { url in
-                (try? String(contentsOf: url, encoding: .utf8)).map(ConfigDocument.init)
+            func documents(_ name: String?) -> [ConfigDocument] {
+                [name].compactMap { $0 }.compactMap(Themes.file(named:)).compactMap { url in
+                    (try? String(contentsOf: url, encoding: .utf8)).map(ConfigDocument.init)
+                }
             }
-            themeCache = (theme, isDark, documents)
+            themeCache = (theme, documents(choice.light), documents(choice.dark))
         }
-        return themeCache.documents
+        return isDark ? themeCache.dark : themeCache.light
     }
 
-    /// Setting an option to what applies without it removes it from the file;
-    /// anything else is written, even Ghostty's default when a theme sets
-    /// another value.
+    /// Setting an option to what applies without it, in light and dark
+    /// alike, removes it from the file; anything else is written, even
+    /// Ghostty's default when a theme sets another value.
     func set<Value>(_ setting: ConfigSetting<Value>, _ value: Value) {
-        let removable = value == inherited(setting)
+        let removable = value == inherited(setting, isDark: false) && value == inherited(setting, isDark: true)
         update { $0[setting.key] = removable ? nil : setting.format(value) }
     }
 
@@ -200,10 +201,10 @@ final class SettingsStore {
             }
             // libghostty never sees these from the main file, and reports them from an included one.
             let flowOptions = FlowKey.allCases.map(\.rawValue).filter { !include.document.values(for: $0).isEmpty }.map { key in
-                "\(key) is set in \(path), which does nothing: Flow reads its own options from the main config file only"
+                "\(key) is set in \(path), where it has no effect: Flow reads its own options from the main config file only"
             }
             let flowBindings = include.document.values(for: "keybind").compactMap { Keybind($0)?.command }.map { command in
-                "\(path) binds \(command.action), which does nothing: Flow reads its own shortcuts from the main config file only"
+                "\(path) binds a key to \(command.action), which leaves the key doing nothing: Flow reads its own shortcuts from the main config file only"
             }
             return shown + flowOptions + flowBindings
         }

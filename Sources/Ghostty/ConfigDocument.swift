@@ -75,18 +75,6 @@ struct ConfigDocument: Equatable {
         return blanked
     }
 
-    /// Changes the values the transform returns one for, each on its own
-    /// line. False when none changed.
-    mutating func replaceValues(for key: String, _ transform: (String) -> String?) -> Bool {
-        var replaced = false
-        for index in lines.indices {
-            guard let entry = Self.entry(lines[index]), entry.key == key, let value = transform(entry.value) else { continue }
-            lines[index] = line(key, value, endingLike: lines[index])
-            replaced = true
-        }
-        return replaced
-    }
-
     mutating func removeEntries(where matches: (_ key: String, _ value: String) -> Bool) {
         lines.removeAll { line in Self.entry(line).map { matches($0.key, $0.value) } ?? false }
     }

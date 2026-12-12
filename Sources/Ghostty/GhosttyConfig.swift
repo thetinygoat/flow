@@ -11,9 +11,13 @@ final class GhosttyConfig {
     /// What libghostty read in place of the file, whose messages name it.
     let copy: ConfigFile.GhosttyCopy?
 
-    /// Without a file, the config holds Ghostty's defaults. `text` is the
-    /// file's, when the caller has read it already.
-    init(file: URL? = ConfigFile.url, text: String?? = nil, flowKeys: Set<String> = ConfigFile.flowKeys) throws {
+    /// Without a file, the config holds Ghostty's defaults.
+    convenience init(file: URL? = ConfigFile.url, flowKeys: Set<String> = ConfigFile.flowKeys) throws {
+        try self.init(file: file, text: file.flatMap(ConfigFile.read), flowKeys: flowKeys)
+    }
+
+    /// `text` is the file's, read by the caller; nil when it could not be.
+    init(file: URL?, text: String?, flowKeys: Set<String> = ConfigFile.flowKeys) throws {
         guard let config = ghostty_config_new() else { throw GhosttyError.apiFailed }
         if let file, FileManager.default.fileExists(atPath: file.path) {
             copy = ConfigFile.withGhosttyFile(for: file, text: text, flowKeys: flowKeys) { ghostty_config_load_file(config, $0.path) }

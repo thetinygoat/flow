@@ -46,11 +46,14 @@ final class SettingsStoreTests: XCTestCase {
         try "cursor-style = bar\n".write(to: dark, atomically: true, encoding: .utf8)
         let file = directory.appendingPathComponent("config")
         try "theme = light:\(light.path),dark:\(dark.path)\n".write(to: file, atomically: true, encoding: .utf8)
-        var isDark = false
-        let store = SettingsStore(file: file, isDark: { isDark })
+        let store = SettingsStore(file: file, isDark: false)
         XCTAssertEqual(store.value(Option.cursorStyle), "underline")
-        isDark = true
+        store.isDark = true
         XCTAssertEqual(store.value(Option.cursorStyle), "bar")
+        store.set(Option.cursorStyle, "bar")
+        store.saveNow()
+        XCTAssertTrue(
+            try String(contentsOf: file, encoding: .utf8).contains("cursor-style = bar"), "kept, or light mode would show underline")
     }
 
     func testFlowsOwnSettingsInAnIncludedFileAreReported() throws {
@@ -62,8 +65,8 @@ final class SettingsStoreTests: XCTestCase {
         XCTAssertEqual(overrides.count, 2, overrides.joined(separator: "\n"))
         XCTAssertTrue(overrides[0].hasPrefix("agent-finished-sound is set in "))
         XCTAssertTrue(overrides[0].hasSuffix("Flow reads its own options from the main config file only"))
-        XCTAssertTrue(overrides[1].contains("binds toggle_agent_palette"))
-        XCTAssertTrue(overrides[1].hasSuffix("Flow reads its own shortcuts from the main config file only"))
+        XCTAssertTrue(overrides[1].contains("binds a key to toggle_agent_palette"))
+        XCTAssertTrue(overrides[1].contains("leaves the key doing nothing"))
     }
 
     func testTheDefaultRemovesTheLine() throws {

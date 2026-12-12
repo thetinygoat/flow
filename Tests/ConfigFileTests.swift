@@ -122,6 +122,31 @@ final class ConfigFileTests: XCTestCase {
         XCTAssertFalse(text.contains("super+key_p=unbind"), text)
     }
 
+    func testASequenceStartingWithAFlowKeyIsLeftAlone() throws {
+        let config = try file("flow/config", "agent-finished-sound = Glass\nkeybind = super+p>n=new_tab\n")
+        var text = ""
+        ConfigFile.withGhosttyFile(for: config) { text = (try? String(contentsOf: $0, encoding: .utf8)) ?? "" }
+        XCTAssertTrue(text.contains("keybind = super+p>n=new_tab"))
+        XCTAssertFalse(text.contains("super+p=unbind"), text)
+    }
+
+    func testAChainGoesWithTheFlowBindingBeforeIt() throws {
+        let lines = ["keybind = super+n=new_window", "keybind = super+o=toggle_workspace_palette", "keybind = chain=goto_split:right"]
+        let config = try file("flow/config", lines.joined(separator: "\n") + "\n")
+        var text = ""
+        ConfigFile.withGhosttyFile(for: config) { text = (try? String(contentsOf: $0, encoding: .utf8)) ?? "" }
+        XCTAssertEqual(Array(text.components(separatedBy: "\n").prefix(3)), ["keybind = super+n=new_window", "", ""])
+    }
+
+    func testAMessageFromALongPathNamesTheOriginalAndItsLine() throws {
+        XCTAssertTrue(TestGhostty.initialized)
+        let deep = (0..<3).map { _ in String(repeating: "e", count: 100) }.joined(separator: "/")
+        let lines = ["keybind = super+o=toggle_workspace_palette", "agent-finished-sound = Glass", "", "", "", "", "font-size = big"]
+        let config = try file("\(deep)/config", lines.joined(separator: "\n") + "\n")
+        let message = try XCTUnwrap(try GhosttyConfig(file: config).diagnostics.first { $0.contains("font-size") })
+        XCTAssertTrue(message.hasPrefix("\(config.path):7:"), message)
+    }
+
     func testAFlowKeyIsUnboundUnderBothSpellingsAndTheLinesKeepTheirPlaces() throws {
         let config = try file("flow/config", "font-size = 14\nkeybind = super+o=toggle_workspace_palette\nfont-family = Menlo\n")
         var text = ""

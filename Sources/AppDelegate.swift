@@ -26,10 +26,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private lazy var aboutWindow = AboutWindowController()
     private var keyboardShortcutsWindow: KeyboardShortcutsWindowController?
     /// Made when Settings first opens, so the config is not read for it before.
-    private var loadedSettings: SettingsStore?
+    var loadedSettings: SettingsStore?
     private var settings: SettingsStore {
         if let loadedSettings { return loadedSettings }
-        let settings = SettingsStore()
+        let settings = SettingsStore(isDark: runtime.isDark)
         settings.onSave = { [weak self] in self?.runtime.reloadConfig() }
         loadedSettings = settings
         return settings

@@ -20,6 +20,7 @@ protocol GhosttyRuntimeDelegate: AnyObject {
     func runtime(_ runtime: GhosttyRuntime, wantsSecureKeyboardEntry enabled: Bool)
     func runtimeWantsOpenConfig(_ runtime: GhosttyRuntime)
     func runtimeWantsReloadConfig(_ runtime: GhosttyRuntime)
+    func runtimeDidChangeColorScheme(_ runtime: GhosttyRuntime)
     func runtime(_ runtime: GhosttyRuntime, wantsCommandPaletteFrom surface: TerminalSurfaceView)
     func runtime(_ runtime: GhosttyRuntime, wantsNotification title: String, body: String, from surface: TerminalSurfaceView)
     func runtime(_ runtime: GhosttyRuntime, didFinish command: CommandFinish, in surface: TerminalSurfaceView)
@@ -131,8 +132,11 @@ final class GhosttyRuntime {
         }
     }
 
+    var isDark: Bool { colorScheme == GHOSTTY_COLOR_SCHEME_DARK }
+
     private func setColorScheme(_ scheme: ghostty_color_scheme_e) {
         colorScheme = scheme
+        delegate?.runtimeDidChangeColorScheme(self)
         ghostty_app_set_color_scheme(app, scheme)
         for surface in surfaces.allObjects {
             surface.setColorScheme(scheme)

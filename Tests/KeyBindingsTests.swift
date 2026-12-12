@@ -40,6 +40,11 @@ final class KeyBindingsTests: XCTestCase {
         XCTAssertEqual(bindings.shortcut(for: "toggle_agent_palette"), key("super+i"))
     }
 
+    func testASequenceTakesItsFirstKeyFromFlow() {
+        XCTAssertNil(bindings("keybind = super+p>n=new_tab\n").shortcut(for: "toggle_workspace_palette"))
+        XCTAssertEqual(bindings("keybind = super+x>n=new_tab\n").shortcut(for: "toggle_workspace_palette"), key("super+p"))
+    }
+
     func testAKeyHasEachOfItsGhosttySpellings() {
         XCTAssertEqual(key("cmd+t").ghosttySpellings, ["super+t", "super+key_t"])
         XCTAssertEqual(Set(key("super+digit_1").ghosttySpellings), ["super+1", "super+digit_1"])

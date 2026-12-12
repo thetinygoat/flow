@@ -74,15 +74,27 @@ enum ConfigFile {
     /// lead to the original's files. A file that is not UTF-8 text goes as
     /// it is, since Flow cannot read its options.
     @discardableResult
-    static func withGhosttyFile(for url: URL, text: String?? = nil, flowKeys: Set<String> = flowKeys, _ load: (URL) -> Void) -> GhosttyCopy? {
-        guard let text = text ?? read(url) else {
+    static func withGhosttyFile(for url: URL, flowKeys: Set<String> = flowKeys, _ load: (URL) -> Void) -> GhosttyCopy? {
+        withGhosttyFile(for: url, text: read(url), flowKeys: flowKeys, load)
+    }
+
+    /// `text` is the file's, read by the caller; nil when it could not be.
+    @discardableResult
+    static func withGhosttyFile(for url: URL, text: String?, flowKeys: Set<String> = flowKeys, _ load: (URL) -> Void) -> GhosttyCopy? {
+        guard let text else {
             load(url)
             return nil
         }
         var document = ConfigDocument(text)
         let bindings = KeyBindings(document: document)
+        // A `chain=` line adds to the binding before it, so it goes with a
+        // blanked one rather than joining the binding before that.
+        var chainsToBlanked = false
         let blanked = document.blankEntries { key, value in
-            flowKeys.contains(key) || (key == "keybind" && Keybind(value)?.command != nil)
+            guard key == "keybind" else { return flowKeys.contains(key) }
+            if value.trimmingCharacters(in: .whitespaces).hasPrefix("chain=") { return chainsToBlanked }
+            chainsToBlanked = Keybind(value)?.command != nil
+            return chainsToBlanked
         }
         guard blanked else {
             load(url)
@@ -94,6 +106,7 @@ enum ConfigFile {
         document.anchorPaths(at: url.deletingLastPathComponent())
         // Its own name, so two Flows reading one file never share a copy.
         let copy = ghosttyCopies.appendingPathComponent(UUID().uuidString)
+        removeStaleCopies()
         do {
             try FileManager.default.createDirectory(at: ghosttyCopies, withIntermediateDirectories: true)
             try document.text.write(to: copy, atomically: true, encoding: .utf8)
@@ -105,6 +118,20 @@ enum ConfigFile {
         load(copy)
         try? FileManager.default.removeItem(at: copy)
         return GhosttyCopy(copy: copy, original: url)
+    }
+
+    /// Copies left behind by a Flow that stopped while libghostty read one.
+    /// A copy lives only for the read, so one a minute old is stale.
+    private static func removeStaleCopies() {
+        let old = Date().addingTimeInterval(-60)
+        let files =
+            (try? FileManager.default.contentsOfDirectory(
+                at: ghosttyCopies, includingPropertiesForKeys: [.contentModificationDateKey])) ?? []
+        for file in files {
+            guard let modified = try? file.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate, modified < old
+            else { continue }
+            try? FileManager.default.removeItem(at: file)
+        }
     }
 
     /// The file's text, or nil when it is missing or not UTF-8.

@@ -46,8 +46,10 @@ struct AgentLauncher: Equatable {
         return nil
     }
 
+    /// A `PATH` entry can reach the shim directory through a symlink, and
+    /// running the shim from there would launch it again without end.
     private static func standardized(_ path: String) -> String {
-        (path as NSString).standardizingPath
+        URL(fileURLWithPath: path).resolvingSymlinksInPath().standardizedFileURL.path
     }
 
     func exec() -> Never {

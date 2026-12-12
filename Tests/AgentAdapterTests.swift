@@ -489,6 +489,17 @@ final class AgentLauncherTests: XCTestCase {
         XCTAssertNil(AgentLauncher.resolve("claude", path: nil))
     }
 
+    func testSkipsTheShimDirectoryReachedThroughASymlink() throws {
+        try makeExecutable("shims", "claude")
+        let real = try makeExecutable("bin", "claude")
+        try FileManager.default.createSymbolicLink(atPath: root.appendingPathComponent("alias").path, withDestinationPath: root.appendingPathComponent("shims").path)
+        let shims = root.appendingPathComponent("shims").path
+
+        XCTAssertEqual(AgentLauncher.resolve("claude", path: path("alias", "bin"), excluding: shims), real)
+        XCTAssertNil(AgentLauncher.resolve("claude", path: path("alias"), excluding: shims))
+        XCTAssertEqual(AgentLauncher.resolve("claude", path: path("shims", "bin"), excluding: root.appendingPathComponent("alias").path), real)
+    }
+
     func testRewritesArgumentsAndDropsTheShimVariable() throws {
         let real = try makeExecutable("bin", "claude")
         let shims = root.appendingPathComponent("shims").path

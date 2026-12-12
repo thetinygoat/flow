@@ -81,38 +81,34 @@ final class WorkspaceTests: XCTestCase {
         XCTAssertEqual(workspace.tabs(closing: .this, from: TestTab(leaf: FakeLeaf("elsewhere"))).count, 0)
     }
 
-    func testDerivedNameCacheFollowsDirectoryFocusAndTabChanges() {
-        var lookups: [String] = []
-        let workspace = WorkspaceModel<FakeLeaf>(resolveName: { path in
-            lookups.append(path)
-            return path.folderName
-        })
+    func testTheNameFollowsTheFocusedDirectoryAndTab() {
+        let workspace = WorkspaceModel<FakeLeaf>(resolveName: { "named " + $0.folderName })
         let first = FakeLeaf(workingDirectory: "/first")
         let second = FakeLeaf(workingDirectory: "/second")
         let tab = TestTab(leaf: first)
         tab.panes.split(first, direction: .right, with: second)
         workspace.add(tab)
-        for _ in 0..<20 { XCTAssertEqual(workspace.name, "first") }
-        XCTAssertEqual(lookups, ["/first"])
+        XCTAssertEqual(workspace.name, "named first")
         tab.focus(second)
-        XCTAssertEqual(workspace.name, "second")
+        XCTAssertEqual(workspace.name, "named second")
         second.workingDirectory = "/changed"
-        XCTAssertEqual(workspace.name, "changed")
+        XCTAssertEqual(workspace.name, "named changed")
         workspace.rename(to: "mine")
-        second.workingDirectory = "/renamed"
         XCTAssertEqual(workspace.name, "mine")
-        XCTAssertEqual(lookups, ["/first", "/second", "/changed"])
         workspace.rename(to: nil)
-        XCTAssertEqual(workspace.name, "renamed")
         let other = TestTab(leaf: FakeLeaf(workingDirectory: "/other"))
         workspace.add(other)
-        XCTAssertEqual(workspace.name, "other")
+        XCTAssertEqual(workspace.name, "named other")
         workspace.select(tab)
-        XCTAssertEqual(workspace.name, "renamed")
-        XCTAssertEqual(lookups, ["/first", "/second", "/changed", "/renamed", "/other"], "a directory already named")
-        workspace.invalidateDerivedNames()
-        XCTAssertEqual(workspace.name, "renamed")
-        XCTAssertEqual(lookups, ["/first", "/second", "/changed", "/renamed", "/other", "/renamed"])
+        XCTAssertEqual(workspace.name, "named changed")
+    }
+
+    func testTheStoreGivesItsNamingToNewWorkspaces() {
+        let store = WorkspaceStoreModel<FakeLeaf>()
+        store.resolveName = { _ in "from the store" }
+        let workspace = store.addWorkspace()
+        workspace.add(TestTab(leaf: FakeLeaf(workingDirectory: "/anywhere")))
+        XCTAssertEqual(workspace.name, "from the store")
     }
 
     func testNameFollowsDirectoryUntilRenamed() {
@@ -131,6 +127,17 @@ final class WorkspaceTests: XCTestCase {
         XCTAssertEqual(workspace.name, "mine")
     }
 
+    /// The name once the directory's lookup has come back.
+    @MainActor
+    private func settledName(_ monitor: RepositoryMonitor, _ directory: String) -> String {
+        let lookups = monitor.finishedLookups
+        _ = monitor.name(for: directory)
+        let deadline = Date() + 5
+        while monitor.finishedLookups == lookups, Date() < deadline { RunLoop.main.run(until: Date() + 0.02) }
+        return monitor.name(for: directory)
+    }
+
+    @MainActor
     func testNameIsTheRepositoryAnywhereInsideIt() throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         let repository = root.appendingPathComponent("segment")
@@ -139,18 +146,13 @@ final class WorkspaceTests: XCTestCase {
         try Data("ref: refs/heads/main\n".utf8).write(to: repository.appendingPathComponent(".git/HEAD"))
         addTeardownBlock { try? FileManager.default.removeItem(at: root) }
 
-        let leaf = FakeLeaf(workingDirectory: repository.path)
-        let workspace = WorkspaceModel<FakeLeaf>()
-        workspace.add(TestTab(leaf: leaf))
-        XCTAssertEqual(workspace.name, "segment")
-
-        leaf.workingDirectory = repository.appendingPathComponent("src/lib").path
-        XCTAssertEqual(workspace.name, "segment")
-
-        leaf.workingDirectory = root.path
-        XCTAssertEqual(workspace.name, root.lastPathComponent, "outside the repository the folder names it")
+        let monitor = RepositoryMonitor()
+        XCTAssertEqual(settledName(monitor, repository.path), "segment")
+        XCTAssertEqual(settledName(monitor, repository.appendingPathComponent("src/lib").path), "segment")
+        XCTAssertEqual(settledName(monitor, root.path), root.lastPathComponent, "outside the repository the folder names it")
     }
 
+    @MainActor
     func testARepositoryAtHomeNamesNothing() throws {
         let home = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: home.appendingPathComponent(".git"), withIntermediateDirectories: true)
@@ -158,11 +160,11 @@ final class WorkspaceTests: XCTestCase {
         try Data("ref: refs/heads/main\n".utf8).write(to: home.appendingPathComponent(".git/HEAD"))
         addTeardownBlock { try? FileManager.default.removeItem(at: home) }
         let workTree = try XCTUnwrap(GitRepository(containing: home.path)).workTree
+        let notes = home.appendingPathComponent("Downloads/notes").path
 
-        XCTAssertEqual(WorkspaceModel<FakeLeaf>.name(forDirectory: home.appendingPathComponent("Downloads/notes").path, home: workTree), "notes")
+        XCTAssertEqual(settledName(RepositoryMonitor(home: workTree), notes), "notes")
         XCTAssertEqual(
-            WorkspaceModel<FakeLeaf>.name(forDirectory: home.appendingPathComponent("Downloads/notes").path, home: nil), home.lastPathComponent,
-            "the same repository away from home names the workspace")
+            settledName(RepositoryMonitor(home: nil), notes), home.lastPathComponent, "the same repository away from home names the workspace")
     }
 
     func testNewWorkspaceGoesRightAfterTheSelectedOne() {

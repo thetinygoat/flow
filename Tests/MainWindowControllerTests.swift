@@ -43,7 +43,7 @@ final class MainWindowTitlebarTests: XCTestCase {
     }
 
     func testFullScreenStartsTheTopRowWhereTheWindowButtonsWere() throws {
-        let controller = MainWindowController(store: WorkspaceStore(), frame: nil, defaults: defaults)
+        let controller = MainWindowController(store: WorkspaceStore(), repositories: RepositoryMonitor().client(), frame: nil, defaults: defaults)
         let window = try XCTUnwrap(controller.window)
         defer { window.close() }
         let windowed = controller.terminalArea.titlebarInset
@@ -59,7 +59,7 @@ final class MainWindowTitlebarTests: XCTestCase {
     }
 
     func testAFailedFullScreenLeavesTheTopRowAsItWas() throws {
-        let controller = MainWindowController(store: WorkspaceStore(), frame: nil, defaults: defaults)
+        let controller = MainWindowController(store: WorkspaceStore(), repositories: RepositoryMonitor().client(), frame: nil, defaults: defaults)
         let window = try XCTUnwrap(controller.window)
         defer { window.close() }
         let windowed = controller.terminalArea.titlebarInset
@@ -71,7 +71,7 @@ final class MainWindowTitlebarTests: XCTestCase {
 
     func testTheTopRowStartsAtTheEdgeBesideTheSidebarInFullScreen() throws {
         defaults.set(false, forKey: "SidebarHidden")
-        let controller = MainWindowController(store: WorkspaceStore(), frame: nil, defaults: defaults)
+        let controller = MainWindowController(store: WorkspaceStore(), repositories: RepositoryMonitor().client(), frame: nil, defaults: defaults)
         let window = try XCTUnwrap(controller.window)
         defer { window.close() }
         NotificationCenter.default.post(name: NSWindow.willEnterFullScreenNotification, object: window)
@@ -80,7 +80,7 @@ final class MainWindowTitlebarTests: XCTestCase {
     }
 
     func testTheBarLetsClicksThroughUntilItComesDown() throws {
-        let controller = MainWindowController(store: WorkspaceStore(), frame: nil, defaults: defaults)
+        let controller = MainWindowController(store: WorkspaceStore(), repositories: RepositoryMonitor().client(), frame: nil, defaults: defaults)
         let window = try XCTUnwrap(controller.window)
         defer { window.close() }
         let frame = window.frame

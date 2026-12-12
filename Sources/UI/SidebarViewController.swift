@@ -32,12 +32,13 @@ final class SidebarViewController: NSViewController, NSTableViewDataSource, NSTa
     private var draggingWorkspace: Workspace?
     private var isReloading = false
     private var hoveredRow = -1
-    private let git = GitStatusMonitor()
+    private let repositories: RepositoryMonitor.Client
     /// Its row is left alone by reloads, which would otherwise replace the
     /// cell and discard the name being typed.
     private var renaming: Workspace?
 
-    init(store: WorkspaceStore) {
+    init(store: WorkspaceStore, repositories: RepositoryMonitor.Client) {
+        self.repositories = repositories
         self.store = store
         super.init(nibName: nil, bundle: nil)
     }
@@ -63,7 +64,6 @@ final class SidebarViewController: NSViewController, NSTableViewDataSource, NSTa
         tableView.registerForDraggedTypes([Self.workspacePasteboardType])
         tableView.setDraggingSourceOperationMask(.move, forLocal: true)
         tableView.setDraggingSourceOperationMask([], forLocal: false)
-        git.onUpdate = { [weak self] in self?.reloadRows() }
 
         let menu = NSMenu()
         menu.addItem(withTitle: "Rename Workspace", action: #selector(renameClickedWorkspace), keyEquivalent: "")
@@ -119,16 +119,8 @@ final class SidebarViewController: NSViewController, NSTableViewDataSource, NSTa
     }
 
     func reload() {
-        git.watch(store.workspaces.compactMap { $0.selectedTab?.focusedSurface.workingDirectory })
+        repositories.watch(store.workspaces.compactMap { $0.selectedTab?.focusedSurface.workingDirectory })
         reloadRows()
-    }
-
-    /// A terminal changing directory can follow a `git init` or a deleted
-    /// repository, so every directory's repository and name are looked up
-    /// again on the next reload.
-    func forgetRepositories() {
-        git.forgetDirectories()
-        store.workspaces.forEach { $0.invalidateDerivedNames() }
     }
 
     private func reloadRows() {
@@ -313,7 +305,7 @@ final class SidebarViewController: NSViewController, NSTableViewDataSource, NSTa
 
     private func gitStatus(forRow row: Int) -> GitStatus? {
         guard let directory = workspace(at: row)?.selectedTab?.focusedSurface.workingDirectory else { return nil }
-        return git.status(for: directory)
+        return repositories.status(for: directory)
     }
 
     func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {

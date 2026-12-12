@@ -50,10 +50,10 @@ final class GitStatusTests: XCTestCase {
 
     func testReadsRealRepository() throws {
         let (repo, _) = try makeRepository()
-        XCTAssertEqual(GitStatusMonitor.read(repo.path)?.isDirty, false)
+        XCTAssertEqual(Git.read(repo.path)?.isDirty, false)
         try shell("echo b > f.txt", in: repo)
-        XCTAssertEqual(GitStatusMonitor.read(repo.path)?.isDirty, true)
-        XCTAssertNotNil(GitStatusMonitor.read(repo.path)?.branch)
+        XCTAssertEqual(Git.read(repo.path)?.isDirty, true)
+        XCTAssertNotNil(Git.read(repo.path)?.branch)
     }
 
     func testRepositoryConfigCannotRunCommands() throws {
@@ -74,7 +74,7 @@ final class GitStatusTests: XCTestCase {
             echo y > notes.md && echo b > f.txt
             """, in: repo)
 
-        let status = GitStatusMonitor.read(repo.path)
+        let status = Git.read(repo.path)
 
         XCTAssertEqual(status?.isDirty, true, "status still works")
         for sentinel in [fsmonitor, clean, process] {
@@ -83,7 +83,7 @@ final class GitStatusTests: XCTestCase {
     }
 
     func testFilterOverrides() {
-        let overrides = GitStatusMonitor.filterOverrides([
+        let overrides = Git.filterOverrides([
             "user.name", "filter.lfs.clean", "filter.lfs.smudge", "filter.lfs.process", "filter.lfs.required",
             "filter.x=y.clean", "filter.a.b.process",
         ])
@@ -108,7 +108,7 @@ final class GitStatusTests: XCTestCase {
             echo '* filter=x=y' > .gitattributes && echo b > f.txt
             """, in: repo)
 
-        XCTAssertEqual(GitStatusMonitor.read(repo.path)?.isDirty, true)
+        XCTAssertEqual(Git.read(repo.path)?.isDirty, true)
         XCTAssertFalse(FileManager.default.fileExists(atPath: clean))
     }
 
@@ -124,14 +124,14 @@ final class GitStatusTests: XCTestCase {
             echo '*.txt filter=lfs' > .gitattributes && echo b > f.txt
             """, in: repo)
 
-        XCTAssertEqual(GitStatusMonitor.read(repo.path)?.isDirty, true)
+        XCTAssertEqual(Git.read(repo.path)?.isDirty, true)
         XCTAssertFalse(FileManager.default.fileExists(atPath: clean))
     }
 
     func testUnreadableConfigSkipsStatus() throws {
         let (repo, _) = try makeRepository()
         try shell("printf '[broken' >> .git/config && echo b > f.txt", in: repo)
-        XCTAssertNil(GitStatusMonitor.read(repo.path))
+        XCTAssertNil(Git.read(repo.path))
     }
 
     // MARK: Finding the repository
@@ -198,58 +198,63 @@ final class GitStatusTests: XCTestCase {
 
     // MARK: Watching
 
-    private func waitForChecks(_ monitor: GitStatusMonitor, _ count: Int, file: StaticString = #filePath, line: UInt = #line) {
-        let deadline = Date() + 5
-        while monitor.finishedChecks < count, Date() < deadline {
-            RunLoop.main.run(until: Date() + 0.05)
+    private func waitUntil(_ condition: () -> Bool, timeout: TimeInterval = 5) {
+        let deadline = Date() + timeout
+        while !condition(), Date() < deadline {
+            RunLoop.main.run(until: Date() + 0.02)
         }
+    }
+
+    private func waitForChecks(_ monitor: RepositoryMonitor, _ count: Int, file: StaticString = #filePath, line: UInt = #line) {
+        waitUntil { monitor.finishedChecks >= count }
         XCTAssertEqual(monitor.finishedChecks, count, file: file, line: line)
     }
 
     private func waitForStatus(
-        _ monitor: GitStatusMonitor, _ directory: String, toBe expected: GitStatus,
+        _ client: RepositoryMonitor.Client, _ directory: String, toBe expected: GitStatus,
         file: StaticString = #filePath, line: UInt = #line
     ) {
-        let deadline = Date() + 5
-        while monitor.status(for: directory) != expected, Date() < deadline {
-            RunLoop.main.run(until: Date() + 0.05)
-        }
-        XCTAssertEqual(monitor.status(for: directory), expected, file: file, line: line)
+        waitUntil { client.status(for: directory) == expected }
+        XCTAssertEqual(client.status(for: directory), expected, file: file, line: line)
     }
 
     func testDirtyStateFollowsFileChanges() throws {
         let (repo, _) = try makeRepository()
-        let monitor = GitStatusMonitor()
-        monitor.watch([repo.path])
-        XCTAssertEqual(monitor.status(for: repo.path)?.branch, "main", "branch is known before git runs")
+        let monitor = RepositoryMonitor()
+        let client = monitor.client()
+        client.watch([repo.path])
+        waitUntil { client.status(for: repo.path) != nil }
+        XCTAssertEqual(client.status(for: repo.path)?.branch, "main", "branch is known from HEAD")
         waitForChecks(monitor, 1)
-        XCTAssertEqual(monitor.status(for: repo.path), GitStatus(branch: "main", isDirty: false))
+        XCTAssertEqual(client.status(for: repo.path), GitStatus(branch: "main", isDirty: false))
 
         try shell("echo new > untracked.txt", in: repo)
-        waitForStatus(monitor, repo.path, toBe: GitStatus(branch: "main", isDirty: true))
+        waitForStatus(client, repo.path, toBe: GitStatus(branch: "main", isDirty: true))
 
         try shell("rm untracked.txt", in: repo)
-        waitForStatus(monitor, repo.path, toBe: GitStatus(branch: "main", isDirty: false))
+        waitForStatus(client, repo.path, toBe: GitStatus(branch: "main", isDirty: false))
     }
 
     func testBranchSwitchInWorktree() throws {
         let (repo, root) = try makeRepository()
         try shell("git worktree add -q -b feature ../wt", in: repo)
         let worktree = root.appendingPathComponent("wt").path
-        let monitor = GitStatusMonitor()
-        monitor.watch([repo.path, worktree])
+        let monitor = RepositoryMonitor()
+        let client = monitor.client()
+        client.watch([repo.path, worktree])
         waitForChecks(monitor, 2)
-        XCTAssertEqual(monitor.status(for: worktree), GitStatus(branch: "feature", isDirty: false))
+        XCTAssertEqual(client.status(for: worktree), GitStatus(branch: "feature", isDirty: false))
 
         try shell("git switch -q -c other", in: root.appendingPathComponent("wt"))
-        waitForStatus(monitor, worktree, toBe: GitStatus(branch: "other", isDirty: false))
-        XCTAssertEqual(monitor.status(for: repo.path)?.branch, "main")
+        waitForStatus(client, worktree, toBe: GitStatus(branch: "other", isDirty: false))
+        XCTAssertEqual(client.status(for: repo.path)?.branch, "main")
     }
 
     func testQuietRepositoryIsNotCheckedAgain() throws {
         let (repo, _) = try makeRepository()
-        let monitor = GitStatusMonitor()
-        monitor.watch([repo.path])
+        let monitor = RepositoryMonitor()
+        let client = monitor.client()
+        client.watch([repo.path])
         waitForChecks(monitor, 1)
         RunLoop.main.run(until: Date() + 2)
         XCTAssertEqual(monitor.finishedChecks, 1, "git's own reads must not trigger further checks")
@@ -257,45 +262,94 @@ final class GitStatusTests: XCTestCase {
 
     func testStopsWatchingDirectoriesNoLongerShown() throws {
         let (repo, _) = try makeRepository()
-        let monitor = GitStatusMonitor()
-        monitor.watch([repo.path])
+        let monitor = RepositoryMonitor()
+        let client = monitor.client()
+        client.watch([repo.path])
         waitForChecks(monitor, 1)
-        monitor.watch([])
-        XCTAssertNil(monitor.status(for: repo.path))
+        client.watch([])
+        XCTAssertNil(client.status(for: repo.path))
         try shell("echo b > f.txt", in: repo)
         RunLoop.main.run(until: Date() + 1.5)
         XCTAssertEqual(monitor.finishedChecks, 1)
     }
 
-    func testDirectoryIsLookedUpOnceUntilForgotten() throws {
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        addTeardownBlock { try? FileManager.default.removeItem(at: directory) }
-        let monitor = GitStatusMonitor()
-        monitor.watch([directory.path])
-        try shell("git init -q -b main", in: directory)
-        monitor.watch([directory.path])
-        XCTAssertNil(monitor.status(for: directory.path))
-        monitor.forgetDirectories()
-        monitor.watch([directory.path])
-        XCTAssertEqual(monitor.status(for: directory.path)?.branch, "main")
+    func testDirectoryShownAgainIsWatchedAgainAtOnce() throws {
+        let (repo, _) = try makeRepository()
+        let monitor = RepositoryMonitor()
+        let client = monitor.client()
+        client.watch([repo.path])
+        waitUntil { client.status(for: repo.path) != nil }
+        client.watch([])
+        XCTAssertNil(client.status(for: repo.path))
+        client.watch([repo.path])
+        XCTAssertEqual(client.status(for: repo.path)?.branch, "main", "from the answer already known")
     }
 
-    func testDirectoryShownAgainIsWatchedAgain() throws {
+    func testAnUnknownDirectoryIsNamedAfterItsFolderUntilItsRepositoryIsFound() throws {
         let (repo, _) = try makeRepository()
-        let monitor = GitStatusMonitor()
-        monitor.watch([repo.path])
-        monitor.watch([])
-        XCTAssertNil(monitor.status(for: repo.path))
-        monitor.watch([repo.path])
-        XCTAssertEqual(monitor.status(for: repo.path)?.branch, "main")
+        let sub = repo.appendingPathComponent("sub")
+        try FileManager.default.createDirectory(at: sub, withIntermediateDirectories: true)
+        let client = RepositoryMonitor().client()
+        var updates = 0
+        client.onUpdate = { updates += 1 }
+        client.watch([sub.path])
+        XCTAssertEqual(client.name(for: sub.path), "sub", "at once")
+        XCTAssertNil(client.status(for: sub.path))
+        waitUntil { updates > 0 }
+        XCTAssertEqual(client.name(for: sub.path), "repo")
+        XCTAssertEqual(client.name(for: sub.appendingPathComponent("deeper").path), "repo", "a directory under a known one, at once")
+    }
+
+    func testGitInitIsNoticedAfterADirectoryChange() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let sub = root.appendingPathComponent("project/sub")
+        try FileManager.default.createDirectory(at: sub, withIntermediateDirectories: true)
+        addTeardownBlock { try? FileManager.default.removeItem(at: root) }
+        let monitor = RepositoryMonitor()
+        let client = monitor.client()
+        client.watch([sub.path])
+        waitUntil { monitor.finishedLookups >= 1 }
+        XCTAssertEqual(client.name(for: sub.path), "sub")
+        try shell("git init -q -b main", in: root.appendingPathComponent("project"))
+        client.watch([sub.path])
+        XCTAssertEqual(client.name(for: sub.path), "sub", "the answer stands until something changes directory")
+        client.directoriesMayHaveChanged()
+        waitUntil { client.status(for: sub.path) != nil }
+        XCTAssertEqual(client.name(for: sub.path), "project")
+        XCTAssertEqual(client.status(for: sub.path)?.branch, "main")
+    }
+
+    func testWindowsOnOneRepositoryShareItsChecks() throws {
+        let (repo, _) = try makeRepository()
+        let monitor = RepositoryMonitor()
+        let first = monitor.client(), second = monitor.client()
+        first.watch([repo.path])
+        second.watch([repo.path, repo.appendingPathComponent("..").standardized.path])
+        waitForChecks(monitor, 1)
+        try shell("echo new > untracked.txt", in: repo)
+        waitForStatus(second, repo.path, toBe: GitStatus(branch: "main", isDirty: true))
+        RunLoop.main.run(until: Date() + 1.5)
+        XCTAssertEqual(monitor.finishedChecks, 2, "one run for both windows")
+        XCTAssertEqual(first.status(for: repo.path), second.status(for: repo.path))
+    }
+
+    func testASlowLookupDoesNotHoldUpAName() {
+        let monitor = RepositoryMonitor(resolve: { _ in
+            Thread.sleep(forTimeInterval: 2)
+            return nil
+        })
+        let client = monitor.client()
+        let started = Date()
+        client.watch(["/slow/mount/project"])
+        XCTAssertEqual(client.name(for: "/slow/mount/project"), "project")
+        XCTAssertLessThan(Date().timeIntervalSince(started), 0.2)
     }
 
     func testSlowRepositoriesAreCheckedLessOften() {
-        XCTAssertEqual(GitStatusMonitor.delay(after: 0.01), 1)
-        XCTAssertEqual(GitStatusMonitor.delay(after: 0.5), 5)
-        XCTAssertEqual(GitStatusMonitor.delay(after: GitStatusMonitor.timeout), 20)
-        XCTAssertEqual(GitStatusMonitor.delay(after: 30), 60)
+        XCTAssertEqual(RepositoryMonitor.delay(after: 0.01), 1)
+        XCTAssertEqual(RepositoryMonitor.delay(after: 0.5), 5)
+        XCTAssertEqual(RepositoryMonitor.delay(after: Git.timeout), 20)
+        XCTAssertEqual(RepositoryMonitor.delay(after: 30), 60)
     }
 
     private func realPath(_ url: URL) -> String {
@@ -308,46 +362,46 @@ final class GitStatusTests: XCTestCase {
 
     func testUsesSystemGitWhenDeveloperToolsHaveIt() {
         let present: Set = ["/Library/Developer/CommandLineTools/usr/bin/git", "/opt/homebrew/bin/git"]
-        XCTAssertEqual(GitStatusMonitor.findGit(developerDirectory: "/Library/Developer/CommandLineTools", isExecutable: present.contains), "/usr/bin/git")
+        XCTAssertEqual(Git.findGit(developerDirectory: "/Library/Developer/CommandLineTools", isExecutable: present.contains), "/usr/bin/git")
     }
 
     func testAvoidsTheInstallPromptWithoutDeveloperTools() {
         let homebrew: Set = ["/opt/homebrew/bin/git"]
-        XCTAssertEqual(GitStatusMonitor.findGit(developerDirectory: nil, isExecutable: homebrew.contains), "/opt/homebrew/bin/git")
+        XCTAssertEqual(Git.findGit(developerDirectory: nil, isExecutable: homebrew.contains), "/opt/homebrew/bin/git")
         XCTAssertEqual(
-            GitStatusMonitor.findGit(developerDirectory: "/Applications/Xcode.app/Contents/Developer", isExecutable: homebrew.contains),
+            Git.findGit(developerDirectory: "/Applications/Xcode.app/Contents/Developer", isExecutable: homebrew.contains),
             "/opt/homebrew/bin/git", "a selected directory that was deleted")
-        XCTAssertEqual(GitStatusMonitor.findGit(developerDirectory: nil, isExecutable: ["/usr/local/bin/git"].contains), "/usr/local/bin/git")
-        XCTAssertNil(GitStatusMonitor.findGit(developerDirectory: nil, isExecutable: { _ in false }))
+        XCTAssertEqual(Git.findGit(developerDirectory: nil, isExecutable: ["/usr/local/bin/git"].contains), "/usr/local/bin/git")
+        XCTAssertNil(Git.findGit(developerDirectory: nil, isExecutable: { _ in false }))
     }
 
     func testFindsGitOnThisMac() {
-        XCTAssertNotNil(GitStatusMonitor.executable)
+        XCTAssertNotNil(Git.executable)
     }
 
     func testAChildThatIgnoresTerminateIsKilled() {
         let started = Date()
-        XCTAssertNil(GitStatusMonitor.output(of: "/bin/sh", ["-c", "trap '' TERM; sleep 5"], timeout: 0.3))
+        XCTAssertNil(Git.output(of: "/bin/sh", ["-c", "trap '' TERM; sleep 5"], timeout: 0.3))
         XCTAssertLessThan(Date().timeIntervalSince(started), 2)
     }
 
     func testAGrandchildHoldingThePipeDoesNotHoldTheRead() {
         let started = Date()
-        _ = GitStatusMonitor.output(of: "/bin/sh", ["-c", "sleep 5 & echo hi"], timeout: 0.3)
+        _ = Git.output(of: "/bin/sh", ["-c", "sleep 5 & echo hi"], timeout: 0.3)
         XCTAssertLessThan(Date().timeIntervalSince(started), 2)
     }
 
     func testAFastRunStillReturnsItsOutput() {
-        XCTAssertEqual(GitStatusMonitor.output(of: "/bin/sh", ["-c", "echo hi"], timeout: 2), "hi\n")
-        XCTAssertNil(GitStatusMonitor.output(of: "/bin/sh", ["-c", "echo hi; exit 3"], timeout: 2))
+        XCTAssertEqual(Git.output(of: "/bin/sh", ["-c", "echo hi"], timeout: 2), "hi\n")
+        XCTAssertNil(Git.output(of: "/bin/sh", ["-c", "echo hi; exit 3"], timeout: 2))
     }
 
     func testAFailedCheckKeepsWhatWasKnown() {
-        let dirty = GitStatusMonitor.Known(isDirty: true, gitBranch: "main")
-        XCTAssertEqual(GitStatusMonitor.merge(dirty, nil), dirty)
+        let dirty = RepositoryMonitor.Known(isDirty: true, gitBranch: "main")
+        XCTAssertEqual(RepositoryMonitor.merge(dirty, nil), dirty)
         XCTAssertEqual(
-            GitStatusMonitor.merge(dirty, GitStatus(branch: "main", isDirty: false)), GitStatusMonitor.Known(isDirty: false, gitBranch: "main"))
-        XCTAssertEqual(GitStatusMonitor.merge(GitStatusMonitor.Known(), nil), GitStatusMonitor.Known())
+            RepositoryMonitor.merge(dirty, GitStatus(branch: "main", isDirty: false)), RepositoryMonitor.Known(isDirty: false, gitBranch: "main"))
+        XCTAssertEqual(RepositoryMonitor.merge(RepositoryMonitor.Known(), nil), RepositoryMonitor.Known())
     }
 
     func testGitIsLookedForAgainAfterAWhile() {
@@ -368,7 +422,7 @@ final class GitStatusTests: XCTestCase {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         addTeardownBlock { try? FileManager.default.removeItem(at: directory) }
-        XCTAssertNil(GitStatusMonitor.read(directory.path))
+        XCTAssertNil(Git.read(directory.path))
     }
 }
 

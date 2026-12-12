@@ -38,6 +38,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         self?.reloadConfig()
     }
     private let telemetry = Telemetry()
+    /// One for every window, so windows on one repository share its watcher.
+    private let repositories = RepositoryMonitor()
     /// Sparkle asks on the second launch whether to check for updates
     /// automatically; nothing is checked before the user agrees.
     private let updater = SPUStandardUpdaterController(startingUpdater: true, updaterDelegate: nil, userDriverDelegate: nil)
@@ -203,7 +205,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func makeWindow(frame: CGRect?) -> TerminalWindow {
-        let window = TerminalWindow(frame: frame) { [unowned self] in
+        let window = TerminalWindow(frame: frame, repositories: repositories) { [unowned self] in
             self.runtime.config
         } makeSurface: { [unowned self] id, directory, workspace, startImmediately in
             makeSurface(id: id, workingDirectory: directory, workspace: workspace, startImmediately: startImmediately)

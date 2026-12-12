@@ -16,9 +16,9 @@ final class MainWindowController: NSWindowController {
     private(set) var fullScreenTitlebar: FullScreenTitlebar!
 
     /// Without a saved frame the window opens offset from the frontmost one.
-    init(store: WorkspaceStore, frame: CGRect?, defaults: UserDefaults = .standard) {
+    init(store: WorkspaceStore, repositories: RepositoryMonitor.Client, frame: CGRect?, defaults: UserDefaults = .standard) {
         self.store = store
-        self.sidebar = SidebarViewController(store: store)
+        self.sidebar = SidebarViewController(store: store, repositories: repositories)
 
         self.content = WindowContentViewController(sidebar: sidebar, content: terminalArea, defaults: defaults)
 

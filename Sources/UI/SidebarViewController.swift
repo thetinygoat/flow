@@ -17,6 +17,9 @@ final class SidebarViewController: NSViewController, NSTableViewDataSource, NSTa
     private let store: WorkspaceStore
     private let tableView = WorkspaceTableView()
     private let scrollView = NSScrollView()
+    private let container = NSView()
+    /// The sidebar's part of the window's top row, under the window buttons.
+    private let titlebarRow = TitlebarView()
     private static let workspacePasteboardType = NSPasteboard.PasteboardType("dev.thetinygoat.flow.workspace")
     private var draggingWorkspace: Workspace?
     private var isReloading = false
@@ -43,7 +46,7 @@ final class SidebarViewController: NSViewController, NSTableViewDataSource, NSTa
         tableView.style = .plain
         tableView.backgroundColor = .clear
         tableView.intercellSpacing = .zero
-        tableView.rowHeight = 52
+        tableView.rowHeight = 44
         tableView.dataSource = self
         tableView.delegate = self
         tableView.allowsEmptySelection = false
@@ -75,26 +78,42 @@ final class SidebarViewController: NSViewController, NSTableViewDataSource, NSTa
         NotificationCenter.default.addObserver(self, selector: #selector(updateHoveredRow), name: NSView.boundsDidChangeNotification, object: scrollView.contentView)
         tableView.onPointerMove = { [weak self] in self?.updateHoveredRow() }
 
-        let container = NSVisualEffectView()
-        container.material = .sidebar
-        container.blendingMode = .behindWindow
-        // The sidebar material lets a bright desktop colour the whole sidebar,
-        // so a wash of the window colour keeps only a hint of it.
-        let tint = SidebarTint()
-        tint.translatesAutoresizingMaskIntoConstraints = false
-        container.addSubview(tint)
+        titlebarRow.translatesAutoresizingMaskIntoConstraints = false
+        container.addSubview(titlebarRow)
         container.addSubview(scrollView)
         NSLayoutConstraint.activate([
-            tint.leadingAnchor.constraint(equalTo: container.leadingAnchor),
-            tint.trailingAnchor.constraint(equalTo: container.trailingAnchor),
-            tint.topAnchor.constraint(equalTo: container.topAnchor),
-            tint.bottomAnchor.constraint(equalTo: container.bottomAnchor),
+            titlebarRow.leadingAnchor.constraint(equalTo: container.leadingAnchor),
+            titlebarRow.trailingAnchor.constraint(equalTo: container.trailingAnchor),
+            titlebarRow.topAnchor.constraint(equalTo: container.topAnchor),
+            titlebarRow.heightAnchor.constraint(equalToConstant: WindowChrome.rowHeight),
             scrollView.leadingAnchor.constraint(equalTo: container.leadingAnchor),
             scrollView.trailingAnchor.constraint(equalTo: container.trailingAnchor),
-            scrollView.topAnchor.constraint(equalTo: container.topAnchor),
+            scrollView.topAnchor.constraint(equalTo: titlebarRow.bottomAnchor),
             scrollView.bottomAnchor.constraint(equalTo: container.bottomAnchor),
         ])
         view = container
+    }
+
+    /// At the end of the top row, on the right edge the rows end on.
+    func setTitlebarButtons(_ buttons: [NSButton]) {
+        loadViewIfNeeded()
+        let stack = NSStackView(views: buttons)
+        stack.spacing = 12
+        stack.translatesAutoresizingMaskIntoConstraints = false
+        titlebarRow.addSubview(stack)
+        NSLayoutConstraint.activate([
+            stack.trailingAnchor.constraint(equalTo: titlebarRow.trailingAnchor),
+            stack.centerYAnchor.constraint(equalTo: titlebarRow.centerYAnchor),
+        ])
+    }
+
+    var colors: WindowColors? {
+        didSet {
+            tableView.enumerateAvailableRowViews { rowView, row in
+                (rowView as? WorkspaceRowView)?.colors = colors
+                (rowView.view(atColumn: 0) as? WorkspaceCellView)?.colors = colors
+            }
+        }
     }
 
     /// A preview keeps watching the repositories it moved away from, as the
@@ -268,11 +287,13 @@ final class SidebarViewController: NSViewController, NSTableViewDataSource, NSTa
     // MARK: NSTableViewDelegate
 
     func tableView(_ tableView: NSTableView, rowViewForRow row: Int) -> NSTableRowView? {
-        WorkspaceRowView()
+        let rowView = WorkspaceRowView()
+        rowView.colors = colors
+        return rowView
     }
 
     func tableView(_ tableView: NSTableView, heightOfRow row: Int) -> CGFloat {
-        gitStatus(forRow: row) == nil ? 52 : 68
+        gitStatus(forRow: row) == nil ? 44 : 58
     }
 
     private func gitStatus(forRow row: Int) -> GitStatus? {
@@ -288,6 +309,7 @@ final class SidebarViewController: NSViewController, NSTableViewDataSource, NSTa
             cell.identifier = identifier
             return cell
         }()
+        cell.colors = colors
         cell.titleLabel.stringValue = workspace.name
         cell.subtitleLabel.stringValue = workspace.selectedTab?.focusedSurface.workingDirectory?.abbreviatingHome ?? ""
         cell.gitStatus = gitStatus(forRow: row)
@@ -368,21 +390,31 @@ private final class WorkspaceTableView: NSTableView {
     }
 }
 
-/// A wash of the window colour over the sidebar. It sets the colour again
-/// in each layer update, since an NSBox keeps the one it first drew with
-/// when the window turns light or dark.
-private final class SidebarTint: NSView {
-    override var wantsUpdateLayer: Bool { true }
-
-    override func updateLayer() {
-        layer?.backgroundColor = NSColor.windowBackgroundColor.withAlphaComponent(0.8).cgColor
-    }
-}
-
+/// The selected row is raised off the canvas. It is as far from the
+/// window's edge as the panes are from it, and runs to the sidebar's edge so
+/// the gap to the panes is the gap between panes.
 private final class WorkspaceRowView: NSTableRowView {
+    static let leadingInset = WindowChrome.margin
+    /// Between the selection's edges and what the row shows.
+    static let padding: CGFloat = 9
+
+    var colors: WindowColors? {
+        didSet { needsDisplay = true }
+    }
+
     override func drawSelection(in dirtyRect: NSRect) {
-        NSColor.labelColor.withAlphaComponent(0.1).setFill()
-        bounds.fill()
+        guard let colors else { return }
+        let lineWidth = 1 / (window?.backingScaleFactor ?? 2)
+        // Inside the row's edges, as a pane's border is, so it is one sharp
+        // device pixel rather than two blurred ones straddling the edge.
+        let rect = NSRect(x: Self.leadingInset, y: bounds.minY + 1, width: bounds.width - Self.leadingInset, height: bounds.height - 2)
+            .insetBy(dx: lineWidth / 2, dy: lineWidth / 2)
+        let shape = NSBezierPath(roundedRect: rect, xRadius: 6, yRadius: 6)
+        colors.raised.setFill()
+        shape.fill()
+        colors.border.setStroke()
+        shape.lineWidth = lineWidth
+        shape.stroke()
     }
 }
 
@@ -396,6 +428,16 @@ private final class WorkspaceCellView: NSTableCellView, NSTextFieldDelegate {
     private var nameBeforeRenaming = ""
     private var clickMonitor: Any?
     var onClose: (() -> Void)?
+
+    var colors: WindowColors? {
+        didSet {
+            let secondary = colors?.secondaryText ?? .secondaryLabelColor
+            titleLabel.textColor = colors?.text ?? .labelColor
+            subtitleLabel.textColor = secondary
+            gitLabel.textColor = secondary
+            closeButton.contentTintColor = secondary
+        }
+    }
 
     /// The dragged row shows what it is rather than what the pointer happens
     /// to reveal on it, so the agent dot stays visible.
@@ -432,25 +474,22 @@ private final class WorkspaceCellView: NSTableCellView, NSTextFieldDelegate {
         titleLabel.font = .systemFont(ofSize: 13, weight: .semibold)
         titleLabel.lineBreakMode = .byTruncatingTail
         titleLabel.delegate = self
-        subtitleLabel.textColor = .secondaryLabelColor
         subtitleLabel.font = .monospacedSystemFont(ofSize: 11, weight: .regular)
         subtitleLabel.lineBreakMode = .byTruncatingMiddle
 
         gitLabel.font = .monospacedSystemFont(ofSize: 11, weight: .regular)
-        gitLabel.textColor = .secondaryLabelColor
         gitLabel.lineBreakMode = .byTruncatingTail
         gitLabel.isHidden = true
 
         let stack = NSStackView(views: [titleLabel, subtitleLabel, gitLabel])
         stack.orientation = .vertical
         stack.alignment = .leading
-        stack.spacing = 2
+        stack.spacing = 1
         stack.translatesAutoresizingMaskIntoConstraints = false
         addSubview(stack)
         closeButton.isBordered = false
         closeButton.imagePosition = .imageOnly
         closeButton.symbolConfiguration = .init(pointSize: 9, weight: .semibold)
-        closeButton.contentTintColor = .secondaryLabelColor
         closeButton.isHidden = true
         closeButton.target = self
         closeButton.action = #selector(closeTapped)
@@ -458,11 +497,11 @@ private final class WorkspaceCellView: NSTableCellView, NSTextFieldDelegate {
         addSubview(closeButton)
         addSubview(agentDot)
         NSLayoutConstraint.activate([
-            stack.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 12),
+            stack.leadingAnchor.constraint(equalTo: leadingAnchor, constant: WorkspaceRowView.leadingInset + WorkspaceRowView.padding),
             stack.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -36),
             stack.centerYAnchor.constraint(equalTo: centerYAnchor),
             titleLabel.widthAnchor.constraint(equalTo: stack.widthAnchor),
-            closeButton.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -12),
+            closeButton.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -WorkspaceRowView.padding),
             closeButton.centerYAnchor.constraint(equalTo: titleLabel.centerYAnchor),
             agentDot.centerXAnchor.constraint(equalTo: closeButton.centerXAnchor),
             agentDot.centerYAnchor.constraint(equalTo: titleLabel.centerYAnchor),
@@ -569,5 +608,6 @@ private final class WorkspaceCellView: NSTableCellView, NSTextFieldDelegate {
         titleLabel.isEditable = false
         titleLabel.isBezeled = false
         titleLabel.drawsBackground = false
+        titleLabel.textColor = colors?.text ?? .labelColor
     }
 }

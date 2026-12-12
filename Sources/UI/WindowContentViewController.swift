@@ -12,12 +12,20 @@ final class WindowContentViewController: NSViewController {
     private let sidebar: NSViewController
     private let content: NSViewController
     private let handle = SidebarResizeHandle()
+    private let backdrop = FrostedView(blendingMode: .behindWindow)
+
+    /// Laid over the frosted backdrop, behind the sidebar and the terminals.
+    var backdropColor: NSColor {
+        get { backdrop.tintColor }
+        set { backdrop.tintColor = newValue }
+    }
     private var sidebarWidth: NSLayoutConstraint!
     private var contentAfterSidebar: NSLayoutConstraint!
     private var contentAtEdge: NSLayoutConstraint!
     private var widthAtDragStart: CGFloat = 0
     private var hasPendingWidth = false
     private let defaults: UserDefaults
+    var onSidebarHiddenChange: ((Bool) -> Void)?
 
     init(sidebar: NSViewController, content: NSViewController, defaults: UserDefaults = .standard) {
         self.sidebar = sidebar
@@ -30,8 +38,9 @@ final class WindowContentViewController: NSViewController {
         fatalError("init(coder:) is not supported")
     }
 
+    /// Whole points, so the panes beside the sidebar land on device pixels.
     private static func clampedWidth(_ width: CGFloat) -> CGFloat {
-        min(max(width, widthRange.lowerBound), widthRange.upperBound)
+        min(max(width.rounded(), widthRange.lowerBound), widthRange.upperBound)
     }
 
     var isSidebarHidden: Bool {
@@ -44,11 +53,14 @@ final class WindowContentViewController: NSViewController {
             // never squeezed; the terminal moves to the window's edge instead.
             contentAfterSidebar.isActive = !newValue
             contentAtEdge.isActive = newValue
+            onSidebarHiddenChange?(newValue)
         }
     }
 
+    /// The sidebar and the terminals sit on one frosted backdrop that blurs
+    /// whatever is behind the window.
     override func loadView() {
-        let view = NSView()
+        let view = backdrop
         addChild(sidebar)
         addChild(content)
         for child in [sidebar.view, content.view, handle] {

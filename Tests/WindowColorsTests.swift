@@ -1,0 +1,69 @@
+import AppKit
+import XCTest
+
+final class WindowColorsTests: XCTestCase {
+    func testTheCanvasIsTheTerminalBackgroundSeenThroughFrost() throws {
+        let background = NSColor(srgbRed: 0.05, green: 0.06, blue: 0.08, alpha: 1)
+        let colors = WindowColors(background: background, foreground: .white, opacity: 1)
+        let canvas = try XCTUnwrap(colors.canvas.usingColorSpace(.sRGB))
+        XCTAssertEqual(canvas.redComponent, 0.05, accuracy: 0.001)
+        XCTAssertEqual(canvas.blueComponent, 0.08, accuracy: 0.001)
+        XCTAssertLessThan(canvas.alphaComponent, 1)
+    }
+
+    func testTheTerminalsOpacityLeavesTheCanvasAlone() {
+        let opaque = WindowColors(background: .black, foreground: .white, opacity: 1)
+        let translucent = WindowColors(background: .black, foreground: .white, opacity: 0.8)
+        XCTAssertEqual(opaque.canvas.alphaComponent, translucent.canvas.alphaComponent)
+    }
+
+    /// Near-black, mid-tone dark (Solarized Dark), mid-tone light (Solarized
+    /// Light) and near-white backgrounds, with each theme's own foreground.
+    static let themes: [(background: NSColor, foreground: NSColor)] = [
+        (rgb(0x0b0e14), rgb(0xbfbdb6)),
+        (rgb(0x002b36), rgb(0x839496)),
+        (rgb(0xfdf6e3), rgb(0x657b83)),
+        (rgb(0xffffff), rgb(0x1f2328)),
+    ]
+
+    static func rgb(_ hex: Int) -> NSColor {
+        NSColor(srgbRed: CGFloat(hex >> 16 & 0xff) / 255, green: CGFloat(hex >> 8 & 0xff) / 255, blue: CGFloat(hex & 0xff) / 255, alpha: 1)
+    }
+
+    func testTextStaysReadableOnEveryBackground() {
+        for theme in Self.themes {
+            let colors = WindowColors(background: theme.background, foreground: theme.foreground, opacity: 1)
+            XCTAssertGreaterThanOrEqual(colors.text.contrast(with: theme.background), 4.5)
+            XCTAssertGreaterThanOrEqual(colors.secondaryText.contrast(with: theme.background), 3)
+            XCTAssertLessThan(colors.secondaryText.contrast(with: theme.background), colors.text.contrast(with: theme.background))
+        }
+    }
+
+    func testTextThatIsAlreadyReadableKeepsTheThemesColour() throws {
+        let foreground = Self.rgb(0xbfbdb6)
+        let colors = WindowColors(background: Self.rgb(0x0b0e14), foreground: foreground, opacity: 1)
+        let text = try XCTUnwrap(colors.text.usingColorSpace(.sRGB))
+        XCTAssertEqual(text.redComponent, foreground.redComponent, accuracy: 0.001)
+    }
+
+    func testCardBordersStandOutOnEveryBackgroundAndMoreSoWhenFocused() {
+        for theme in Self.themes {
+            let colors = WindowColors(background: theme.background, foreground: theme.foreground, opacity: 1)
+            let border = colors.border.contrast(with: theme.background)
+            let focused = colors.focusedBorder.contrast(with: theme.background)
+            XCTAssertGreaterThanOrEqual(border, 1.15)
+            XCTAssertLessThan(border, 1.3)
+            XCTAssertGreaterThan(focused, border)
+            XCTAssertLessThan(focused / border, 1.15)
+        }
+    }
+
+    func testTheSelectedRowIsASubtleStepOnEveryBackground() {
+        for theme in Self.themes {
+            let colors = WindowColors(background: theme.background, foreground: theme.foreground, opacity: 1)
+            let step = colors.raised.contrast(with: theme.background)
+            XCTAssertGreaterThanOrEqual(step, 1.2)
+            XCTAssertLessThan(step, 1.35)
+        }
+    }
+}

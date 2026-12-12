@@ -1,0 +1,119 @@
+import AppKit
+
+/// The window's own colours, taken from the terminal's theme so the sidebar
+/// and the space around the terminals read as one surface with them.
+struct WindowColors {
+    /// Tints the frosted backdrop behind the sidebar and around the
+    /// terminals: the terminal's own background, translucent enough to keep
+    /// some of the desktop's colour and none of its detail.
+    let canvas: NSColor
+    /// The terminal's own background, which a pane's header shares.
+    let pane: NSColor
+    let border: NSColor
+    let focusedBorder: NSColor
+    /// The selected sidebar row and tab, lifted off the canvas.
+    let raised: NSColor
+    let hover: NSColor
+    let text: NSColor
+    let secondaryText: NSColor
+
+    static let canvasOpacity: CGFloat = 0.8
+
+    /// `opacity` is the terminals' own, which leaves the backdrop's tint alone.
+    init(background: NSColor, foreground: NSColor, opacity: Double) {
+        let background = background.usingColorSpace(.sRGB) ?? background
+        let foreground = foreground.usingColorSpace(.sRGB) ?? foreground
+        canvas = background.withAlphaComponent(Self.canvasOpacity)
+        pane = background.withAlphaComponent(opacity)
+        // Steps away from the background rather than fixed tints, so a card
+        // stands out by the same amount whatever the theme's contrast.
+        // Only a little apart, so the gap beside a focused pane does not look
+        // wider on one side; the header text and dimming carry focus.
+        border = background.reaching(contrast: 1.2, against: background, toward: foreground)
+        focusedBorder = background.reaching(contrast: 1.3, against: background, toward: foreground)
+        raised = background.reaching(contrast: 1.25, against: background, toward: foreground).withAlphaComponent(opacity)
+        hover = foreground.withAlphaComponent(0.05)
+        // Themes such as Solarized keep their text close to the background,
+        // and the backdrop takes a little more contrast away, so both are
+        // pushed out until they stay readable over it.
+        text = foreground.reaching(contrast: 5.2, against: background, toward: foreground)
+        secondaryText = background.mixed(0.6, with: foreground).reaching(contrast: 3.6, against: background, toward: text)
+    }
+
+    init(config: GhosttyConfig) {
+        self.init(background: config.backgroundColor, foreground: config.foregroundColor, opacity: config.backgroundOpacity)
+    }
+}
+
+extension NSColor {
+    func mixed(_ fraction: CGFloat, with other: NSColor) -> NSColor {
+        blended(withFraction: fraction, of: other) ?? self
+    }
+
+    /// The first colour on the way from this one to `target`, and on past it
+    /// to black or white, whichever stands further from `background`, that
+    /// stands out from `background` by the given contrast ratio.
+    func reaching(contrast ratio: CGFloat, against background: NSColor, toward target: NSColor) -> NSColor {
+        let extreme: NSColor = background.contrast(with: .white) > background.contrast(with: .black) ? .white : .black
+        let steps = 64
+        for step in 0...(2 * steps) {
+            let t = CGFloat(step) / CGFloat(steps)
+            let color = t <= 1 ? mixed(t, with: target) : target.mixed(t - 1, with: extreme)
+            if color.contrast(with: background) >= ratio { return color }
+        }
+        return extreme
+    }
+
+    /// The WCAG contrast ratio, from 1 for the same colour to 21.
+    func contrast(with other: NSColor) -> CGFloat {
+        let (a, b) = (relativeLuminance, other.relativeLuminance)
+        return (max(a, b) + 0.05) / (min(a, b) + 0.05)
+    }
+
+    private var relativeLuminance: CGFloat {
+        guard let rgb = usingColorSpace(.sRGB) else { return 0 }
+        func linear(_ c: CGFloat) -> CGFloat { c <= 0.04045 ? c / 12.92 : pow((c + 0.055) / 1.055, 2.4) }
+        return 0.2126 * linear(rgb.redComponent) + 0.7152 * linear(rgb.greenComponent) + 0.0722 * linear(rgb.blueComponent)
+    }
+}
+
+/// The window's frosted glass: whatever lies behind, blurred and tinted. Laid
+/// behind the window it frosts the desktop; within it, the panes under the
+/// command palette, which so reads as the same glass as the window.
+final class FrostedView: NSVisualEffectView {
+    private let tint = FillView()
+
+    var tintColor: NSColor {
+        get { tint.color }
+        set { tint.color = newValue }
+    }
+
+    init(blendingMode: NSVisualEffectView.BlendingMode) {
+        super.init(frame: .zero)
+        material = .underWindowBackground
+        self.blendingMode = blendingMode
+        // Stays frosted while the window is in the background, as the
+        // terminals in it do not change either.
+        state = .active
+        tint.frame = bounds
+        tint.autoresizingMask = [.width, .height]
+        addSubview(tint)
+    }
+
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) is not supported")
+    }
+}
+
+/// A view filled with one colour.
+final class FillView: NSView {
+    var color: NSColor = .clear {
+        didSet { needsDisplay = true }
+    }
+
+    override var wantsUpdateLayer: Bool { true }
+
+    override func updateLayer() {
+        layer?.backgroundColor = color.cgColor
+    }
+}

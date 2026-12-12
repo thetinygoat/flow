@@ -5,47 +5,76 @@ protocol TerminalAreaViewControllerDelegate: AnyObject {
     func terminalArea(_ area: TerminalAreaViewController, didClose tab: TerminalTab, in workspace: Workspace)
 }
 
-/// The right side of the window: a tab bar for the current workspace and the
-/// selected tab's terminal surface below it.
+/// The right side of the window: a tab bar for the current workspace, shown
+/// once it has more than one tab, and the selected tab's panes below it.
 final class TerminalAreaViewController: NSViewController, TabBarViewDelegate {
     weak var delegate: TerminalAreaViewControllerDelegate?
     var agentIndicator: @MainActor (TerminalTab) -> AgentIndicator? = { _ in nil }
 
     private let tabBar = TabBarView()
 
-    /// Stays opaque even when the terminal is translucent, so tab titles stay readable.
-    var backgroundColor: NSColor {
-        get { tabBar.backgroundColor }
-        set {
-            tabBar.backgroundColor = newValue
-            paneTreeView.backgroundColor = newValue
+    var colors: WindowColors? {
+        didSet {
+            tabBar.colors = colors
+            paneTreeView.colors = colors
         }
     }
     let paneTreeView = PaneTreeView()
     private var workspace: Workspace?
 
+    /// Where the window's own buttons end, in window coordinates, while they
+    /// sit over the terminal area. Its top row starts after them.
+    var titlebarInset: CGFloat = 0 {
+        didSet {
+            paneTreeView.titlebarInset = titlebarInset
+            updateInsets()
+        }
+    }
+
+    /// False while the sidebar is hidden and the area runs to the window's edge.
+    var isBesideSidebar = true {
+        didSet { updateInsets() }
+    }
+
+    private var tabBarLeading: NSLayoutConstraint?
+
+    /// The tabs share the window's top row with the window buttons, centred
+    /// on it, and the panes go up into that row when there are no tabs.
     override func loadView() {
         tabBar.delegate = self
-
-        let stack = NSStackView(views: [tabBar, paneTreeView])
-        stack.orientation = .vertical
-        stack.alignment = .leading
-        stack.spacing = 0
-        paneTreeView.translatesAutoresizingMaskIntoConstraints = false
+        let view = NSView()
+        for child in [paneTreeView, tabBar] {
+            child.translatesAutoresizingMaskIntoConstraints = false
+            view.addSubview(child)
+        }
+        let tabBarLeading = tabBar.leadingAnchor.constraint(equalTo: view.leadingAnchor)
+        self.tabBarLeading = tabBarLeading
         NSLayoutConstraint.activate([
-            paneTreeView.widthAnchor.constraint(equalTo: stack.widthAnchor),
-            tabBar.widthAnchor.constraint(equalTo: stack.widthAnchor),
+            tabBar.topAnchor.constraint(equalTo: view.topAnchor, constant: WindowChrome.margin),
+            tabBarLeading,
+            tabBar.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -WindowChrome.margin),
+            paneTreeView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            paneTreeView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            paneTreeView.topAnchor.constraint(equalTo: view.topAnchor),
+            paneTreeView.bottomAnchor.constraint(equalTo: view.bottomAnchor),
         ])
-        paneTreeView.setContentHuggingPriority(.defaultLow, for: .vertical)
-        tabBar.setContentHuggingPriority(.required, for: .vertical)
-        view = stack
+        self.view = view
+        updateInsets()
+    }
+
+    private func updateInsets() {
+        let leading = isBesideSidebar ? PaneTreeView.gap : WindowChrome.margin
+        tabBarLeading?.constant = leading
+        tabBar.leadingInset = max(0, titlebarInset - leading)
+        let top = tabBar.isHidden ? WindowChrome.margin : WindowChrome.margin + TabBarView.height + PaneTreeView.gap
+        paneTreeView.insets = NSEdgeInsets(top: top, left: leading, bottom: WindowChrome.margin, right: WindowChrome.margin)
     }
 
     func show(_ workspace: Workspace?) {
         self.workspace = workspace
         reloadTabs()
         paneTreeView.show(workspace?.selectedTab?.panes)
-        paneTreeView.updateDimming(focused: workspace?.selectedTab?.focusedSurface)
+        paneTreeView.updateFocus(workspace?.selectedTab?.focusedSurface)
     }
 
     func reloadTabs() {
@@ -53,6 +82,8 @@ final class TerminalAreaViewController: NSViewController, TabBarViewDelegate {
         let selectedIndex = workspace?.selectedTab.flatMap { selected in tabs.firstIndex { $0 === selected } }
         tabBar.reload(titles: tabs.map(\.title), indicators: tabs.map(agentIndicator), selectedIndex: selectedIndex)
         tabBar.isHidden = tabs.count < 2
+        updateInsets()
+        paneTreeView.updateTitles()
     }
 
     func updateAgentIndicator(for tab: TerminalTab) {

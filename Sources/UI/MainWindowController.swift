@@ -14,6 +14,7 @@ final class MainWindowController: NSWindowController {
     private var toggleLeading: NSLayoutConstraint?
     private var windowedToggleLeading: CGFloat = 0
     private var isFullScreen = false
+    private(set) var fullScreenTitlebar: FullScreenTitlebar!
 
     /// Without a saved frame the window opens offset from the frontmost one.
     init(store: WorkspaceStore, frame: CGRect?, defaults: UserDefaults = .standard) {
@@ -63,17 +64,19 @@ final class MainWindowController: NSWindowController {
             toggleLeading,
             toggle.centerYAnchor.constraint(equalTo: content.view.topAnchor, constant: WindowChrome.rowHeight / 2),
         ])
+        fullScreenTitlebar = FullScreenTitlebar(window: window)
         content.onSidebarHiddenChange = { [weak self] _ in
             self?.layOutTitlebar()
         }
-        isFullScreen = window.styleMask.contains(.fullScreen)
         layOutTitlebar()
         let center = NotificationCenter.default
         center.addObserver(self, selector: #selector(willEnterFullScreen), name: NSWindow.willEnterFullScreenNotification, object: window)
         center.addObserver(self, selector: #selector(willExitFullScreen), name: NSWindow.willExitFullScreenNotification, object: window)
+        center.addObserver(self, selector: #selector(didExitFullScreen), name: NSWindow.didExitFullScreenNotification, object: window)
     }
 
-    /// Full screen hides the window buttons, so the toggle takes their place.
+    /// Full screen hides the window buttons until the menu bar comes down,
+    /// and then shows them over the window, so the toggle takes their place.
     /// With the sidebar hidden, the buttons and the toggle sit over the
     /// terminal area's top row, which starts after them.
     private func layOutTitlebar() {
@@ -87,6 +90,12 @@ final class MainWindowController: NSWindowController {
     /// Also told when a transition fails, which only the window's delegate hears.
     func setFullScreen(_ fullScreen: Bool) {
         isFullScreen = fullScreen
+        if fullScreen {
+            fullScreenTitlebar.enter()
+        } else {
+            fullScreenTitlebar.exit()
+            window?.placeWindowButtons()
+        }
         layOutTitlebar()
     }
 
@@ -96,6 +105,11 @@ final class MainWindowController: NSWindowController {
 
     @objc private func willExitFullScreen(_ notification: Notification) {
         setFullScreen(false)
+    }
+
+    /// The title bar AppKit gives back after full screen is its own height.
+    @objc private func didExitFullScreen(_ notification: Notification) {
+        window?.placeWindowButtons()
     }
 
     /// A button that fits its symbol lets the symbol itself line up with

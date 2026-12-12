@@ -51,9 +51,11 @@ final class MainWindowTitlebarTests: XCTestCase {
 
         NotificationCenter.default.post(name: NSWindow.willEnterFullScreenNotification, object: window)
         XCTAssertEqual(controller.terminalArea.titlebarInset, WindowChrome.windowButtonsLeading + 28)
+        XCTAssertNotNil(window.toolbar)
 
         NotificationCenter.default.post(name: NSWindow.willExitFullScreenNotification, object: window)
         XCTAssertEqual(controller.terminalArea.titlebarInset, windowed)
+        XCTAssertNil(window.toolbar)
     }
 
     func testAFailedFullScreenLeavesTheTopRowAsItWas() throws {
@@ -64,6 +66,7 @@ final class MainWindowTitlebarTests: XCTestCase {
         NotificationCenter.default.post(name: NSWindow.willEnterFullScreenNotification, object: window)
         controller.setFullScreen(false)
         XCTAssertEqual(controller.terminalArea.titlebarInset, windowed)
+        XCTAssertNil(window.toolbar)
     }
 
     func testTheTopRowStartsAtTheEdgeBesideTheSidebarInFullScreen() throws {
@@ -74,5 +77,31 @@ final class MainWindowTitlebarTests: XCTestCase {
         NotificationCenter.default.post(name: NSWindow.willEnterFullScreenNotification, object: window)
         XCTAssertEqual(controller.terminalArea.titlebarInset, 0)
         XCTAssertTrue(controller.terminalArea.isBesideSidebar)
+    }
+
+    func testTheBarLetsClicksThroughUntilItComesDown() throws {
+        let controller = MainWindowController(store: WorkspaceStore(), frame: nil, defaults: defaults)
+        let window = try XCTUnwrap(controller.window)
+        defer { window.close() }
+        let frame = window.frame
+        let bar = NSWindow(
+            contentRect: NSRect(x: frame.minX, y: frame.maxY - 40, width: frame.width, height: 40),
+            styleMask: .borderless, backing: .buffered, defer: true)
+        bar.isReleasedWhenClosed = false
+        defer { bar.close() }
+        let titlebar = controller.fullScreenTitlebar!
+
+        titlebar.attach(to: bar)
+        XCTAssertFalse(titlebar.isShowingButtons)
+        XCTAssertTrue(bar.ignoresMouseEvents)
+
+        bar.setFrameOrigin(NSPoint(x: bar.frame.minX, y: bar.frame.minY - 30))
+        titlebar.barDidMove()
+        XCTAssertTrue(titlebar.isShowingButtons)
+        XCTAssertFalse(bar.ignoresMouseEvents)
+
+        titlebar.exit()
+        XCTAssertNil(titlebar.bar)
+        XCTAssertFalse(bar.ignoresMouseEvents)
     }
 }

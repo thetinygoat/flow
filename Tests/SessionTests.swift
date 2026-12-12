@@ -211,6 +211,26 @@ final class SessionTests: XCTestCase {
     func testMissingFileLoadsNil() {
         XCTAssertNil(Session.load(from: URL(fileURLWithPath: "/nonexistent/session.json")))
     }
+
+    func testAnUnreadableFileIsKeptBesideItBeforeItIsReplaced() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let url = directory.appendingPathComponent("session.json")
+        try Data("not json".utf8).write(to: url)
+        XCTAssertNil(Session.load(from: url))
+        XCTAssertEqual(try String(contentsOf: directory.appendingPathComponent("session.json.unreadable"), encoding: .utf8), "not json")
+
+        try Data("still not json".utf8).write(to: url)
+        XCTAssertNil(Session.load(from: url))
+        XCTAssertEqual(try String(contentsOf: directory.appendingPathComponent("session.json.unreadable"), encoding: .utf8), "still not json")
+    }
+
+    func testAMissingFileLeavesNoCopy() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        XCTAssertNil(Session.load(from: directory.appendingPathComponent("session.json")))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: directory.appendingPathComponent("session.json.unreadable").path))
+    }
 }
 
 final class WindowPlacementTests: XCTestCase {

@@ -348,6 +348,52 @@ final class CommandPaletteTests: XCTestCase {
         XCTAssertEqual(CommandPalette.filter(items, query: "tab 2").map(\.location), ["flow › Tab 2"])
     }
 
+    // MARK: Refreshing
+
+    func testAWorkspaceRowStaysAWorkspaceRow() {
+        let store = TestStore()
+        let leaf = FakeLeaf("vim")
+        store.addWorkspace(customName: "api").add(TestTab(leaf: leaf))
+        let rows = CommandPalette.workspaces(in: store)
+        let current = CommandPalette.items(in: store) + CommandPalette.workspaces(in: store)
+        XCTAssertEqual(rows[0].terminal, CommandPalette.items(in: store)[0].terminal, "the pane row shares the terminal")
+        XCTAssertEqual(CommandPalette.refreshed(rows, with: current).map(\.title), ["api"])
+        XCTAssertEqual(CommandPalette.refreshed(rows, with: current).map(\.subtitle), ["vim"])
+    }
+
+    func testEachModeIsRefreshedFromWhatItLists() {
+        let own = TestStore(), other = TestStore()
+        let vim = FakeLeaf("vim"), logs = FakeLeaf("logs")
+        own.addWorkspace(customName: "api").add(TestTab(leaf: vim))
+        other.addWorkspace(customName: "web").add(TestTab(leaf: logs))
+        let workspaces = CommandPalette.current(for: .workspaces, in: own, all: [own, other])
+        XCTAssertEqual(workspaces.map(\.title), ["api"])
+        XCTAssertEqual(workspaces.map(\.subtitle), ["vim"])
+        let agents = CommandPalette.current(for: .agents, in: own, all: [own, other]) { $0 == vim.id ? "claude" : nil }
+        XCTAssertEqual(agents.map(\.title), ["vim", "logs"], "every window's terminals, with or without an agent")
+        XCTAssertEqual(agents.map(\.agent), ["claude", nil])
+    }
+
+    /// What the old refresh did: replace each row by the tab or pane row
+    /// with the same terminal.
+    func testMatchingByTerminalTurnedAWorkspaceRowIntoAPaneRow() {
+        let store = TestStore()
+        store.addWorkspace(customName: "api").add(TestTab(leaf: FakeLeaf("vim")))
+        let rows = CommandPalette.workspaces(in: store)
+        let byTerminal = Dictionary(uniqueKeysWithValues: CommandPalette.items(in: store).map { ($0.terminal, $0) })
+        XCTAssertEqual(rows.compactMap { byTerminal[$0.terminal] }.map(\.title), ["vim"])
+        XCTAssertEqual(CommandPalette.refreshed(rows, with: CommandPalette.current(for: .workspaces, in: store, all: [store])).map(\.title), ["api"])
+    }
+
+    func testRefreshingKeepsOrderUpdatesAndDrops() {
+        var a = item("a"), b = item("b")
+        let c = item("c"), d = item("d")
+        let rows = [a, b, c]
+        a.title = "a2"
+        b.subtitle = "moved"
+        XCTAssertEqual(CommandPalette.refreshed(rows, with: [d, b, a]), [a, b])
+    }
+
     private func item(_ title: String, location: String = "") -> Item {
         let terminal = UUID()
         return Item(terminal: terminal, terminals: [terminal], title: title, subtitle: "", location: location)
@@ -409,11 +455,39 @@ final class CommandPaletteViewTests: XCTestCase {
 
         current[items[2].terminal] = nil
         current[items[1].terminal]?.location = "Tab 1"
-        palette.updateItems { current[$0.terminal] }
+        palette.updateItems(Array(current.values))
         XCTAssertEqual(palette.selectedTerminal, items[1].terminal, "still on its item")
 
         current[items[1].terminal] = nil
-        palette.updateItems { current[$0.terminal] }
+        palette.updateItems(Array(current.values))
         XCTAssertEqual(palette.selectedTerminal, items[0].terminal, "back on the terminal in view")
+    }
+
+    func testLettingGoOfCommandWithNothingSelectedEndsTheStep() throws {
+        let items = items(3)
+        let palette = CommandPaletteView(.workspaces, items: items, current: items[0].terminal, agentIndicator: { _ in nil })
+        var chosen: [CommandPalette.Item] = []
+        palette.onChoose = { chosen.append($0) }
+        palette.modifierFlags = { .command }
+        palette.selectNext()
+        try type("no such thing", in: palette)
+        palette.modifiersChanged(to: [])
+        try type("", in: palette)
+        palette.modifiersChanged(to: .shift)
+        XCTAssertEqual(chosen, [])
+    }
+
+    func testLettingGoOfCommandChoosesTheStep() {
+        let items = items(3)
+        let palette = CommandPaletteView(.workspaces, items: items, current: items[0].terminal, agentIndicator: { _ in nil })
+        var chosen: [CommandPalette.Item] = []
+        palette.onChoose = { chosen.append($0) }
+        palette.modifierFlags = { .command }
+        palette.selectNext()
+        palette.modifiersChanged(to: .command)
+        XCTAssertEqual(chosen, [])
+        palette.modifiersChanged(to: [])
+        palette.modifiersChanged(to: [])
+        XCTAssertEqual(chosen, [items[1]])
     }
 }

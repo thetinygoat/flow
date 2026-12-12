@@ -111,6 +111,8 @@ final class TerminalSurfaceView: NSView {
     private var searchBar: SearchBarView?
     private lazy var linkPreview = LinkPreviewView()
     private var searchDebounce: Timer?
+    /// Clipboard requests waiting for the user's answer.
+    private var pendingClipboardRequests: Set<UnsafeMutableRawPointer> = []
 
     override var acceptsFirstResponder: Bool { true }
 
@@ -200,7 +202,13 @@ final class TerminalSurfaceView: NSView {
         if let secureInputObserver { NotificationCenter.default.removeObserver(secureInputObserver) }
         searchDebounce?.invalidate()
         if passwordInput { SecureInput.shared.removeScoped(ObjectIdentifier(self)) }
-        if let surface { ghostty_surface_free(surface) }
+        if let surface {
+            // libghostty frees a request's state only when it is answered.
+            for state in pendingClipboardRequests {
+                ghostty_surface_deny_clipboard_request(surface, state)
+            }
+            ghostty_surface_free(surface)
+        }
     }
 
     static func from(userdata: UnsafeMutableRawPointer?) -> TerminalSurfaceView {
@@ -898,8 +906,10 @@ final class TerminalSurfaceView: NSView {
             case GHOSTTY_CLIPBOARD_REQUEST_OSC_52_WRITE, GHOSTTY_CLIPBOARD_REQUEST_KITTY_WRITE: .write
             default: .read
             }
+        if let state { pendingClipboardRequests.insert(state) }
         ClipboardConfirmation.ask(kind, contents: ClipboardContent.summary(contents), in: window) { [weak self] allowed in
-            guard let surface = self?.surface else { return }
+            guard let self, let surface = self.surface else { return }
+            if let state, self.pendingClipboardRequests.remove(state) == nil { return }
             if allowed {
                 ClipboardContent.complete(surface, state: state, contents: contents, available: available, confirmed: true)
             } else {
@@ -910,7 +920,8 @@ final class TerminalSurfaceView: NSView {
 
     func writeClipboard(_ location: ghostty_clipboard_e, content: UnsafePointer<ghostty_clipboard_content_s>?, count: Int, confirm: Bool) {
         guard let pasteboard = NSPasteboard.ghostty(location) else { return }
-        let items = ClipboardContent.copy(content, count: count).compactMap { item in
+        let contents = ClipboardContent.copy(content, count: count)
+        let items = contents.compactMap { item in
             NSPasteboard.PasteboardType(mimeType: item.mime).map { ($0, item.data) }
         }
         guard !items.isEmpty else { return }
@@ -922,8 +933,7 @@ final class TerminalSurfaceView: NSView {
             }
         }
         guard confirm else { return write() }
-        guard let text = items.first(where: { $0.0 == .string }).flatMap({ String(data: $0.1, encoding: .utf8) }) else { return }
-        ClipboardConfirmation.ask(.write, contents: text, in: window) { allowed in
+        ClipboardConfirmation.ask(.write, contents: ClipboardContent.summary(contents), in: window) { allowed in
             if allowed { write() }
         }
     }

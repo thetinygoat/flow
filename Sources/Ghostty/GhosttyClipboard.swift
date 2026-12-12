@@ -102,14 +102,14 @@ extension NSPasteboard {
             urls.isEmpty
             ? nil
             : urls
-                .map { $0.isFileURL ? Ghostty.shellEscape($0.path) : $0.absoluteString }
+                .map { $0.isFileURL ? DropText.escape($0.path) : $0.absoluteString }
                 .joined(separator: " ")
         if urls.contains(where: \.isFileURL) || PastedImage.types(in: self).isEmpty {
             return urlText ?? string(forType: .string)
         }
         // Empty text beside an image is no text, and pasting it would paste nothing.
         let text = string(forType: .string).flatMap { $0.isEmpty ? nil : $0 }
-        return text ?? PastedImage.save(from: self).map { Ghostty.shellEscape($0.path) } ?? urlText
+        return text ?? PastedImage.save(from: self).map { DropText.escape($0.path) } ?? urlText
     }
 
     /// Text is what a paste would type, so copied files and images read as

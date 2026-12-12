@@ -32,8 +32,7 @@ struct SourceRule {
             allowed: [
                 "Sources/AppDelegate.swift": 1,
                 "Sources/Ghostty/TerminalSurfaceView.swift": 1,
-                // One is the ⌘ release monitor; the other is a title-bar click monitor that never fires (plan 2.7).
-                "Sources/UI/CommandPaletteView.swift": 2,
+                "Sources/UI/CommandPaletteView.swift": 1,
                 "Sources/UI/SidebarViewController.swift": 1,
             ],
             violations: matches(#"add(Local|Global)MonitorForEvents"#)
@@ -47,18 +46,12 @@ struct SourceRule {
         SourceRule(
             name: "Process-wide state",
             folders: ["Sources", "Tools"],
-            allowed: [
-                "Sources/main.swift": 1,
-                // The umask around bind (plan 2.3).
-                "Sources/Agent/AgentSocketListener.swift": 2,
-            ],
+            allowed: ["Sources/main.swift": 1],
             violations: matches(#"(?:(?<![\w.])|(?<=\bDarwin\.)|(?<=\bGlibc\.))(umask|setenv|putenv|chdir)\("#)
         ),
         SourceRule(
             name: "Reads that raise",
             folders: ["Sources"],
-            // Reading git's output (plan 2.4).
-            allowed: ["Sources/Workspace/GitStatus.swift": 2],
             violations: matches(#"readDataToEndOfFile\(|readData\(ofLength:"#)
         ),
         SourceRule(

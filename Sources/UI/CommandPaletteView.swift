@@ -5,13 +5,11 @@ import AppKit
 /// Escape or a click outside cancels. As in VS Code, pressing the palette's
 /// shortcut again or an arrow while holding ⌘ steps through the list and
 /// letting go of ⌘ chooses the item, so a quick ⌘P P goes back to the previous
-/// workspace, ⇧⌘P P to the previous place and ⌘I I to the agent that has
-/// waited longest.
+/// workspace and ⌘I I to the agent that has waited longest.
 final class CommandPaletteView: NSView, NSTextFieldDelegate, NSTableViewDataSource, NSTableViewDelegate {
     let mode: CommandPalette.Mode
     /// The terminal in view, which the palette starts on so that stepping once
-    /// goes to the previous workspace or place, or the agent that has waited
-    /// longest.
+    /// goes to the previous workspace, or the agent that has waited longest.
     private let current: UUID?
     /// The terminal the palette was opened from. Its menu commands, such as
     /// Find or a font size change, stay enabled while the palette has the
@@ -32,10 +30,12 @@ final class CommandPaletteView: NSView, NSTextFieldDelegate, NSTableViewDataSour
     private var items: [CommandPalette.Item]
     private let agentIndicator: @MainActor ([UUID]) -> AgentIndicator?
     private var shown: [CommandPalette.Item] = []
-    private(set) var selectedTerminal: UUID?
+    private(set) var selectedID: UUID?
+    var selectedTerminal: UUID? { shown.first { $0.id == selectedID }?.terminal }
     private var isUpdating = false
     private var commandReleaseMonitor: Any?
-    private var titleBarClickMonitor: Any?
+    /// The keyboard's modifiers now, which a test sets.
+    var modifierFlags: () -> NSEvent.ModifierFlags = { NSEvent.modifierFlags }
 
     private let field = PaletteField()
     private let divider = PaletteDivider()
@@ -151,7 +151,6 @@ final class CommandPaletteView: NSView, NSTextFieldDelegate, NSTableViewDataSour
 
     deinit {
         commandReleaseMonitor.map(NSEvent.removeMonitor)
-        titleBarClickMonitor.map(NSEvent.removeMonitor)
     }
 
     required init?(coder: NSCoder) {
@@ -170,15 +169,15 @@ final class CommandPaletteView: NSView, NSTextFieldDelegate, NSTableViewDataSour
         onCancel?()
     }
 
-    /// For changes in another window, which the agents palette lists too:
-    /// `current` gives each item as it is now, or nil once its terminal has
-    /// closed. The list keeps its order, and the selection stays on its item
-    /// unless that one closed.
-    func updateItems(_ current: (CommandPalette.Item) -> CommandPalette.Item?) {
-        let updated = items.compactMap(current)
+    /// For changes after the palette opened, such as a rename ending or a
+    /// terminal closing in another window: `current` is what the palette's
+    /// mode would list now. The list keeps its order, and the selection stays
+    /// on its item unless that one closed.
+    func updateItems(_ current: [CommandPalette.Item]) {
+        let updated = CommandPalette.refreshed(items, with: current)
         guard updated != items else { return }
         items = updated
-        update(keeping: selectedTerminal)
+        update(keeping: selectedID)
     }
 
     /// Agents change state far more often than the list changes, so only the
@@ -197,37 +196,27 @@ final class CommandPaletteView: NSView, NSTextFieldDelegate, NSTableViewDataSour
         guard !shown.isEmpty else { return }
         let from = tableView.selectedRow == -1 ? (offset > 0 ? -1 : 0) : tableView.selectedRow
         select(((from + offset) % shown.count + shown.count) % shown.count)
-        guard NSEvent.modifierFlags.contains(.command), commandReleaseMonitor == nil else { return }
+        guard modifierFlags().contains(.command), commandReleaseMonitor == nil else { return }
         commandReleaseMonitor = NSEvent.addLocalMonitorForEvents(matching: .flagsChanged) { [weak self] event in
-            if let self, !event.modifierFlags.contains(.command) {
-                choose(tableView.selectedRow)
-            }
+            self?.modifiersChanged(to: event.modifierFlags)
             return event
         }
     }
 
-    /// The palette covers the window's content but not its title bar, whose
-    /// buttons act on the tab in view, so a click there cancels first and the
-    /// button then acts on where the palette was opened.
-    override func viewDidMoveToWindow() {
-        super.viewDidMoveToWindow()
-        guard window != nil, titleBarClickMonitor == nil else { return }
-        titleBarClickMonitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown]) { [weak self] event in
-            if let self, event.window === window, !bounds.contains(convert(event.locationInWindow, from: nil)) {
-                cancel()
-            }
-            return event
-        }
+    /// The first release of ⌘ ends the step, chosen or not: a monitor left
+    /// behind would choose whatever is selected at the next modifier change.
+    func modifiersChanged(to flags: NSEvent.ModifierFlags) {
+        guard let monitor = commandReleaseMonitor, !flags.contains(.command) else { return }
+        NSEvent.removeMonitor(monitor)
+        commandReleaseMonitor = nil
+        choose(tableView.selectedRow)
     }
 
     override func viewWillMove(toWindow newWindow: NSWindow?) {
         super.viewWillMove(toWindow: newWindow)
-        guard newWindow == nil else { return }
-        for monitor in [commandReleaseMonitor, titleBarClickMonitor].compactMap({ $0 }) {
-            NSEvent.removeMonitor(monitor)
-        }
+        guard newWindow == nil, let monitor = commandReleaseMonitor else { return }
+        NSEvent.removeMonitor(monitor)
         commandReleaseMonitor = nil
-        titleBarClickMonitor = nil
     }
 
     override func supplementalTarget(forAction action: Selector, sender: Any?) -> Any? {
@@ -248,9 +237,9 @@ final class CommandPaletteView: NSView, NSTextFieldDelegate, NSTableViewDataSour
         cancel()
     }
 
-    /// The terminal to keep stays selected while it is shown. Otherwise a
+    /// The item to keep stays selected while it is shown. Otherwise a
     /// search selects its best match, and no search the terminal in view.
-    private func update(keeping terminal: UUID? = nil) {
+    private func update(keeping id: UUID? = nil) {
         isUpdating = true
         shown = CommandPalette.filter(items, query: field.stringValue)
         tableView.reloadData()
@@ -258,7 +247,7 @@ final class CommandPaletteView: NSView, NSTextFieldDelegate, NSTableViewDataSour
         message.stringValue = items.isEmpty ? mode.emptyMessage : "No matches"
         tableHeight.constant = Self.rowHeight * CGFloat(min(max(shown.count, 1), Self.visibleRows))
         let isSearching = !field.stringValue.trimmingCharacters(in: .whitespaces).isEmpty
-        if let row = row(of: terminal) ?? (isSearching ? shown.indices.first : row(of: current)) {
+        if let row = shown.firstIndex(where: { $0.id == id }) ?? (isSearching ? shown.indices.first : row(of: current)) {
             select(row)
         } else {
             tableView.deselectAll(nil)
@@ -268,7 +257,7 @@ final class CommandPaletteView: NSView, NSTextFieldDelegate, NSTableViewDataSour
     }
 
     private func noteSelection() {
-        selectedTerminal = shown.indices.contains(tableView.selectedRow) ? shown[tableView.selectedRow].terminal : nil
+        selectedID = shown.indices.contains(tableView.selectedRow) ? shown[tableView.selectedRow].id : nil
     }
 
     private func row(of terminal: UUID?) -> Int? {

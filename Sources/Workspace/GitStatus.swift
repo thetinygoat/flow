@@ -222,9 +222,10 @@ final class GitStatusMonitor {
                 self.finishedChecks += 1
                 guard self.isCurrent(state) else { return }
                 state.nextCheck = Date() + Self.delay(after: duration)
-                let changed = state.isDirty != status?.isDirty || state.gitBranch != status?.branch
-                state.isDirty = status?.isDirty
-                state.gitBranch = status?.branch
+                let known = Self.merge(Known(isDirty: state.isDirty, gitBranch: state.gitBranch), status)
+                let changed = known != Known(isDirty: state.isDirty, gitBranch: state.gitBranch)
+                state.isDirty = known.isDirty
+                state.gitBranch = known.gitBranch
                 if changed { self.onUpdate?() }
                 if state.needsCheck {
                     state.needsCheck = false
@@ -232,6 +233,18 @@ final class GitStatusMonitor {
                 }
             }
         }
+    }
+
+    struct Known: Equatable {
+        var isDirty: Bool?
+        var gitBranch: String?
+    }
+
+    /// A check that failed, timed out or could not run says nothing about the
+    /// tree, so it keeps what was known instead of showing a dirty tree as clean.
+    static func merge(_ known: Known, _ result: GitStatus?) -> Known {
+        guard let result else { return known }
+        return Known(isDirty: result.isDirty, gitBranch: result.branch)
     }
 
     /// How long to wait before the next check. A typical repository answers
@@ -286,10 +299,15 @@ final class GitStatusMonitor {
     /// `/usr/bin/git` is only a stub until the command-line tools are
     /// installed, and running it asks the user to install them. It is used
     /// only when the selected developer directory has git, otherwise
-    /// Homebrew's git; with neither, only the branch is shown.
-    static let executable: String? = findGit(
-        developerDirectory: output(of: "/usr/bin/xcode-select", ["-p"])?.trimmingCharacters(in: .whitespacesAndNewlines),
-        isExecutable: FileManager.default.isExecutableFile(atPath:))
+    /// Homebrew's git; with neither, only the branch is shown, and git is
+    /// looked for again a minute later, in case it was installed since.
+    private static let gitLookup = ExecutableLookup(interval: 60) {
+        findGit(
+            developerDirectory: output(of: "/usr/bin/xcode-select", ["-p"])?.trimmingCharacters(in: .whitespacesAndNewlines),
+            isExecutable: FileManager.default.isExecutableFile(atPath:))
+    }
+
+    static var executable: String? { gitLookup.path }
 
     static func findGit(developerDirectory: String?, isExecutable: (String) -> Bool) -> String? {
         if let developerDirectory, isExecutable(developerDirectory + "/usr/bin/git") {
@@ -309,9 +327,13 @@ final class GitStatusMonitor {
     }
 
     /// Standard output of a successful run, or nil. A run that outlasts the
-    /// timeout is stopped and counts as failed.
-    private static func output(of executable: String, _ arguments: [String], environment: [String: String]? = nil, consume: ((Data) -> Void)? = nil) -> String?
-    {
+    /// timeout is sent SIGTERM, then SIGKILL half a second later, and counts
+    /// as failed. Reading stops then too, even when something the run started
+    /// in the background still holds its output open.
+    static func output(
+        of executable: String, _ arguments: [String], environment: [String: String]? = nil, timeout: TimeInterval = timeout,
+        consume: ((Data) -> Void)? = nil
+    ) -> String? {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: executable)
         process.arguments = arguments
@@ -327,23 +349,90 @@ final class GitStatusMonitor {
         } catch {
             return nil
         }
-        let deadline = DispatchWorkItem { process.terminate() }
-        DispatchQueue.global().asyncAfter(deadline: .now() + timeout, execute: deadline)
-        let data: Data
-        if let consume {
-            while true {
-                let chunk = output.fileHandleForReading.readData(ofLength: 64 * 1024)
-                guard !chunk.isEmpty else { break }
-                consume(chunk)
+        let reader = output.fileHandleForReading
+        defer { try? reader.close() }
+        let deadline = Date() + timeout
+        var data = Data()
+        var timedOut = false
+        var failed = false
+        var buffer = [UInt8](repeating: 0, count: 64 * 1024)
+        reading: while true {
+            let wait = (timedOut ? deadline + killDelay : deadline).timeIntervalSinceNow
+            if wait <= 0 {
+                if timedOut { break reading }
+                timedOut = true
+                stop(process, signal: SIGTERM)
+                continue
             }
-            data = Data()
-        } else {
-            data = output.fileHandleForReading.readDataToEndOfFile()
+            var poll = pollfd(fd: reader.fileDescriptor, events: Int16(POLLIN), revents: 0)
+            switch Darwin.poll(&poll, 1, Int32(min(wait * 1000 + 1, 60_000))) {
+            case 0: continue
+            case ..<0:
+                if errno == EINTR { continue }
+                failed = true
+                break reading
+            default: break
+            }
+            let count = Darwin.read(reader.fileDescriptor, &buffer, buffer.count)
+            if count < 0 {
+                if errno == EINTR || errno == EAGAIN { continue }
+                failed = true
+                break reading
+            }
+            if count == 0 { break reading }
+            let chunk = Data(buffer[..<count])
+            if let consume { consume(chunk) } else { data.append(chunk) }
         }
-        exited.wait()
-        deadline.cancel()
-        guard process.terminationReason == .exit, process.terminationStatus == 0 else { return nil }
+        if timedOut {
+            if exited.wait(timeout: .now() + max(0, (deadline + killDelay).timeIntervalSinceNow)) == .timedOut {
+                stop(process, signal: SIGKILL)
+                exited.wait()
+            }
+        } else if exited.wait(timeout: .now() + max(0, deadline.timeIntervalSinceNow)) == .timedOut {
+            timedOut = true
+            stop(process, signal: SIGTERM)
+            if exited.wait(timeout: .now() + killDelay) == .timedOut {
+                stop(process, signal: SIGKILL)
+                exited.wait()
+            }
+        }
+        guard !timedOut, !failed, process.terminationReason == .exit, process.terminationStatus == 0 else { return nil }
         return String(data: data, encoding: .utf8)
+    }
+
+    private static let killDelay: TimeInterval = 0.5
+
+    private static func stop(_ process: Process, signal: Int32) {
+        guard process.isRunning else { return }
+        kill(process.processIdentifier, signal)
+    }
+}
+
+/// Finds an executable that may appear while Flow runs: an answer is kept,
+/// and a miss is tried again once `interval` has passed.
+final class ExecutableLookup {
+    private let interval: TimeInterval
+    private let now: () -> Date
+    private let resolve: () -> String?
+    private let lock = NSLock()
+    private var found: String?
+    private var lastTry: Date?
+
+    init(interval: TimeInterval, now: @escaping () -> Date = Date.init, resolve: @escaping () -> String?) {
+        self.interval = interval
+        self.now = now
+        self.resolve = resolve
+    }
+
+    var path: String? {
+        lock.withLock {
+            if let found { return found }
+            let time = now()
+            if let lastTry, time.timeIntervalSince(lastTry) < interval { return nil }
+            lastTry = time
+            found = resolve()
+            return found
+        }
     }
 }
 

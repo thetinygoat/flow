@@ -69,17 +69,6 @@ enum Ghostty {
         value |= Int32(momentum.rawValue) << 1
         return value
     }
-
-    private static let shellEscapeCharacters = "\\ ()[]{}<>\"'`!#$&;|*?\t"
-
-    /// Backslash-escapes shell-sensitive characters so a path can be typed into a live prompt.
-    static func shellEscape(_ str: String) -> String {
-        var result = str
-        for char in shellEscapeCharacters {
-            result = result.replacingOccurrences(of: String(char), with: "\\\(char)")
-        }
-        return result
-    }
 }
 
 extension NSEvent {

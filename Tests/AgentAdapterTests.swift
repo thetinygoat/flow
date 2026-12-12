@@ -76,6 +76,18 @@ final class ClaudeCodeTests: XCTestCase {
             cwd: "/Users/me/project", at: now, detail: detail)
     }
 
+    func testAnExplicitNullAgentIDIsTheMainAgent() throws {
+        func stop(_ agentID: String?) -> String {
+            let id = agentID.map { #","agent_id":"\#($0)""# } ?? ""
+            return #"{"session_id":"62dfedaf-72b8-418a-a11c-30c406412c34","cwd":"/Users/me/project","hook_event_name":"Stop""# + id
+                + #","last_assistant_message":"done"}"#
+        }
+        let explicitNull = stop(nil).replacingOccurrences(of: #""Stop""#, with: #""Stop","agent_id":null"#)
+        XCTAssertEqual(try translate(explicitNull), expected(.turnEnded, "done"))
+        XCTAssertNil(try translate(stop("sub1")))
+        XCTAssertEqual(try translate(stop(nil)), expected(.turnEnded, "done"))
+    }
+
     func testTranslatesTheSessionLifecycle() throws {
         XCTAssertEqual(try translate(ClaudeHookFixtures.sessionStart), expected(.sessionStarted))
         XCTAssertEqual(try translate(ClaudeHookFixtures.userPromptSubmit), expected(.turnStarted))
@@ -241,6 +253,18 @@ final class CodexTests: XCTestCase {
         AgentEvent(
             agent: "codex", kind: kind, sessionID: session, surfaceID: surface, workspaceID: workspace,
             cwd: "/Users/me/project", at: now, detail: detail)
+    }
+
+    func testAnExplicitNullAgentIDIsTheMainAgent() throws {
+        func stop(_ agentID: String?) -> String {
+            let id = agentID.map { #","agent_id":"\#($0)""# } ?? ""
+            return #"{"session_id":"01a0e974-84c5-74f1-bbf6-676b95c1bea9","cwd":"/Users/me/project","hook_event_name":"Stop""# + id
+                + #","last_assistant_message":"done"}"#
+        }
+        let explicitNull = stop(nil).replacingOccurrences(of: #""Stop""#, with: #""Stop","agent_id":null"#)
+        XCTAssertEqual(try translate(explicitNull), expected(.turnEnded, "done"))
+        XCTAssertNil(try translate(stop("sub1")))
+        XCTAssertEqual(try translate(stop(nil)), expected(.turnEnded, "done"))
     }
 
     func testTranslatesTheSessionLifecycle() throws {
@@ -469,6 +493,18 @@ final class AgentLauncherTests: XCTestCase {
         XCTAssertEqual(AgentLauncher.resolve("claude", path: path("shims", "bin")), shims + "/claude")
         XCTAssertNil(AgentLauncher.resolve("claude", path: path("shims"), excluding: shims))
         XCTAssertNil(AgentLauncher.resolve("claude", path: nil))
+    }
+
+    func testSkipsTheShimDirectoryReachedThroughASymlink() throws {
+        try makeExecutable("shims", "claude")
+        let real = try makeExecutable("bin", "claude")
+        try FileManager.default.createSymbolicLink(
+            atPath: root.appendingPathComponent("alias").path, withDestinationPath: root.appendingPathComponent("shims").path)
+        let shims = root.appendingPathComponent("shims").path
+
+        XCTAssertEqual(AgentLauncher.resolve("claude", path: path("alias", "bin"), excluding: shims), real)
+        XCTAssertNil(AgentLauncher.resolve("claude", path: path("alias"), excluding: shims))
+        XCTAssertEqual(AgentLauncher.resolve("claude", path: path("shims", "bin"), excluding: root.appendingPathComponent("alias").path), real)
     }
 
     func testRewritesArgumentsAndDropsTheShimVariable() throws {

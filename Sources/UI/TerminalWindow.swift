@@ -374,9 +374,13 @@ extension TerminalWindow: SidebarViewControllerDelegate, TerminalAreaViewControl
         controller.terminalArea.focusSelectedSurface()
     }
 
-    func sidebar(_ sidebar: SidebarViewController, didFinishRenaming workspace: Workspace, to name: String?) {
-        if let name { workspace.customName = name }
-        store.notifyChanged()
+    func sidebar(_ sidebar: SidebarViewController, didFinishRenaming workspace: Workspace, with outcome: RenameOutcome) {
+        switch outcome {
+        case .renamed(let name): workspace.customName = name
+        case .cleared: workspace.customName = nil
+        case .cancelled: break
+        }
+        if outcome != .cancelled { store.notifyChanged() }
         // Return ends the rename while AppKit is still closing the field, and
         // it then hands focus to the window, so the terminal takes it after.
         DispatchQueue.main.async { [weak self] in

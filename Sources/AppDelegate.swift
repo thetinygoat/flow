@@ -382,7 +382,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         keyWindow.map { showPalette(.agents, in: $0) }
     }
 
-    /// The workspaces and places are the window's own. The agents are every window's, since
+    /// The workspaces are the window's own. The agents are every window's, since
     /// one waiting in another window is as much the user's to answer.
     private func showPalette(_ mode: CommandPalette.Mode, in window: TerminalWindow) {
         window.showCommandPalette(mode, items: paletteItems(mode, in: window)) { [weak self] item in
@@ -391,17 +391,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
-    /// A window changing its own terminals cancels its palette first, but
-    /// the agents palette lists every window's, whose tabs and panes can
-    /// close or move meanwhile. Only the changed window's items are made
-    /// again.
-    private func updatePaletteItems(after window: TerminalWindow) {
-        let palettes = windows.compactMap(\.controller.commandPalette)
-        guard !palettes.isEmpty else { return }
-        let changed = windows.contains { $0 === window } ? paletteItems(in: window) : []
-        let current = Dictionary(uniqueKeysWithValues: changed.map { ($0.terminal, $0) })
-        for palette in palettes {
-            palette.updateItems { item in current[item.terminal] ?? (surface(withID: item.terminal) == nil ? nil : item) }
+    /// A palette can be open while its window's workspaces change, such as
+    /// when a rename ends, and the agents palette lists every window's
+    /// terminals, which can close or move meanwhile. Each palette is
+    /// refreshed from what its own mode lists.
+    private func updatePaletteItems() {
+        for window in windows {
+            guard let palette = window.controller.commandPalette else { continue }
+            palette.updateItems(
+                CommandPalette.current(for: palette.mode, in: window.store, all: windows.map(\.store), agent: runningAgent(in:)))
         }
     }
 
@@ -419,9 +417,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func paletteItems(in window: TerminalWindow) -> [CommandPalette.Item] {
-        CommandPalette.items(in: window.store) { terminal in
-            MainActor.assumeIsolated { agentSessions.runningAgent(in: terminal) }
-        }
+        CommandPalette.items(in: window.store, agent: runningAgent(in:))
+    }
+
+    private func runningAgent(in terminal: UUID) -> String? {
+        MainActor.assumeIsolated { agentSessions.runningAgent(in: terminal) }
     }
 
     private func makeSurface(id: UUID, workingDirectory: String?, workspace: UUID, startImmediately: Bool) -> TerminalSurfaceView {
@@ -459,8 +459,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// Sessions of terminals that have closed would otherwise linger, and
     /// their ids are never reused.
-    private func forgetClosedTerminals(after window: TerminalWindow) {
-        updatePaletteItems(after: window)
+    private func forgetClosedTerminals() {
+        updatePaletteItems()
         MainActor.assumeIsolated {
             for id in agentSessions.sessions.keys where surface(withID: id) == nil {
                 agentSessions.remove(id)
@@ -767,7 +767,7 @@ extension AppDelegate: TerminalWindowDelegate, TerminalSurfaceViewDelegate {
     }
 
     func terminalWindowDidChange(_ window: TerminalWindow) {
-        forgetClosedTerminals(after: window)
+        forgetClosedTerminals()
         scheduleSave()
     }
 
@@ -777,7 +777,7 @@ extension AppDelegate: TerminalWindowDelegate, TerminalSurfaceViewDelegate {
             let snapshot = window.snapshot()
             closedLastWindow = snapshot.workspaces.isEmpty ? nil : snapshot
         }
-        forgetClosedTerminals(after: window)
+        forgetClosedTerminals()
         scheduleSave()
     }
 

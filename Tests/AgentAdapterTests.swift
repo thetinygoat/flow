@@ -77,12 +77,15 @@ final class ClaudeCodeTests: XCTestCase {
     }
 
     func testAnExplicitNullAgentIDIsTheMainAgent() throws {
-        let stop = #"{"session_id":"62dfedaf-72b8-418a-a11c-30c406412c34","cwd":"/Users/me/project","hook_event_name":"Stop","agent_id":null,"last_assistant_message":"done"}"#
-        XCTAssertEqual(try translate(stop), expected(.turnEnded, "done"))
-        let subagent = #"{"session_id":"62dfedaf-72b8-418a-a11c-30c406412c34","cwd":"/Users/me/project","hook_event_name":"Stop","agent_id":"sub1","last_assistant_message":"done"}"#
-        XCTAssertNil(try translate(subagent))
-        let missing = #"{"session_id":"62dfedaf-72b8-418a-a11c-30c406412c34","cwd":"/Users/me/project","hook_event_name":"Stop","last_assistant_message":"done"}"#
-        XCTAssertEqual(try translate(missing), expected(.turnEnded, "done"))
+        func stop(_ agentID: String?) -> String {
+            let id = agentID.map { #","agent_id":"\#($0)""# } ?? ""
+            return #"{"session_id":"62dfedaf-72b8-418a-a11c-30c406412c34","cwd":"/Users/me/project","hook_event_name":"Stop""# + id
+                + #","last_assistant_message":"done"}"#
+        }
+        let explicitNull = stop(nil).replacingOccurrences(of: #""Stop""#, with: #""Stop","agent_id":null"#)
+        XCTAssertEqual(try translate(explicitNull), expected(.turnEnded, "done"))
+        XCTAssertNil(try translate(stop("sub1")))
+        XCTAssertEqual(try translate(stop(nil)), expected(.turnEnded, "done"))
     }
 
     func testTranslatesTheSessionLifecycle() throws {
@@ -253,12 +256,15 @@ final class CodexTests: XCTestCase {
     }
 
     func testAnExplicitNullAgentIDIsTheMainAgent() throws {
-        let stop = #"{"session_id":"01a0e974-84c5-74f1-bbf6-676b95c1bea9","cwd":"/Users/me/project","hook_event_name":"Stop","agent_id":null,"last_assistant_message":"done"}"#
-        XCTAssertEqual(try translate(stop), expected(.turnEnded, "done"))
-        let subagent = #"{"session_id":"01a0e974-84c5-74f1-bbf6-676b95c1bea9","cwd":"/Users/me/project","hook_event_name":"Stop","agent_id":"sub1","last_assistant_message":"done"}"#
-        XCTAssertNil(try translate(subagent))
-        let missing = #"{"session_id":"01a0e974-84c5-74f1-bbf6-676b95c1bea9","cwd":"/Users/me/project","hook_event_name":"Stop","last_assistant_message":"done"}"#
-        XCTAssertEqual(try translate(missing), expected(.turnEnded, "done"))
+        func stop(_ agentID: String?) -> String {
+            let id = agentID.map { #","agent_id":"\#($0)""# } ?? ""
+            return #"{"session_id":"01a0e974-84c5-74f1-bbf6-676b95c1bea9","cwd":"/Users/me/project","hook_event_name":"Stop""# + id
+                + #","last_assistant_message":"done"}"#
+        }
+        let explicitNull = stop(nil).replacingOccurrences(of: #""Stop""#, with: #""Stop","agent_id":null"#)
+        XCTAssertEqual(try translate(explicitNull), expected(.turnEnded, "done"))
+        XCTAssertNil(try translate(stop("sub1")))
+        XCTAssertEqual(try translate(stop(nil)), expected(.turnEnded, "done"))
     }
 
     func testTranslatesTheSessionLifecycle() throws {
@@ -492,7 +498,8 @@ final class AgentLauncherTests: XCTestCase {
     func testSkipsTheShimDirectoryReachedThroughASymlink() throws {
         try makeExecutable("shims", "claude")
         let real = try makeExecutable("bin", "claude")
-        try FileManager.default.createSymbolicLink(atPath: root.appendingPathComponent("alias").path, withDestinationPath: root.appendingPathComponent("shims").path)
+        try FileManager.default.createSymbolicLink(
+            atPath: root.appendingPathComponent("alias").path, withDestinationPath: root.appendingPathComponent("shims").path)
         let shims = root.appendingPathComponent("shims").path
 
         XCTAssertEqual(AgentLauncher.resolve("claude", path: path("alias", "bin"), excluding: shims), real)

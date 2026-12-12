@@ -324,6 +324,45 @@ final class GitStatusTests: XCTestCase {
         XCTAssertNotNil(GitStatusMonitor.executable)
     }
 
+    func testAChildThatIgnoresTerminateIsKilled() {
+        let started = Date()
+        XCTAssertNil(GitStatusMonitor.output(of: "/bin/sh", ["-c", "trap '' TERM; sleep 30"], timeout: 0.3))
+        XCTAssertLessThan(Date().timeIntervalSince(started), 2)
+    }
+
+    func testAGrandchildHoldingThePipeDoesNotHoldTheRead() {
+        let started = Date()
+        _ = GitStatusMonitor.output(of: "/bin/sh", ["-c", "sleep 30 & echo hi"], timeout: 0.3)
+        XCTAssertLessThan(Date().timeIntervalSince(started), 2)
+    }
+
+    func testAFastRunStillReturnsItsOutput() {
+        XCTAssertEqual(GitStatusMonitor.output(of: "/bin/sh", ["-c", "echo hi"], timeout: 2), "hi\n")
+        XCTAssertNil(GitStatusMonitor.output(of: "/bin/sh", ["-c", "echo hi; exit 3"], timeout: 2))
+    }
+
+    func testAFailedCheckKeepsWhatWasKnown() {
+        let dirty = GitStatusMonitor.Known(isDirty: true, gitBranch: "main")
+        XCTAssertEqual(GitStatusMonitor.merge(dirty, nil), dirty)
+        XCTAssertEqual(
+            GitStatusMonitor.merge(dirty, GitStatus(branch: "main", isDirty: false)), GitStatusMonitor.Known(isDirty: false, gitBranch: "main"))
+        XCTAssertEqual(GitStatusMonitor.merge(GitStatusMonitor.Known(), nil), GitStatusMonitor.Known())
+    }
+
+    func testGitIsLookedForAgainAfterAWhile() {
+        var now = Date(timeIntervalSince1970: 0)
+        var answers: [String?] = [nil, "/usr/bin/git"]
+        let lookup = ExecutableLookup(interval: 60, now: { now }) { answers.removeFirst() }
+        XCTAssertNil(lookup.path)
+        now += 30
+        XCTAssertNil(lookup.path, "looked again too soon")
+        XCTAssertEqual(answers.count, 1)
+        now += 31
+        XCTAssertEqual(lookup.path, "/usr/bin/git")
+        XCTAssertEqual(lookup.path, "/usr/bin/git")
+        XCTAssertEqual(answers.count, 0)
+    }
+
     func testNotARepository() throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)

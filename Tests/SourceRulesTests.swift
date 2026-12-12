@@ -53,8 +53,6 @@ struct SourceRule {
         SourceRule(
             name: "Reads that raise",
             folders: ["Sources"],
-            // Reading git's output (plan 2.4).
-            allowed: ["Sources/Workspace/GitStatus.swift": 2],
             violations: matches(#"readDataToEndOfFile\(|readData\(ofLength:"#)
         ),
         SourceRule(

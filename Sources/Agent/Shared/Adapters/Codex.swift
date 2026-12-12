@@ -93,30 +93,9 @@ enum Codex {
     }
 
     static func translate(_ payload: HookPayload) -> AgentEvent? {
-        // A subagent's hooks carry its parent's session id, and would make the
-        // parent's state flap while it waits on them.
-        guard !payload.has("agent_id"), let name = payload.string("hook_event_name") else { return nil }
-        let event = { (kind: AgentEvent.Kind, detail: String?) in
-            payload.event(kind, sessionID: payload.string("session_id") ?? "", cwd: payload.string("cwd") ?? "", detail: detail)
-        }
-        switch name {
-        case "SessionStart":
-            return event(.sessionStarted, nil)
-        case "UserPromptSubmit":
-            return event(.turnStarted, nil)
-        case "PreToolUse", "PostToolUse":
-            return event(.working, payload.string("tool_name"))
-        case "PermissionRequest":
-            return nil
-        case "Stop":
-            return event(.turnEnded, payload.summary("last_assistant_message"))
-        // Codex sends no Stop for a turn the user cancels.
-        case "Interrupt":
-            return event(.turnEnded, nil)
-        case "SessionEnd":
-            return event(.sessionEnded, nil)
-        default:
-            return nil
+        payload.translateHook { name in
+            // Codex sends no Stop for a turn the user cancels.
+            name == "Interrupt" ? .event(.turnEnded, nil) : .shared
         }
     }
 

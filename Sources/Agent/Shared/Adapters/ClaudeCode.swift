@@ -75,35 +75,21 @@ enum ClaudeCode {
     }
 
     static func translate(_ payload: HookPayload) -> AgentEvent? {
-        // A subagent's hooks carry its parent's session id, and would make the
-        // parent's state flap while it waits on them.
-        guard !payload.has("agent_id"), let name = payload.string("hook_event_name") else { return nil }
-        let tool = payload.string("tool_name")
-        let event = { (kind: AgentEvent.Kind, detail: String?) in
-            payload.event(kind, sessionID: payload.string("session_id") ?? "", cwd: payload.string("cwd") ?? "", detail: detail)
-        }
-        switch name {
-        case "SessionStart":
-            return event(.sessionStarted, nil)
-        case "UserPromptSubmit":
-            return event(.turnStarted, nil)
-        case "PostToolUse" where tool == "PushNotification":
-            return event(.attention, payload.object("tool_input")?["message"] as? String)
-        case "PreToolUse", "PostToolUse":
-            return event(.working, tool)
-        case "Notification":
-            guard let type = payload.string("notification_type"), needsInputTypes.contains(type) else { return nil }
-            return event(.needsInput, type)
-        case "Stop":
-            return event(.turnEnded, payload.summary("last_assistant_message"))
-        case "StopFailure":
-            // `error` is only the kind of failure, such as rate_limit; the
-            // message says what happened in words.
-            return event(.turnEnded, payload.summary("last_assistant_message") ?? payload.summary("error_details") ?? payload.summary("error"))
-        case "SessionEnd":
-            return event(.sessionEnded, nil)
-        default:
-            return nil
+        payload.translateHook { name in
+            switch name {
+            case "PostToolUse" where payload.string("tool_name") == "PushNotification":
+                return .event(.attention, payload.object("tool_input")?["message"] as? String)
+            case "Notification":
+                guard let type = payload.string("notification_type"), needsInputTypes.contains(type) else { return .ignore }
+                return .event(.needsInput, type)
+            case "StopFailure":
+                // `error` is only the kind of failure, such as rate_limit; the
+                // message says what happened in words.
+                return .event(
+                    .turnEnded, payload.summary("last_assistant_message") ?? payload.summary("error_details") ?? payload.summary("error"))
+            default:
+                return .shared
+            }
         }
     }
 }

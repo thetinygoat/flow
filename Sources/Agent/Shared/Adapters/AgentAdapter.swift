@@ -95,6 +95,40 @@ struct HookPayload {
     func event(_ kind: AgentEvent.Kind, sessionID: String, cwd: String, detail: String? = nil) -> AgentEvent {
         AgentEvent(agent: agent, kind: kind, sessionID: sessionID, surfaceID: surfaceID, workspaceID: workspaceID, cwd: cwd, at: at, detail: detail)
     }
+
+    /// What an agent makes of one of its hooks.
+    enum HookMapping {
+        case event(AgentEvent.Kind, String?)
+        case ignore
+        /// Named and meant as Claude Code and Codex both name and mean it.
+        case shared
+    }
+
+    /// Claude Code's and Codex's hooks: the same event names and fields,
+    /// with each agent's own events in `own`, which sees every event first.
+    func translateHook(_ own: (_ name: String) -> HookMapping) -> AgentEvent? {
+        // A subagent's hooks carry its parent's session id, and would make the
+        // parent's state flap while it waits on them.
+        guard !has("agent_id"), let name = string("hook_event_name") else { return nil }
+        let mapped: (kind: AgentEvent.Kind, detail: String?)?
+        switch own(name) {
+        case .event(let kind, let detail): mapped = (kind, detail)
+        case .ignore: return nil
+        case .shared: mapped = sharedHook(name)
+        }
+        return mapped.map { event($0.kind, sessionID: string("session_id") ?? "", cwd: string("cwd") ?? "", detail: $0.detail) }
+    }
+
+    private func sharedHook(_ name: String) -> (kind: AgentEvent.Kind, detail: String?)? {
+        switch name {
+        case "SessionStart": (.sessionStarted, nil)
+        case "UserPromptSubmit": (.turnStarted, nil)
+        case "PreToolUse", "PostToolUse": (.working, string("tool_name"))
+        case "Stop": (.turnEnded, summary("last_assistant_message"))
+        case "SessionEnd": (.sessionEnded, nil)
+        default: nil
+        }
+    }
 }
 
 extension String {

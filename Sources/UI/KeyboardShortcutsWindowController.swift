@@ -123,6 +123,9 @@ final class KeyboardShortcutsWindowController: NSWindowController {
             grid.row(at: row).yPlacement = .center
         }
         grid.widthAnchor.constraint(equalToConstant: width).isActive = true
+        // A grid takes whatever height it is given and spreads its rows over
+        // it, as the shorter column would make it.
+        grid.heightAnchor.constraint(equalToConstant: grid.fittingSize.height).isActive = true
 
         let stack = NSStackView(views: [header, grid])
         stack.orientation = .vertical

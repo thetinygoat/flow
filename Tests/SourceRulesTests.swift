@@ -32,8 +32,7 @@ struct SourceRule {
             allowed: [
                 "Sources/AppDelegate.swift": 1,
                 "Sources/Ghostty/TerminalSurfaceView.swift": 1,
-                // One is the ⌘ release monitor; the other is a title-bar click monitor that never fires (plan 2.7).
-                "Sources/UI/CommandPaletteView.swift": 2,
+                "Sources/UI/CommandPaletteView.swift": 1,
                 "Sources/UI/SidebarViewController.swift": 1,
             ],
             violations: matches(#"add(Local|Global)MonitorForEvents"#)

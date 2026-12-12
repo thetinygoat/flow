@@ -31,6 +31,9 @@ enum CommandPalette {
     }
 
     struct Item: Equatable {
+        /// What the row stands for: the workspace for a workspace row, the
+        /// terminal for the others.
+        var id: UUID
         var terminal: UUID
         /// Every terminal the row stands for, whose agents its dot sums up.
         var terminals: [UUID]
@@ -46,6 +49,28 @@ enum CommandPalette {
         var location = ""
         /// The agent running in the terminal.
         var agent: String?
+
+        init(
+            id: UUID? = nil, terminal: UUID, terminals: [UUID], title: String, subtitle: String, detail: String = "", location: String = "",
+            agent: String? = nil
+        ) {
+            self.id = id ?? terminal
+            self.terminal = terminal
+            self.terminals = terminals
+            self.title = title
+            self.subtitle = subtitle
+            self.detail = detail
+            self.location = location
+            self.agent = agent
+        }
+    }
+
+    /// `items` as they are now in `current`, in their own order. Rows whose
+    /// id is no longer in `current` are dropped; rows `current` adds are not
+    /// shown, so the list does not move under the user.
+    static func refreshed(_ items: [Item], with current: [Item]) -> [Item] {
+        let byID = Dictionary(current.map { ($0.id, $0) }) { first, _ in first }
+        return items.compactMap { byID[$0.id] }
     }
 
     // MARK: Items
@@ -77,7 +102,7 @@ enum CommandPalette {
         store.workspaces.compactMap { workspace in
             guard let tab = workspace.selectedTab else { return nil }
             return Item(
-                terminal: tab.focusedLeaf.id, terminals: workspace.tabs.flatMap { $0.panes.leaves.map(\.id) },
+                id: workspace.id, terminal: tab.focusedLeaf.id, terminals: workspace.tabs.flatMap { $0.panes.leaves.map(\.id) },
                 title: workspace.name, subtitle: tab.title)
         }
     }

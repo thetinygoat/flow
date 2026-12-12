@@ -17,13 +17,19 @@ struct WindowColors {
     let text: NSColor
     let secondaryText: NSColor
     /// Marks a control that is switched on. Themes name no accent of their
-    /// own, so it is their blue, which most of them use as one.
+    /// own, so it is the first of their colours, blue before the others,
+    /// that is both vivid and clear of the background. A theme without one
+    /// gets its text colour, which still stands out from the other icons.
     let accent: NSColor
 
     static let canvasOpacity: CGFloat = 0.8
+    private static let accentContrast: CGFloat = 3
+    /// Blue, cyan, magenta, green and yellow, each before its bright twin.
+    /// Red is left out, as it reads as an error.
+    private static let accentOrder = [4, 12, 6, 14, 5, 13, 2, 10, 3, 11]
 
     /// `opacity` is the terminals' own, which leaves the backdrop's tint alone.
-    init(background: NSColor, foreground: NSColor, accent: NSColor? = nil, opacity: Double) {
+    init(background: NSColor, foreground: NSColor, accents: [NSColor] = [], opacity: Double) {
         let background = background.usingColorSpace(.sRGB) ?? background
         let foreground = foreground.usingColorSpace(.sRGB) ?? foreground
         canvas = background.withAlphaComponent(Self.canvasOpacity)
@@ -41,14 +47,18 @@ struct WindowColors {
         // pushed out until they stay readable over it.
         text = foreground.reaching(contrast: 5.2, against: background, toward: foreground)
         secondaryText = background.mixed(0.6, with: foreground).reaching(contrast: 3.6, against: background, toward: text)
-        let accent = accent?.usingColorSpace(.sRGB) ?? foreground
-        self.accent = accent.reaching(contrast: 3.6, against: background, toward: text)
+        let vivid = accents.map { $0.usingColorSpace(.sRGB) ?? $0 }.filter { $0.saturationComponent >= 0.35 }
+        // Lightened or darkened on its own rather than toward the text, which
+        // would take its colour away and leave it looking like any other icon.
+        accent = vivid.first { $0.contrast(with: background) >= Self.accentContrast }
+            ?? vivid.first.map { $0.reaching(contrast: Self.accentContrast, against: background, toward: $0) }
+            ?? text
     }
 
     init(config: GhosttyConfig) {
         let palette = config.palette
         self.init(background: config.backgroundColor, foreground: config.foregroundColor,
-                  accent: palette.indices.contains(4) ? palette[4] : nil, opacity: config.backgroundOpacity)
+                  accents: Self.accentOrder.filter(palette.indices.contains).map { palette[$0] }, opacity: config.backgroundOpacity)
     }
 }
 

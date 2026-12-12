@@ -66,4 +66,22 @@ final class WindowColorsTests: XCTestCase {
             XCTAssertLessThan(step, 1.35)
         }
     }
+
+    func testAccentIsTheFirstVividColourClearOfTheBackground() {
+        let black = Self.rgb(0x000000)
+        func accent(_ colors: [Int], on background: NSColor = black) -> NSColor {
+            WindowColors(background: background, foreground: .white, accents: colors.map(Self.rgb), opacity: 1).accent
+        }
+        XCTAssertEqual(accent([0x53bdfa, 0x73d0ff]), Self.rgb(0x53bdfa), "readable as it is")
+        XCTAssertEqual(accent([0x0000ee, 0x5c5cff]), Self.rgb(0x5c5cff), "the plain blue is too dark to see")
+        XCTAssertEqual(accent([0x888888, 0x999999, 0x2aa198]), Self.rgb(0x2aa198), "a grey blue is no accent")
+
+        let dark = accent([0x0000aa])
+        XCTAssertGreaterThanOrEqual(dark.contrast(with: black), 3)
+        let rgb = dark.usingColorSpace(.sRGB)!
+        XCTAssertGreaterThan(rgb.blueComponent, rgb.redComponent + 0.2, "lightened, and still blue")
+
+        XCTAssertEqual(accent([0x888888, 0xaaaaaa]), WindowColors(background: black, foreground: .white, opacity: 1).text,
+                       "a theme without colours")
+    }
 }

@@ -1,7 +1,7 @@
 import Foundation
 
 /// What survives a relaunch: each window's position and workspaces, the
-/// workspaces' names, their tabs' working directories and zoomed panes, the
+/// workspaces' names, their tabs' working directories and zoomed and focused panes, the
 /// ids of workspaces and terminals, and which of each is selected. Shell
 /// processes and screen contents do not.
 struct Session: Codable, Equatable {
@@ -24,6 +24,9 @@ struct Session: Codable, Equatable {
         var layout: Layout
         /// Index of the zoomed pane among the layout's terminals, in order.
         var zoomedPane: Int?
+        /// Index of the focused pane, counted the same way. Missing from
+        /// files saved before it was kept.
+        var focusedPane: Int? = nil
     }
 
     indirect enum Layout: Codable, Equatable {
@@ -97,7 +100,8 @@ extension WorkspaceStoreModel {
                     tabs: workspace.tabs.map { tab in
                         Session.Tab(
                             layout: Session.Layout(node: tab.panes.root),
-                            zoomedPane: tab.panes.zoomed.flatMap { zoomed in tab.panes.leaves.firstIndex { $0 === zoomed } })
+                            zoomedPane: tab.panes.zoomed.flatMap { zoomed in tab.panes.leaves.firstIndex { $0 === zoomed } },
+                            focusedPane: tab.panes.leaves.firstIndex { $0 === tab.focusedLeaf })
                     },
                     selectedTab: workspace.tabs.firstIndex { $0 === workspace.selectedTab } ?? 0)
             },
@@ -119,9 +123,12 @@ extension WorkspaceStoreModel {
                     let leaves = root.leaves
                     guard let first = leaves.first else { continue }
                     let panes = PaneTreeModel(root: root)
-                    let zoomed = tab.zoomedPane.flatMap { leaves.indices.contains($0) ? leaves[$0] : nil }
+                    func leaf(at index: Int?) -> Leaf? {
+                        index.flatMap { leaves.indices.contains($0) ? leaves[$0] : nil }
+                    }
+                    let zoomed = leaf(at: tab.zoomedPane)
                     if let zoomed { panes.toggleZoom(zoomed) }
-                    let restored = TabModel(panes: panes, focused: zoomed ?? first)
+                    let restored = TabModel(panes: panes, focused: zoomed ?? leaf(at: tab.focusedPane) ?? first)
                     workspace.add(restored)
                     if tabIndex == saved.selectedTab { selectedTab = restored }
                 }

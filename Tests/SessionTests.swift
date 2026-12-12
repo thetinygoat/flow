@@ -158,6 +158,46 @@ final class SessionTests: XCTestCase {
         XCTAssertNil(restored.workspaces[0].tabs[1].panes.zoomed)
     }
 
+    private func threePanes(focusing index: Int?) -> Session.Window {
+        let layout = Session.Layout.split(
+            axis: .horizontal, ratio: 0.5, first: .terminal(id: UUID(), workingDirectory: "/a"),
+            second: .split(
+                axis: .vertical, ratio: 0.5, first: .terminal(id: UUID(), workingDirectory: "/b"),
+                second: .terminal(id: UUID(), workingDirectory: "/c")))
+        return Session.Window(
+            workspaces: [.init(id: UUID(), customName: nil, tabs: [.init(layout: layout, zoomedPane: nil, focusedPane: index)], selectedTab: 0)],
+            selectedWorkspace: 0, frame: nil)
+    }
+
+    private func focusedDirectory(restoring window: Session.Window) -> String? {
+        let restored = TestStore()
+        restored.restore(window) { id, directory, _ in FakeLeaf(id: id, workingDirectory: directory) }
+        return restored.workspaces.first?.tabs.first?.focusedLeaf.workingDirectory
+    }
+
+    func testTheFocusedPaneSurvivesARelaunch() throws {
+        let store = TestStore()
+        store.restore(threePanes(focusing: nil)) { id, directory, _ in FakeLeaf(id: id, workingDirectory: directory) }
+        let tab = try XCTUnwrap(store.workspaces.first?.tabs.first)
+        tab.focus(tab.panes.leaves[1])
+        let saved = try JSONDecoder().decode(Session.self, from: JSONEncoder().encode(Session(windows: [store.snapshot()])))
+        XCTAssertEqual(saved.windows[0].workspaces[0].tabs[0].focusedPane, 1)
+        XCTAssertEqual(focusedDirectory(restoring: saved.windows[0]), "/b")
+    }
+
+    func testAFileWithoutAFocusedPaneFocusesTheFirst() throws {
+        let json = try JSONEncoder().encode(threePanes(focusing: nil).workspaces[0].tabs[0])
+        XCTAssertFalse(String(decoding: json, as: UTF8.self).contains("focusedPane"))
+        let tab = try JSONDecoder().decode(Session.Tab.self, from: json)
+        XCTAssertNil(tab.focusedPane)
+        XCTAssertEqual(focusedDirectory(restoring: threePanes(focusing: nil)), "/a")
+    }
+
+    func testAFocusedPaneOutOfRangeFocusesTheFirst() {
+        XCTAssertEqual(focusedDirectory(restoring: threePanes(focusing: 3)), "/a")
+        XCTAssertEqual(focusedDirectory(restoring: threePanes(focusing: -1)), "/a")
+    }
+
     func testOutOfRangeZoomIsIgnored() {
         let window = Session.Window(
             workspaces: [

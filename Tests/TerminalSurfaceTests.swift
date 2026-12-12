@@ -159,13 +159,13 @@ final class TerminalSurfaceTests: XCTestCase {
                                 layout: .split(
                                     axis: .horizontal, ratio: 0.3,
                                     first: .terminal(id: a, workingDirectory: "/tmp"),
-                                    second: .terminal(id: b, workingDirectory: "/")), zoomedPane: 1),
-                            .init(layout: .terminal(id: c, workingDirectory: "/tmp"), zoomedPane: nil),
+                                    second: .terminal(id: b, workingDirectory: "/")), zoomedPane: 1, focusedPane: 1),
+                            .init(layout: .terminal(id: c, workingDirectory: "/tmp"), zoomedPane: nil, focusedPane: 0),
                         ], selectedTab: 0),
                     .init(
                         id: UUID(), customName: "second",
                         tabs: [
-                            .init(layout: .terminal(id: d, workingDirectory: "/"), zoomedPane: nil)
+                            .init(layout: .terminal(id: d, workingDirectory: "/"), zoomedPane: nil, focusedPane: 0)
                         ], selectedTab: 0),
                 ], selectedWorkspace: 0, frame: nil)
             let store = WorkspaceStore()

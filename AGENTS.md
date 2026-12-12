@@ -15,7 +15,32 @@
 
 # code
 
-1. format with `xcrun swift-format format -i -r Sources Tests Tools` before committing. never mix a reformat with a change. a commit that only reformats goes in `.git-blame-ignore-revs`; `git config blame.ignoreRevsFile .git-blame-ignore-revs` makes blame skip it.
+1. a bug fix comes with a test that failed before it. if no test is possible, say why and give the steps you ran by hand.
+2. before fixing something a review or audit found, reproduce it or show the path that reaches it. a finding you cannot reach is not a bug.
+3. one place for each fact. a number, option key, shortcut or rule written twice will drift: give it one home and refer to it.
+4. a model tells its observers when it changes. never follow a change with a notify or refresh call from outside; if a change is not noticed, fix the model.
+5. make the wrong state impossible instead of checking for it. an enum, not a set of optionals that must agree. `!` only on a constant that cannot fail.
+6. nothing slow on the main thread: no files, processes or sockets in view code, property getters, `layout()` or `draw(_:)`.
+7. what a type installs, it removes: event monitors, observer tokens, timers, file watchers, dispatch sources. remove them when the view leaves its window as well as in `deinit`. reach for the responder chain or a delegate before a new event monitor.
+8. `deinit` never waits. no `queue.sync`, no semaphores. give the type a `stop()`.
+9. a libghostty request is answered exactly once, and answered with a denial when its terminal goes away. copy what a callback lends before the callback returns.
+10. leave the process's own state alone after launch: `umask`, `setenv`, `chdir`, signal handlers.
+11. a workaround says what it works around and how to tell when it can go, naming the macOS or Ghostty behaviour. something odd on purpose says it is on purpose, so the next reviewer leaves it.
+12. no new layer without a bug or a third copy behind it. a coordinator, registry, manager or one-implementation protocol has to remove more code than it adds.
+13. layers go one way. `Workspace/` and `Agent/Shared/` use Foundation only. `Ghostty/` does not name window or sidebar types. views do no I/O.
+14. a file past 600 lines, or a type doing two jobs, is split before more is added to it.
+15. an exception listed in `Tests/SourceRulesTests.swift` is a debt. do not add one to make a test pass; fix the code, or ask.
+16. format with `xcrun swift-format format -i -r Sources Tests Tools` before committing. never mix a reformat with a change. a commit that only reformats goes in `.git-blame-ignore-revs`; `git config blame.ignoreRevsFile .git-blame-ignore-revs` makes blame skip it.
+17. run `scripts/check.sh` before saying work is done, and say what you ran by hand.
+
+- Bad: `tab.focus(surface); store.notifyChanged()` (the caller has to remember)
+- Good: `tab.focus(surface)` (the tab reports it)
+- Bad: `var leaf: Leaf?; var first: PaneNode?; var second: PaneNode?`
+- Good: `enum Content { case leaf(Leaf); case split(axis:first:second:) }`
+- Bad: `deinit { queue.sync { cancel() } }`
+- Good: `func stop()` called by the owner, and a `deinit` that only cancels
+- Bad: "Added WindowChromeCoordinator to centralise chrome geometry" (a layer, no bug)
+- Good: "The Help button's right edge started a sidebar resize; the handle now starts below the top row" (a bug, a fix, a test)
 
 # releases
 

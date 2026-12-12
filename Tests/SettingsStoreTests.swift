@@ -89,6 +89,7 @@ final class SettingsStoreTests: XCTestCase {
         let file = locked.appendingPathComponent("config")
         try "font-size = 12\n".write(to: file, atomically: true, encoding: .utf8)
         try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: locked.path)
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: locked.path) }
         let store = SettingsStore(file: file)
         store.set(Option.fontSize, 15)
         XCTAssertFalse(store.saveNow())

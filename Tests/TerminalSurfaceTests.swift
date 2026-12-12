@@ -4,11 +4,9 @@ import XCTest
 
 @MainActor
 final class TerminalSurfaceTests: XCTestCase {
-    private static let initialized = ghostty_init(UInt(CommandLine.argc), CommandLine.unsafeArgv)
-
     private func withRuntime(_ body: (GhosttyRuntime) throws -> Void) throws {
         _ = NSApplication.shared
-        XCTAssertEqual(Self.initialized, GHOSTTY_SUCCESS)
+        XCTAssertTrue(TestGhostty.initialized)
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }

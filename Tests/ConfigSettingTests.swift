@@ -3,11 +3,9 @@ import GhosttyKit
 import XCTest
 
 final class ConfigSettingTests: XCTestCase {
-    private static let initialized = ghostty_init(UInt(CommandLine.argc), CommandLine.unsafeArgv)
-
     /// An option the file leaves out should show what Ghostty actually uses.
     func testDefaultsMatchGhostty() throws {
-        XCTAssertEqual(Self.initialized, GHOSTTY_SUCCESS)
+        XCTAssertTrue(TestGhostty.initialized)
         let config = try GhosttyConfig(file: nil)
         func get<T>(_ key: String, _ value: T) -> T {
             var result = value
@@ -57,7 +55,7 @@ final class ConfigSettingTests: XCTestCase {
     /// The theme standing in for Ghostty's own colors in a light and dark
     /// pair has to keep matching them.
     func testGhosttysDefaultColorsHaveANamedTheme() throws {
-        XCTAssertEqual(Self.initialized, GHOSTTY_SUCCESS)
+        XCTAssertTrue(TestGhostty.initialized)
         let file = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
             .appendingPathComponent("Vendor/GhosttyResources/ghostty/themes/\(Themes.ghosttyDefault)")
         XCTAssertTrue(FileManager.default.fileExists(atPath: file.path), file.path)
@@ -75,7 +73,7 @@ final class ConfigSettingTests: XCTestCase {
     }
 
     func testLibghosttyReportsNoneOfFlowsOptionsAndTheRestWhereTheyAre() throws {
-        XCTAssertEqual(Self.initialized, GHOSTTY_SUCCESS)
+        XCTAssertTrue(TestGhostty.initialized)
         let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try "agent-sound = Ping\nfont-size = 21\nnot-an-option = 1\n".write(to: file, atomically: true, encoding: .utf8)
         defer { try? FileManager.default.removeItem(at: file) }

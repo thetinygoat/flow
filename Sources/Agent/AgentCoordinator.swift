@@ -152,7 +152,7 @@ final class AgentCoordinator {
     /// linger, and their ids are never reused.
     func forgetClosedTerminals() {
         let open = terminals?.openTerminals() ?? []
-        for id in sessions.sessions.keys where !open.contains(id) {
+        for id in sessions.terminals where !open.contains(id) {
             sessions.remove(id)
         }
         for (pid, agent) in launched where !open.contains(agent.terminal) {
@@ -177,14 +177,17 @@ final class AgentCoordinator {
         }
         launched[pid] = (terminal, exit)
         exit.resume()
-        // It can exit before Flow reads the event, and a source made after
-        // that never fires.
+        // One gone before Flow read the event ends its session now, rather
+        // than when the source's event comes round.
         if !AgentEnvironment.isRunning(pid) { agentExited(pid) }
     }
 
+    /// An agent can start another in its terminal, such as Claude running
+    /// `codex exec`, so the session ends with the last of them.
     private func agentExited(_ pid: pid_t) {
         guard let agent = launched.removeValue(forKey: pid) else { return }
         agent.exit.cancel()
+        guard !launched.values.contains(where: { $0.terminal == agent.terminal }) else { return }
         sessions.agentExited(in: agent.terminal, at: Date())
     }
 

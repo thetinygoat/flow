@@ -54,8 +54,7 @@ final class AgentCoordinatorTests: XCTestCase {
         terminals.inView = [terminal]
         agents.apply(event(.sessionStarted))
         agents.apply(event(.needsInput))
-        XCTAssertNil(alerts.last?.0.notification)
-        XCTAssertNil(alerts.last?.0.sound)
+        XCTAssertTrue(alerts.isEmpty)
     }
 
     func testClosedTerminalsAreForgotten() {
@@ -101,6 +100,41 @@ final class AgentCoordinatorTests: XCTestCase {
         agents.apply(event(.turnStarted))
         agents.apply(launched(agent.processIdentifier))
         XCTAssertNil(agents.runningAgent(in: terminal))
+    }
+
+    func testAnAgentStartedByAnotherEndsNothingWhenItExits() throws {
+        let agents = coordinator()
+        let outer = Process()
+        outer.executableURL = URL(fileURLWithPath: "/bin/sleep")
+        outer.arguments = ["30"]
+        try outer.run()
+        defer { if outer.isRunning { outer.terminate() } }
+        agents.apply(launched(outer.processIdentifier))
+        agents.apply(event(.turnStarted))
+        let inner = Process()
+        inner.executableURL = URL(fileURLWithPath: "/usr/bin/true")
+        try inner.run()
+        inner.waitUntilExit()
+        agents.apply(launched(inner.processIdentifier))
+        RunLoop.main.run(until: Date().addingTimeInterval(0.2))
+        XCTAssertNotNil(agents.indicator(for: [terminal]), "the outer agent is still working")
+        kill(outer.processIdentifier, SIGKILL)
+        waitUntil { agents.runningAgent(in: terminal) == nil }
+        XCTAssertNil(agents.runningAgent(in: terminal))
+    }
+
+    func testAHookSentBeforeTheAgentExitedIsDroppedThoughNoSessionHadStarted() throws {
+        let agents = coordinator()
+        let sent = Date()
+        let agent = Process()
+        agent.executableURL = URL(fileURLWithPath: "/usr/bin/true")
+        try agent.run()
+        agent.waitUntilExit()
+        agents.apply(launched(agent.processIdentifier))
+        agents.apply(AgentEvent(agent: "codex", kind: .sessionStarted, sessionID: "s", surfaceID: terminal, workspaceID: nil, cwd: "/", at: sent))
+        XCTAssertNil(agents.runningAgent(in: terminal))
+        agents.apply(event(.sessionStarted))
+        XCTAssertEqual(agents.runningAgent(in: terminal), "claude", "an agent started afterwards is shown")
     }
 
     func testAClosedTerminalsShimsGoAndTheRestStay() throws {

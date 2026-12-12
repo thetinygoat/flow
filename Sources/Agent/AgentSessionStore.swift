@@ -50,6 +50,10 @@ final class AgentSessionStore {
     }
 
     private(set) var sessions: [UUID: Session] = [:]
+    /// When the last agent launched in each terminal exited.
+    private var exits: [UUID: Date] = [:]
+    /// The terminals the store holds anything for.
+    var terminals: Set<UUID> { Set(sessions.keys).union(exits.keys) }
     var onChange: ((UUID) -> Void)?
     var onUpdate: ((Update) -> Void)?
     private let isLive: (UUID) -> Bool
@@ -72,6 +76,12 @@ final class AgentSessionStore {
         guard event.kind != .launched else { return }
         guard let surface = event.surfaceID, isLive(surface) else {
             logger.notice("agent event \(event.kind.rawValue, privacy: .public) dropped: no terminal \(event.surfaceID?.uuidString ?? "nil", privacy: .public)")
+            return
+        }
+        // Sent before the agent exited, and only now arrived.
+        if let exited = exits[surface], event.at < exited {
+            logger.notice(
+                "agent event \(event.kind.rawValue, privacy: .public) ignored: older than the agent's exit in terminal \(surface.uuidString, privacy: .public)")
             return
         }
         let previous = sessions[surface]
@@ -139,14 +149,17 @@ final class AgentSessionStore {
     }
 
     /// The agent's process has gone. Its session ends, unless the agent
-    /// ended it first; hooks it sent before exiting are older, so the
-    /// ordering check drops them.
+    /// ended it first. Any hook it sent before exiting is dropped when it
+    /// arrives, even with no session yet.
     func agentExited(in surface: UUID, at: Date) {
-        guard let session = sessions[surface], session.state != .ended else { return }
-        apply(
-            AgentEvent(
-                agent: session.agent, kind: .sessionEnded, sessionID: session.sessionID, surfaceID: surface, workspaceID: nil, cwd: "",
-                at: max(at, session.updatedAt)))
+        let at = max(at, sessions[surface]?.updatedAt ?? at)
+        if let session = sessions[surface], session.state != .ended {
+            apply(
+                AgentEvent(
+                    agent: session.agent, kind: .sessionEnded, sessionID: session.sessionID, surfaceID: surface, workspaceID: nil, cwd: "",
+                    at: at))
+        }
+        exits[surface] = at
     }
 
     func markSeen(_ surface: UUID) {
@@ -167,5 +180,6 @@ final class AgentSessionStore {
 
     func remove(_ surface: UUID) {
         sessions.removeValue(forKey: surface)
+        exits.removeValue(forKey: surface)
     }
 }

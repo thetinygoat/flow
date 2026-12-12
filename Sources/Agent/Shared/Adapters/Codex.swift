@@ -95,7 +95,7 @@ enum Codex {
     static func translate(_ payload: HookPayload) -> AgentEvent? {
         payload.translateHook { name in
             // Codex sends no Stop for a turn the user cancels.
-            name == "Interrupt" ? .event(.turnEnded, nil) : .shared
+            name == "Interrupt" ? (.turnEnded, nil) : nil
         }
     }
 

@@ -78,17 +78,19 @@ enum ClaudeCode {
         payload.translateHook { name in
             switch name {
             case "PostToolUse" where payload.string("tool_name") == "PushNotification":
-                return .event(.attention, payload.object("tool_input")?["message"] as? String)
+                return (.attention, payload.object("tool_input")?["message"] as? String)
             case "Notification":
-                guard let type = payload.string("notification_type"), needsInputTypes.contains(type) else { return .ignore }
-                return .event(.needsInput, type)
+                // Other kinds fall through to the shared hooks, which have no Notification.
+                guard let type = payload.string("notification_type"), needsInputTypes.contains(type) else { return nil }
+                return (.needsInput, type)
             case "StopFailure":
                 // `error` is only the kind of failure, such as rate_limit; the
                 // message says what happened in words.
-                return .event(
-                    .turnEnded, payload.summary("last_assistant_message") ?? payload.summary("error_details") ?? payload.summary("error"))
+                return (
+                    .turnEnded, payload.summary("last_assistant_message") ?? payload.summary("error_details") ?? payload.summary("error")
+                )
             default:
-                return .shared
+                return nil
             }
         }
     }

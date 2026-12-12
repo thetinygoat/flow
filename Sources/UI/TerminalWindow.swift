@@ -18,6 +18,9 @@ final class TerminalWindow: NSObject, NSWindowDelegate {
     let store = WorkspaceStore()
     let controller: MainWindowController
     weak var delegate: TerminalWindowDelegate?
+    /// What the agents in a group of terminals show, for the sidebar, the
+    /// tab bar and the palettes.
+    var agentIndicator: @MainActor ([UUID]) -> AgentIndicator? = { _ in nil }
     private let config: () -> GhosttyConfig
 
     init(frame: CGRect?, config: @escaping () -> GhosttyConfig) {
@@ -29,6 +32,8 @@ final class TerminalWindow: NSObject, NSWindowDelegate {
         controller.terminalArea.delegate = self
         controller.terminalArea.paneTreeView.delegate = self
         controller.onNewWorkspace = { [weak self] in self?.newWorkspace() }
+        controller.sidebar.agentIndicator = { [weak self] workspace in self?.agentIndicator(workspace.surfaces.map(\.id)) }
+        controller.terminalArea.agentIndicator = { [weak self] tab in self?.agentIndicator(tab.panes.surfaces.map(\.id)) }
         store.onChange = { [weak self] in
             guard let self else { return }
             self.controller.refresh()
@@ -198,7 +203,7 @@ final class TerminalWindow: NSObject, NSWindowDelegate {
             guard open.mode != mode else { return open.selectNext() }
             open.cancel()
         }
-        let palette = CommandPaletteView(mode, items: items(), current: focusedSurface?.id, agentIndicator: controller.agentIndicator)
+        let palette = CommandPaletteView(mode, items: items(), current: focusedSurface?.id, agentIndicator: { [weak self] in self?.agentIndicator($0) })
         palette.commandTarget = focusedSurface
         palette.onChoose = { [weak self] item in
             guard let self else { return }

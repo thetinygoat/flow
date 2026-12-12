@@ -1,0 +1,151 @@
+import Foundation
+
+/// What the agent coordinator asks about Flow's terminals.
+@MainActor
+protocol AgentTerminalDirectory: AnyObject {
+    func isOpen(_ terminal: UUID) -> Bool
+    func isInView(_ terminal: UUID) -> Bool
+    /// The names an alert from an open terminal can go by.
+    func names(of terminal: UUID) -> AgentCoordinator.TerminalNames?
+    func reveal(_ terminal: UUID)
+    /// What the agents in the terminal show has changed.
+    func agentsDidChange(in terminal: UUID)
+}
+
+/// The agents in Flow's terminals: their sessions, the socket their hooks
+/// report to, and the sounds and notifications they set off.
+@MainActor
+final class AgentCoordinator {
+    struct TerminalNames {
+        var workspace: String?
+        var title: String
+        var directory: String?
+    }
+
+    /// Where the hooks in each terminal report.
+    let socket: URL
+    private let sessions: AgentSessionStore
+    private weak var terminals: AgentTerminalDirectory?
+    private let options: () -> FlowOptions
+    private let present: ((AgentAlert, UUID) -> Void)?
+    private var listener: AgentSocketListener?
+    private lazy var sounds = AgentSounds()
+    private lazy var notifications: DesktopNotifications = {
+        let notifications = DesktopNotifications()
+        notifications.isInView = { [weak self] id in self?.terminals?.isInView(id) == true }
+        notifications.isOpen = { [weak self] id in self?.terminals?.isOpen(id) == true }
+        notifications.onOpen = { [weak self] id in self?.terminals?.reveal(id) }
+        return notifications
+    }()
+
+    /// `present` takes the place of the sounds and desktop notifications.
+    init(
+        terminals: AgentTerminalDirectory, options: @escaping () -> FlowOptions, socket: URL = AgentEnvironment.socketURL(),
+        present: ((AgentAlert, UUID) -> Void)? = nil
+    ) {
+        self.terminals = terminals
+        self.options = options
+        self.socket = socket
+        self.present = present
+        sessions = AgentSessionStore(
+            isLive: { [weak terminals] id in terminals?.isOpen(id) == true },
+            isVisible: { [weak terminals] id in terminals?.isInView(id) == true })
+        sessions.onChange = { [weak self] id in self?.terminals?.agentsDidChange(in: id) }
+        sessions.onUpdate = { [weak self] update in self?.alert(update) }
+    }
+
+    /// Listens for the hooks, after clearing what earlier runs left behind.
+    func start() {
+        AgentSocketListener.removeStaleSockets()
+        let listener = AgentSocketListener(url: socket) { [weak self] event in
+            self?.sessions.apply(event)
+        }
+        do {
+            try listener.start()
+            self.listener = listener
+        } catch {
+            logger.error("agent socket unavailable at \(listener.url.path, privacy: .public): \(error, privacy: .public)")
+        }
+    }
+
+    /// Once the saved terminals are back, so their shims are kept.
+    func removeStaleShims() {
+        AgentShims.removeStale { [weak self] id in self?.terminals?.isOpen(id) == true }
+    }
+
+    func stop() {
+        sounds.silence()
+        listener?.stop()
+    }
+
+    func apply(_ event: AgentEvent) {
+        sessions.apply(event)
+    }
+
+    func indicator(for terminals: some Sequence<UUID>) -> AgentIndicator? {
+        sessions.indicator(for: terminals)
+    }
+
+    func status(of terminal: UUID) -> AgentStatus? {
+        sessions.status(of: terminal)
+    }
+
+    func runningAgent(in terminal: UUID) -> String? {
+        sessions.runningAgent(in: terminal)
+    }
+
+    /// A done dot and the notifications a terminal posted go once the user
+    /// looks at it. Waiting stays until the agent moves on.
+    func markSeenIfInView(_ terminal: UUID) {
+        guard terminals?.isInView(terminal) == true else { return }
+        sessions.markSeen(terminal)
+        clearNotifications(for: terminal)
+    }
+
+    func terminalDidFocus(_ terminal: UUID) {
+        clearNotifications(for: terminal)
+        markSeenIfInView(terminal)
+    }
+
+    /// An OSC 9 or OSC 777 notification: the agent's own news, or the
+    /// terminal's to post.
+    func route(notification title: String, body: String, from terminal: UUID, workspace: (id: UUID, name: String)?, cwd: String) {
+        switch sessions.route(notification: body, from: terminal, workspaceID: workspace?.id, cwd: cwd, at: Date()) {
+        case .event(let event):
+            sessions.apply(event)
+        case .ignore:
+            break
+        case .post:
+            post(title: title, body: body, subtitle: workspace?.name ?? "", from: terminal)
+        }
+    }
+
+    func post(title: String, body: String, subtitle: String, from terminal: UUID, evenIfInView: Bool = false) {
+        notifications.post(title: title, body: body, subtitle: subtitle, from: terminal, evenIfInView: evenIfInView)
+    }
+
+    /// Sessions of terminals that have closed would otherwise linger, and
+    /// their ids are never reused.
+    func forgetClosedTerminals() {
+        for id in sessions.sessions.keys where terminals?.isOpen(id) != true {
+            sessions.remove(id)
+        }
+        if present == nil { notifications.clearClosed() }
+    }
+
+    private func clearNotifications(for terminal: UUID) {
+        if present == nil { notifications.clear(for: terminal) }
+    }
+
+    private func alert(_ update: AgentSessionStore.Update) {
+        guard update.alerts, let terminals, let names = terminals.names(of: update.surface) else { return }
+        let title = [names.workspace, names.title, names.directory?.abbreviatingHome].compactMap { $0 }.first { !$0.isEmpty } ?? "Flow"
+        let alert = AgentAlert.make(for: update, title: title, isVisible: terminals.isInView(update.surface), options: options())
+        if let present { return present(alert, update.surface) }
+        if let sound = alert.sound {
+            sounds.play(sound.kind, named: sound.name)
+        }
+        guard let notification = alert.notification else { return }
+        notifications.post(title: notification.title, body: notification.body, subtitle: "", from: update.surface, replacing: "agent", silent: true)
+    }
+}

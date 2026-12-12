@@ -38,15 +38,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         guard let self, !settings.saveNow() else { return }
         reloadConfig()
     }
-    private let notifications = DesktopNotifications()
-    private let agentSounds = AgentSounds()
     private let telemetry = Telemetry()
     /// Sparkle asks on the second launch whether to check for updates
     /// automatically; nothing is checked before the user agrees.
     private let updater = SPUStandardUpdaterController(startingUpdater: true, updaterDelegate: nil, userDriverDelegate: nil)
-    private var agentSessions: AgentSessionStore!
-    private let agentSocket = AgentEnvironment.socketURL()
-    private var agentListener: AgentSocketListener?
+    private var agents: AgentCoordinator!
     private lazy var serviceProvider = ServiceProvider { [weak self] directory, newWindow in
         self?.openWorkspace(in: directory, newWindow: newWindow)
     }
@@ -77,41 +73,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             self.loadedSettings?.reload(problems: self.runtime.config.diagnostics)
             self.applyOptions()
         }
-        notifications.isInView = { [weak self] id in
-            guard let self, let (window, surface) = self.surface(withID: id) else { return false }
-            return window.isInView(surface)
-        }
-        notifications.isOpen = { [weak self] id in
-            self?.surface(withID: id) != nil
-        }
-        notifications.onOpen = { [weak self] id in
-            guard let self, let (window, surface) = self.surface(withID: id) else { return }
-            window.reveal(surface)
-        }
-        agentSessions = AgentSessionStore(
-            isLive: { [weak self] id in self?.surface(withID: id) != nil },
-            isVisible: { [weak self] id in self?.isInView(id) == true })
-        agentSessions.onChange = { [weak self] id in
-            // The agents palette lists every window's terminals.
-            self?.windows.forEach { $0.controller.commandPalette?.updateAgentIndicators() }
-            guard let (window, surface) = self?.surface(withID: id),
-                let (workspace, tab) = window.store.workspace(containing: surface)
-            else { return }
-            window.controller.agentsDidChange(in: workspace, tab: tab)
-        }
-        agentSessions.onUpdate = { [weak self] update in
-            self?.notify(update)
-        }
-        AgentSocketListener.removeStaleSockets()
-        let listener = AgentSocketListener(url: agentSocket) { [weak self] event in
-            self?.agentSessions.apply(event)
-        }
-        do {
-            try listener.start()
-            agentListener = listener
-        } catch {
-            logger.error("agent socket unavailable at \(listener.url.path, privacy: .public): \(error, privacy: .public)")
-        }
+        agents = AgentCoordinator(terminals: self) { [unowned self] in self.runtime.options }
+        agents.start()
         NSApp.mainMenu = buildMainMenu()
         applyOptions()
         NSApp.servicesProvider = serviceProvider
@@ -121,9 +84,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if windows.isEmpty {
             newWindow()
         }
-        AgentShims.removeStale { [weak self] id in
-            self?.surface(withID: id) != nil
-        }
+        agents.removeStaleShims()
         windows.forEach { $0.show() }
         NSApp.activate()
         Notices.show(Notices.due(isNewInstall: isNewInstall), in: windows.first?.window)
@@ -132,7 +93,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
             if let surface = event.window?.firstResponder as? TerminalSurfaceView {
-                self?.markSeenIfInView(surface)
+                self?.agents.markSeenIfInView(surface.id)
             }
             return event
         }
@@ -145,7 +106,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     @objc private func appDidBecomeActive() {
-        windows.compactMap(\.focusedSurface).forEach(markSeenIfInView)
+        windows.compactMap(\.focusedSurface).forEach { agents.markSeenIfInView($0.id) }
         telemetry.recordActivity()
     }
 
@@ -175,8 +136,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         loadedSettings?.saveNow()
         pendingSave?.cancel()
         sessionWriter.flush(session())
-        agentSounds.silence()
-        agentListener?.stop()
+        agents.stop()
     }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
@@ -243,23 +203,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         return nil
     }
 
-    private func isInView(_ id: UUID) -> Bool {
-        guard let (window, surface) = surface(withID: id) else { return false }
-        return window.isInView(surface)
-    }
-
     private func makeWindow(frame: CGRect?) -> TerminalWindow {
         let window = TerminalWindow(frame: frame) { [unowned self] in self.runtime.config }
         window.delegate = self
-        window.controller.sidebar.agentIndicator = { [unowned self] workspace in
-            agentSessions.indicator(for: workspace.surfaces.map(\.id))
-        }
-        window.controller.terminalArea.agentIndicator = { [unowned self] tab in
-            agentSessions.indicator(for: tab.panes.surfaces.map(\.id))
-        }
-        window.controller.agentIndicator = { [unowned self] terminals in
-            agentSessions.indicator(for: terminals)
-        }
+        window.agentIndicator = { [unowned self] terminals in agents.indicator(for: terminals) }
         window.controller.applyAppearance(config: runtime.config)
         windows.append(window)
         return window
@@ -413,7 +360,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         case .agents:
             let items = ([window] + windows.filter { $0 !== window }).flatMap(paletteItems(in:))
             let statuses = Dictionary(
-                uniqueKeysWithValues: items.compactMap { item in agentSessions.status(of: item.terminal).map { (item.terminal, $0) } })
+                uniqueKeysWithValues: items.compactMap { item in agents.status(of: item.terminal).map { (item.terminal, $0) } })
             return CommandPalette.agents(items, current: window.focusedSurface?.id, statuses: statuses)
         }
     }
@@ -423,50 +370,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func runningAgent(in terminal: UUID) -> String? {
-        agentSessions.runningAgent(in: terminal)
+        agents.runningAgent(in: terminal)
     }
 
     private func makeSurface(id: UUID, workingDirectory: String?, workspace: UUID, startImmediately: Bool) -> TerminalSurfaceView {
         var configuration = TerminalSurfaceConfiguration()
         configuration.workingDirectory = workingDirectory
         configuration.environment = AgentEnvironment.variables(
-            surface: id, workspace: workspace, socket: agentSocket.path, flw: Self.flwPath, shims: AgentShims.root())
+            surface: id, workspace: workspace, socket: agents.socket.path, flw: Self.flwPath, shims: AgentShims.root())
         let surface = TerminalSurfaceView(runtime: runtime, id: id, configuration: configuration, startImmediately: startImmediately)
         surface.delegate = self
         return surface
     }
 
-    // MARK: Agents
-
-    /// A done dot and the notifications a terminal posted go once the user
-    /// looks at it. Waiting stays until the agent moves on.
-    private func markSeenIfInView(_ surface: TerminalSurfaceView) {
-        guard window(containing: surface)?.isInView(surface) == true else { return }
-        agentSessions.markSeen(surface.id)
-        notifications.clear(for: surface.id)
-    }
-
-    private func notify(_ update: AgentSessionStore.Update) {
-        guard update.alerts else { return }
-        guard let (window, surface) = surface(withID: update.surface) else { return }
-        let workspace = window.store.workspace(containing: surface)?.0.name
-        let title = [workspace, surface.title, surface.workingDirectory?.abbreviatingHome].compactMap { $0 }.first { !$0.isEmpty } ?? "Flow"
-        let alert = AgentAlert.make(for: update, title: title, isVisible: window.isInView(surface), options: runtime.options)
-        if let sound = alert.sound {
-            agentSounds.play(sound.kind, named: sound.name)
-        }
-        guard let notification = alert.notification else { return }
-        notifications.post(title: notification.title, body: notification.body, subtitle: "", from: surface.id, replacing: "agent", silent: true)
-    }
-
-    /// Sessions of terminals that have closed would otherwise linger, and
-    /// their ids are never reused.
     private func forgetClosedTerminals() {
         updatePaletteItems()
-        for id in agentSessions.sessions.keys where surface(withID: id) == nil {
-            agentSessions.remove(id)
-        }
-        notifications.clearClosed()
+        agents.forgetClosedTerminals()
     }
 
     // MARK: App
@@ -632,17 +551,8 @@ extension AppDelegate: GhosttyRuntimeDelegate {
     func runtime(_ runtime: GhosttyRuntime, wantsNotification title: String, body: String, from surface: TerminalSurfaceView) {
         guard let window = window(containing: surface) else { return }
         let workspace = window.store.workspace(containing: surface)?.0
-        switch agentSessions.route(
-            notification: body, from: surface.id, workspaceID: workspace?.id,
-            cwd: surface.workingDirectory ?? "", at: Date())
-        {
-        case .event(let event):
-            agentSessions.apply(event)
-        case .ignore:
-            break
-        case .post:
-            notifications.post(title: title, body: body, subtitle: workspace?.name ?? "", from: surface.id)
-        }
+        agents.route(
+            notification: title, body: body, from: surface.id, workspace: workspace.map { ($0.id, $0.name) }, cwd: surface.workingDirectory ?? "")
     }
 
     func runtime(_ runtime: GhosttyRuntime, didFinish command: CommandFinish, in surface: TerminalSurfaceView) {
@@ -656,7 +566,7 @@ extension AppDelegate: GhosttyRuntimeDelegate {
         }
         if actions.contains(.notify) {
             let workspace = window.store.workspace(containing: surface)?.0.name ?? ""
-            notifications.post(title: command.title, body: command.body, subtitle: workspace, from: surface.id, evenIfInView: when == .always)
+            agents.post(title: command.title, body: command.body, subtitle: workspace, from: surface.id, evenIfInView: when == .always)
         }
     }
 
@@ -714,8 +624,39 @@ extension AppDelegate: TerminalWindowDelegate, TerminalSurfaceViewDelegate {
     }
 
     func surfaceDidFocus(_ surface: TerminalSurfaceView) {
-        notifications.clear(for: surface.id)
         window(containing: surface)?.surfaceDidFocus(surface)
-        markSeenIfInView(surface)
+        agents.terminalDidFocus(surface.id)
+    }
+}
+
+// MARK: - AgentTerminalDirectory
+
+extension AppDelegate: AgentTerminalDirectory {
+    func isOpen(_ terminal: UUID) -> Bool {
+        surface(withID: terminal) != nil
+    }
+
+    func isInView(_ terminal: UUID) -> Bool {
+        guard let (window, surface) = surface(withID: terminal) else { return false }
+        return window.isInView(surface)
+    }
+
+    func names(of terminal: UUID) -> AgentCoordinator.TerminalNames? {
+        guard let (window, surface) = surface(withID: terminal) else { return nil }
+        return .init(workspace: window.store.workspace(containing: surface)?.0.name, title: surface.title, directory: surface.workingDirectory)
+    }
+
+    func reveal(_ terminal: UUID) {
+        guard let (window, surface) = surface(withID: terminal) else { return }
+        window.reveal(surface)
+    }
+
+    func agentsDidChange(in terminal: UUID) {
+        // The agents palette lists every window's terminals.
+        windows.forEach { $0.controller.commandPalette?.updateAgentIndicators() }
+        guard let (window, surface) = surface(withID: terminal),
+            let (workspace, tab) = window.store.workspace(containing: surface)
+        else { return }
+        window.controller.agentsDidChange(in: workspace, tab: tab)
     }
 }

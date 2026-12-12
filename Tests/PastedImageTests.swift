@@ -144,7 +144,16 @@ final class PastedImageTests: XCTestCase {
         pasteboard.addTypes([.tiff], owner: nil)
         pasteboard.setData(try XCTUnwrap(NSBitmapImageRep(data: pngData())?.tiffRepresentation), forType: .tiff)
 
-        XCTAssertEqual(pasteboard.getOpinionatedStringContents(), Ghostty.shellEscape(file.path))
+        XCTAssertEqual(pasteboard.getOpinionatedStringContents(), DropText.escape(file.path))
+    }
+
+    func testCopiedFileWithANewlineInItsNamePastesAsOneLine() throws {
+        pasteboard.clearContents()
+        pasteboard.writeObjects([URL(fileURLWithPath: "/tmp/a\nb.txt") as NSURL])
+
+        let text = try XCTUnwrap(pasteboard.getOpinionatedStringContents())
+        XCTAssertEqual(text, "/tmp/a'\n'b.txt")
+        XCTAssertFalse(text.replacingOccurrences(of: "'\n'", with: "").contains("\n"))
     }
 
     func testPDFIsNotAnImage() {

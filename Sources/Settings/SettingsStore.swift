@@ -31,10 +31,14 @@ final class SettingsStore {
     /// The changes not yet written, kept until a write succeeds and replayed
     /// onto the file whenever it is found changed on disk.
     @ObservationIgnored private var pendingChanges: [(inout ConfigDocument) -> Void] = []
-    @ObservationIgnored private var themeCache: (theme: String?, documents: [ConfigDocument]) = (nil, [])
+    @ObservationIgnored private var themeCache: (theme: String?, isDark: Bool, documents: [ConfigDocument]) = (nil, false, [])
+    /// Whether the dark theme of a light and dark pair is the one in effect.
+    @ObservationIgnored private let isDark: @MainActor () -> Bool
 
-    init(file: URL = ConfigFile.url) {
+    /// `isDark` is the app's appearance unless given.
+    init(file: URL = ConfigFile.url, isDark: (@MainActor () -> Bool)? = nil) {
         self.file = file
+        self.isDark = isDark ?? { NSApplication.shared.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua }
         document = ConfigDocument("")
         refreshFromDisk()
         findOverrides()
@@ -56,17 +60,17 @@ final class SettingsStore {
         themeDocuments.lazy.compactMap { $0[setting.key].flatMap(setting.parse) }.first ?? setting.defaultValue
     }
 
-    /// The files of the light and dark themes, which Ghostty loads before
-    /// this file, so a line here wins over them.
+    /// The file of the theme in effect, light or dark, which Ghostty loads
+    /// before this file, so a line here wins over it.
     private var themeDocuments: [ConfigDocument] {
         let theme = document[Option.theme]
-        if themeCache.theme != theme {
+        let isDark = isDark()
+        if themeCache.theme != theme || themeCache.isDark != isDark {
             let choice = ThemeChoice(theme)
-            let names = Array(Set([choice.light, choice.dark].compactMap { $0 })).sorted()
-            let documents = names.compactMap(Themes.file(named:)).compactMap { url in
+            let documents = [isDark ? choice.dark : choice.light].compactMap { $0 }.compactMap(Themes.file(named:)).compactMap { url in
                 (try? String(contentsOf: url, encoding: .utf8)).map(ConfigDocument.init)
             }
-            themeCache = (theme, documents)
+            themeCache = (theme, isDark, documents)
         }
         return themeCache.documents
     }
@@ -190,9 +194,18 @@ final class SettingsStore {
         let included = ConfigFile.includes(of: document, at: file)
         includes = included.map(\.document)
         overrides = included.flatMap { include in
-            Option.keys.filter { $0 != Option.fontFamily && !include.document.values(for: $0).isEmpty }.map { key in
-                "\(key) is set in \(include.url.path.abbreviatingHome), which overrides the value in this window"
+            let path = include.url.path.abbreviatingHome
+            let shown = Option.keys.filter { $0 != Option.fontFamily && !include.document.values(for: $0).isEmpty }.map { key in
+                "\(key) is set in \(path), which overrides the value in this window"
             }
+            // libghostty never sees these from the main file, and reports them from an included one.
+            let flowOptions = FlowKey.allCases.map(\.rawValue).filter { !include.document.values(for: $0).isEmpty }.map { key in
+                "\(key) is set in \(path), which does nothing: Flow reads its own options from the main config file only"
+            }
+            let flowBindings = include.document.values(for: "keybind").compactMap { Keybind($0)?.command }.map { command in
+                "\(path) binds \(command.action), which does nothing: Flow reads its own shortcuts from the main config file only"
+            }
+            return shown + flowOptions + flowBindings
         }
     }
 

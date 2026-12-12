@@ -295,10 +295,8 @@ final class GhosttyRuntime {
             // Only these come from Ghostty itself; any program can print the others.
             case GHOSTTY_ACTION_OPEN_URL_KIND_TEXT, GHOSTTY_ACTION_OPEN_URL_KIND_HTML:
                 guard let url = LinkTarget.url(for: string, relativeTo: surface?.workingDirectory) else { return false }
-                if openURL.kind == GHOSTTY_ACTION_OPEN_URL_KIND_TEXT,
-                    let editor = NSWorkspace.shared.urlForApplication(toOpen: .plainText)
-                {
-                    NSWorkspace.shared.open([url], withApplicationAt: editor, configuration: NSWorkspace.OpenConfiguration())
+                if openURL.kind == GHOSTTY_ACTION_OPEN_URL_KIND_TEXT {
+                    NSWorkspace.shared.openAsPlainText(url)
                 } else {
                     NSWorkspace.shared.open(url)
                 }

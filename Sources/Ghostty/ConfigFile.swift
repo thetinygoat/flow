@@ -38,7 +38,8 @@ enum ConfigFile {
         ]
     }
 
-    private static var configHome: URL {
+    /// Where XDG_CONFIG_HOME points, or `~/.config`.
+    static var configHome: URL {
         ProcessInfo.processInfo.environment["XDG_CONFIG_HOME"].map { URL(fileURLWithPath: $0, isDirectory: true) }
             ?? FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".config", isDirectory: true)
     }
@@ -226,10 +227,18 @@ extension ConfigFile {
         }
         // The file has no extension, so it is opened as plain text rather
         // than with whatever claims extensionless files.
-        guard let editor = NSWorkspace.shared.urlForApplication(toOpen: .plainText) else {
-            NSWorkspace.shared.open(url)
+        NSWorkspace.shared.openAsPlainText(url)
+    }
+}
+
+extension NSWorkspace {
+    /// In the user's plain-text editor, or as the file's type says when
+    /// there is none.
+    func openAsPlainText(_ url: URL) {
+        guard let editor = urlForApplication(toOpen: .plainText) else {
+            open(url)
             return
         }
-        NSWorkspace.shared.open([url], withApplicationAt: editor, configuration: NSWorkspace.OpenConfiguration())
+        open([url], withApplicationAt: editor, configuration: OpenConfiguration())
     }
 }

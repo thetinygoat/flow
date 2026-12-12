@@ -40,6 +40,32 @@ final class SettingsStoreTests: XCTestCase {
         XCTAssertEqual(read.count, 2, "with nothing to save, it reloads anyway")
     }
 
+    func testAThemesOptionsComeFromTheOneInEffect() throws {
+        let light = directory.appendingPathComponent("light-theme"), dark = directory.appendingPathComponent("dark-theme")
+        try "cursor-style = underline\n".write(to: light, atomically: true, encoding: .utf8)
+        try "cursor-style = bar\n".write(to: dark, atomically: true, encoding: .utf8)
+        let file = directory.appendingPathComponent("config")
+        try "theme = light:\(light.path),dark:\(dark.path)\n".write(to: file, atomically: true, encoding: .utf8)
+        var isDark = false
+        let store = SettingsStore(file: file, isDark: { isDark })
+        XCTAssertEqual(store.value(Option.cursorStyle), "underline")
+        isDark = true
+        XCTAssertEqual(store.value(Option.cursorStyle), "bar")
+    }
+
+    func testFlowsOwnSettingsInAnIncludedFileAreReported() throws {
+        try "agent-finished-sound = Basso\nkeybind = super+y=toggle_agent_palette\nkeybind = super+u=new_tab\n".write(
+            to: directory.appendingPathComponent("extra"), atomically: true, encoding: .utf8)
+        let file = directory.appendingPathComponent("config")
+        try "config-file = extra\n".write(to: file, atomically: true, encoding: .utf8)
+        let overrides = SettingsStore(file: file).overrides
+        XCTAssertEqual(overrides.count, 2, overrides.joined(separator: "\n"))
+        XCTAssertTrue(overrides[0].hasPrefix("agent-finished-sound is set in "))
+        XCTAssertTrue(overrides[0].hasSuffix("Flow reads its own options from the main config file only"))
+        XCTAssertTrue(overrides[1].contains("binds toggle_agent_palette"))
+        XCTAssertTrue(overrides[1].hasSuffix("Flow reads its own shortcuts from the main config file only"))
+    }
+
     func testTheDefaultRemovesTheLine() throws {
         let file = directory.appendingPathComponent("config")
         try "font-size = 12\n".write(to: file, atomically: true, encoding: .utf8)

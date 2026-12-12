@@ -38,7 +38,8 @@ enum ConfigFile {
         ]
     }
 
-    private static var configHome: URL {
+    /// Where XDG_CONFIG_HOME points, or `~/.config`.
+    static var configHome: URL {
         ProcessInfo.processInfo.environment["XDG_CONFIG_HOME"].map { URL(fileURLWithPath: $0, isDirectory: true) }
             ?? FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".config", isDirectory: true)
     }
@@ -49,55 +50,94 @@ enum ConfigFile {
     /// report each one as unknown, so it never sees them.
     static let flowKeys = FlowOption.keys
 
-    /// Each copy is named for the original's whole path, so a message about
-    /// a copy can name the original.
     static let ghosttyCopies = FileManager.default.temporaryDirectory.appendingPathComponent("flow-config", isDirectory: true)
 
-    /// Hands libghostty the file, or a copy without Flow's options when it
-    /// sets any. In the copy a key bound to one of Flow's actions is unbound
-    /// instead, so no default of Ghostty's runs before Flow's menu. The
-    /// copy's relative paths still lead to the original's files, and its
-    /// lines keep their numbers. A file that is not UTF-8 text goes as it
-    /// is, since Flow cannot read its options.
-    static func withGhosttyFile(for url: URL, flowKeys: Set<String> = flowKeys, _ load: (URL) -> Void) {
-        guard let text = try? String(contentsOf: url, encoding: .utf8) else { return load(url) }
-        var document = ConfigDocument(text)
-        let blanked = document.blankEntries { key, _ in flowKeys.contains(key) }
-        var otherSpellings: [String] = []
-        let unbound = document.replaceValues(for: "keybind") { value in
-            guard let values = Keybind.ghosttyValues(for: value) else { return nil }
-            otherSpellings += values.dropFirst()
-            return values.first
+    /// The copy libghostty read in place of a config file.
+    struct GhosttyCopy: Equatable {
+        var copy: URL
+        var original: URL
+
+        /// libghostty's messages start with the path of the file they are
+        /// about, which should be the one the user wrote.
+        func namingOriginal(_ message: String) -> String {
+            let prefix = copy.path + ":"
+            guard message.hasPrefix(prefix) else { return message }
+            return original.path + ":" + message.dropFirst(prefix.count)
         }
-        // After every other line, so the lines keep their numbers.
-        otherSpellings.forEach { document.append("keybind", $0) }
-        guard blanked || unbound else { return load(url) }
+    }
+
+    /// Hands libghostty the file, or a copy when it sets one of Flow's
+    /// options or binds one of Flow's actions, and returns that copy. In the
+    /// copy those lines are blank, so the lines keep their numbers, and every
+    /// key a Flow command ends up with is unbound at the end, so no binding
+    /// of Ghostty's runs before Flow's menu. The copy's relative paths still
+    /// lead to the original's files. A file that is not UTF-8 text goes as
+    /// it is, since Flow cannot read its options.
+    @discardableResult
+    static func withGhosttyFile(for url: URL, flowKeys: Set<String> = flowKeys, _ load: (URL) -> Void) -> GhosttyCopy? {
+        withGhosttyFile(for: url, text: read(url), flowKeys: flowKeys, load)
+    }
+
+    /// `text` is the file's, read by the caller; nil when it could not be.
+    @discardableResult
+    static func withGhosttyFile(for url: URL, text: String?, flowKeys: Set<String> = flowKeys, _ load: (URL) -> Void) -> GhosttyCopy? {
+        guard let text else {
+            load(url)
+            return nil
+        }
+        var document = ConfigDocument(text)
+        let bindings = KeyBindings(document: document)
+        // A `chain=` line adds to the binding before it, so it goes with a
+        // blanked one rather than joining the binding before that.
+        var chainsToBlanked = false
+        let blanked = document.blankEntries { key, value in
+            guard key == "keybind" else { return flowKeys.contains(key) }
+            if value.trimmingCharacters(in: .whitespaces).hasPrefix("chain=") { return chainsToBlanked }
+            chainsToBlanked = Keybind(value)?.command != nil
+            return chainsToBlanked
+        }
+        guard blanked else {
+            load(url)
+            return nil
+        }
+        for command in KeyboardShortcuts.changeable {
+            bindings.shortcut(for: command.action)?.ghosttySpellings.forEach { document.append("keybind", "\($0)=unbind") }
+        }
         document.anchorPaths(at: url.deletingLastPathComponent())
-        let copy = ghosttyCopies.appendingPathComponent(url.standardizedFileURL.path.addingPercentEncoding(withAllowedCharacters: copyNameCharacters)!)
+        // Its own name, so two Flows reading one file never share a copy.
+        let copy = ghosttyCopies.appendingPathComponent(UUID().uuidString)
+        removeStaleCopies()
         do {
             try FileManager.default.createDirectory(at: ghosttyCopies, withIntermediateDirectories: true)
             try document.text.write(to: copy, atomically: true, encoding: .utf8)
         } catch {
             logger.error("could not copy \(url.path, privacy: .public) for libghostty: \(error, privacy: .public)")
-            return load(url)
+            load(url)
+            return nil
         }
         load(copy)
         try? FileManager.default.removeItem(at: copy)
+        return GhosttyCopy(copy: copy, original: url)
     }
 
-    /// libghostty's messages start with the path of the file they are about.
-    static func namingOriginal(_ message: String) -> String {
-        let prefix = ghosttyCopies.path + "/"
-        guard message.hasPrefix(prefix) else { return message }
-        let rest = message.dropFirst(prefix.count)
-        let name = rest.prefix { $0 != ":" }
-        guard let original = name.removingPercentEncoding else { return message }
-        return original + rest.dropFirst(name.count)
+    /// Copies left behind by a Flow that stopped while libghostty read one.
+    /// A copy lives only for the read, so one a minute old is stale.
+    private static func removeStaleCopies() {
+        let old = Date().addingTimeInterval(-60)
+        let files =
+            (try? FileManager.default.contentsOfDirectory(
+                at: ghosttyCopies, includingPropertiesForKeys: [.contentModificationDateKey])) ?? []
+        for file in files {
+            guard let modified = try? file.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate, modified < old
+            else { continue }
+            try? FileManager.default.removeItem(at: file)
+        }
     }
 
-    /// Without `/`, so the copy is one file, or `:`, which ends the path in
-    /// libghostty's messages.
-    private static let copyNameCharacters = CharacterSet.alphanumerics.union(CharacterSet(charactersIn: "-._~"))
+    /// The file's text, or nil when it is missing or not UTF-8.
+    static func read(_ url: URL) -> String? {
+        try? String(contentsOf: url, encoding: .utf8)
+    }
 
     static let header = """
         # Flow settings. The Settings window rewrites the lines it manages; all
@@ -214,10 +254,18 @@ extension ConfigFile {
         }
         // The file has no extension, so it is opened as plain text rather
         // than with whatever claims extensionless files.
-        guard let editor = NSWorkspace.shared.urlForApplication(toOpen: .plainText) else {
-            NSWorkspace.shared.open(url)
+        NSWorkspace.shared.openAsPlainText(url)
+    }
+}
+
+extension NSWorkspace {
+    /// In the user's plain-text editor, or as the file's type says when
+    /// there is none.
+    func openAsPlainText(_ url: URL) {
+        guard let editor = urlForApplication(toOpen: .plainText) else {
+            open(url)
             return
         }
-        NSWorkspace.shared.open([url], withApplicationAt: editor, configuration: NSWorkspace.OpenConfiguration())
+        open([url], withApplicationAt: editor, configuration: OpenConfiguration())
     }
 }

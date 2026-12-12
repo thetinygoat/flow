@@ -93,7 +93,7 @@ final class ConfigSettingTests: XCTestCase {
         var fontSize: Float = 0
         XCTAssertTrue(ghostty_config_get(config.cValue, &fontSize, "font-size", 9))
         XCTAssertEqual(fontSize, 21)
-        XCTAssertEqual(GhosttyConfig(copying: config.cValue).diagnostics, config.diagnostics)
+        XCTAssertEqual(GhosttyConfig(copying: config.cValue, readFrom: config.copy).diagnostics, config.diagnostics)
     }
 
     func testChoicesReadGhosttysOtherSpellings() {
@@ -155,6 +155,7 @@ final class ConfigSettingTests: XCTestCase {
         XCTAssertEqual(ThemeChoice("Nord"), ThemeChoice(light: "Nord", dark: "Nord"))
         XCTAssertEqual(ThemeChoice("light:Builtin Light, dark:Nord"), ThemeChoice(light: "Builtin Light", dark: "Nord"))
         XCTAssertEqual(ThemeChoice(nil), ThemeChoice(light: nil, dark: nil))
+        XCTAssertEqual(ThemeChoice("a=b"), ThemeChoice(light: nil, dark: nil), "Ghostty reads = as a mistyped pair and rejects it")
         XCTAssertEqual(ThemeChoice(light: "A", dark: "B").value, "light:A,dark:B")
         XCTAssertEqual(ThemeChoice(light: nil, dark: "B").value, "light:\(Themes.ghosttyDefault),dark:B")
         XCTAssertEqual(ThemeChoice(light: "A", dark: "A").value, "A")

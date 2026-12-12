@@ -74,25 +74,88 @@ final class ConfigFileTests: XCTestCase {
 
     func testLibghosttyGetsACopyWithoutFlowsOptions() throws {
         let config = try file("flow/config", "agent-sound = Ping\nconfig-file = keys\nfont-size = 14\n")
-        var copy: URL?
-        ConfigFile.withGhosttyFile(for: config, flowKeys: ["agent-sound"]) { url in
-            copy = url
-            XCTAssertEqual(
-                try? String(contentsOf: url, encoding: .utf8),
-                "\nconfig-file = \(directory.appendingPathComponent("flow/keys").path)\nfont-size = 14\n")
-        }
-        let copied = try XCTUnwrap(copy)
-        XCTAssertNotEqual(copied, config)
-        XCTAssertFalse(FileManager.default.fileExists(atPath: copied.path), "only kept while libghostty reads it")
-        XCTAssertEqual(ConfigFile.namingOriginal("\(copied.path):3:font-size: bad"), "\(config.path):3:font-size: bad")
-        XCTAssertEqual(ConfigFile.namingOriginal("\(config.path):3:font-size: bad"), "\(config.path):3:font-size: bad")
+        var text: String?
+        let copy = try XCTUnwrap(
+            ConfigFile.withGhosttyFile(for: config, flowKeys: ["agent-sound"]) { text = try? String(contentsOf: $0, encoding: .utf8) })
+        XCTAssertEqual(copy.original, config)
+        XCTAssertTrue(
+            try XCTUnwrap(text).hasPrefix("\nconfig-file = \(directory.appendingPathComponent("flow/keys").path)\nfont-size = 14\n"),
+            "the option's line blank, a relative include anchored")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: copy.copy.path), "only kept while libghostty reads it")
     }
 
-    func testLibghosttyGetsFlowsKeysUnbound() throws {
-        let config = try file("flow/config", "keybind = super+1=toggle_agent_palette\nfont-size = 14\n")
-        var copied: String?
-        ConfigFile.withGhosttyFile(for: config) { copied = try? String(contentsOf: $0, encoding: .utf8) }
-        XCTAssertEqual(copied, "keybind = super+1=unbind\nfont-size = 14\nkeybind = super+digit_1=unbind\n")
+    func testEachReadGetsItsOwnCopy() throws {
+        let config = try file("flow/config", "agent-sound = Ping\n")
+        var read: [URL] = []
+        let first = ConfigFile.withGhosttyFile(for: config, flowKeys: ["agent-sound"]) { read.append($0) }
+        let second = ConfigFile.withGhosttyFile(for: config, flowKeys: ["agent-sound"]) { read.append($0) }
+        XCTAssertEqual(read.count, 2)
+        XCTAssertNotEqual(read[0], read[1], "two Flows reading one config never share a copy")
+        XCTAssertEqual([first?.copy, second?.copy], read)
+        XCTAssertFalse(read.contains { FileManager.default.fileExists(atPath: $0.path) })
+    }
+
+    func testAConfigAtALongPathKeepsFlowsOptionsFromLibghostty() throws {
+        XCTAssertTrue(TestGhostty.initialized)
+        let deep = (0..<3).map { _ in String(repeating: "d", count: 100) }.joined(separator: "/")
+        let config = try file("\(deep)/config", "agent-finished-sound = Glass\nfont-size = 14\n")
+        XCTAssertGreaterThan(config.path.count, 300)
+        let loaded = try GhosttyConfig(file: config)
+        XCTAssertEqual(loaded.diagnostics.filter { $0.contains("agent-finished-sound") }, [])
+    }
+
+    func testAMessageAboutTheCopyNamesTheOriginalAndItsLine() throws {
+        XCTAssertTrue(TestGhostty.initialized)
+        let lines = ["agent-finished-sound = Glass", "", "", "", "", "", "font-size = big"]
+        let config = try file("flow/config", lines.joined(separator: "\n") + "\n")
+        let loaded = try GhosttyConfig(file: config)
+        let message = try XCTUnwrap(loaded.diagnostics.first { $0.contains("font-size") })
+        XCTAssertTrue(message.hasPrefix("\(config.path):7:"), message)
+    }
+
+    func testAKeyReboundToSomethingElseIsNotUnbound() throws {
+        let config = try file("flow/config", "keybind = super+p=toggle_workspace_palette\nkeybind = super+key_p=new_tab\n")
+        var text = ""
+        ConfigFile.withGhosttyFile(for: config) { text = (try? String(contentsOf: $0, encoding: .utf8)) ?? "" }
+        XCTAssertTrue(text.contains("keybind = super+key_p=new_tab"))
+        XCTAssertFalse(text.contains("super+p=unbind"), text)
+        XCTAssertFalse(text.contains("super+key_p=unbind"), text)
+    }
+
+    func testASequenceStartingWithAFlowKeyIsLeftAlone() throws {
+        let config = try file("flow/config", "agent-finished-sound = Glass\nkeybind = super+p>n=new_tab\n")
+        var text = ""
+        ConfigFile.withGhosttyFile(for: config) { text = (try? String(contentsOf: $0, encoding: .utf8)) ?? "" }
+        XCTAssertTrue(text.contains("keybind = super+p>n=new_tab"))
+        XCTAssertFalse(text.contains("super+p=unbind"), text)
+    }
+
+    func testAChainGoesWithTheFlowBindingBeforeIt() throws {
+        let lines = ["keybind = super+n=new_window", "keybind = super+o=toggle_workspace_palette", "keybind = chain=goto_split:right"]
+        let config = try file("flow/config", lines.joined(separator: "\n") + "\n")
+        var text = ""
+        ConfigFile.withGhosttyFile(for: config) { text = (try? String(contentsOf: $0, encoding: .utf8)) ?? "" }
+        XCTAssertEqual(Array(text.components(separatedBy: "\n").prefix(3)), ["keybind = super+n=new_window", "", ""])
+    }
+
+    func testAMessageFromALongPathNamesTheOriginalAndItsLine() throws {
+        XCTAssertTrue(TestGhostty.initialized)
+        let deep = (0..<3).map { _ in String(repeating: "e", count: 100) }.joined(separator: "/")
+        let lines = ["keybind = super+o=toggle_workspace_palette", "agent-finished-sound = Glass", "", "", "", "", "font-size = big"]
+        let config = try file("\(deep)/config", lines.joined(separator: "\n") + "\n")
+        let message = try XCTUnwrap(try GhosttyConfig(file: config).diagnostics.first { $0.contains("font-size") })
+        XCTAssertTrue(message.hasPrefix("\(config.path):7:"), message)
+    }
+
+    func testAFlowKeyIsUnboundUnderBothSpellingsAndTheLinesKeepTheirPlaces() throws {
+        let config = try file("flow/config", "font-size = 14\nkeybind = super+o=toggle_workspace_palette\nfont-family = Menlo\n")
+        var text = ""
+        ConfigFile.withGhosttyFile(for: config) { text = (try? String(contentsOf: $0, encoding: .utf8)) ?? "" }
+        let lines = text.components(separatedBy: "\n")
+        XCTAssertEqual(Array(lines.prefix(3)), ["font-size = 14", "", "font-family = Menlo"])
+        XCTAssertTrue(lines.contains("keybind = super+o=unbind"), text)
+        XCTAssertTrue(lines.contains("keybind = super+key_o=unbind"), text)
+        XCTAssertFalse(lines.contains("keybind = super+p=unbind"), "⌘P is no longer the palette's")
     }
 
     func testRefusesToReplaceALinkLoop() throws {

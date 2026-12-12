@@ -40,9 +40,7 @@ enum Themes {
     /// The themes Ghostty finds by name: the user's own, then the ones Flow
     /// ships with.
     static let names: [String] = {
-        let home =
-            ProcessInfo.processInfo.environment["XDG_CONFIG_HOME"].map { URL(fileURLWithPath: $0) }
-            ?? FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".config")
+        let home = ConfigFile.configHome
         let directories = [home.appendingPathComponent("ghostty/themes"), Bundle.main.resourceURL?.appendingPathComponent("ghostty/themes")]
         let names = directories.compactMap { $0 }.flatMap { directory in
             (try? FileManager.default.contentsOfDirectory(atPath: directory.path)) ?? []
@@ -54,9 +52,7 @@ enum Themes {
     /// user's theme of that name before the bundled one.
     static func file(named theme: String) -> URL? {
         if theme.hasPrefix("/") { return URL(fileURLWithPath: theme) }
-        let home =
-            ProcessInfo.processInfo.environment["XDG_CONFIG_HOME"].map { URL(fileURLWithPath: $0) }
-            ?? FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".config")
+        let home = ConfigFile.configHome
         return [home.appendingPathComponent("ghostty/themes"), Bundle.main.resourceURL?.appendingPathComponent("ghostty/themes")]
             .compactMap { $0?.appendingPathComponent(theme) }
             .first { FileManager.default.fileExists(atPath: $0.path) }

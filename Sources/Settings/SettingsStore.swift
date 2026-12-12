@@ -31,10 +31,14 @@ final class SettingsStore {
     /// The changes not yet written, kept until a write succeeds and replayed
     /// onto the file whenever it is found changed on disk.
     @ObservationIgnored private var pendingChanges: [(inout ConfigDocument) -> Void] = []
-    @ObservationIgnored private var themeCache: (theme: String?, documents: [ConfigDocument]) = (nil, [])
+    @ObservationIgnored private var themeCache: (theme: String?, light: [ConfigDocument], dark: [ConfigDocument]) = (nil, [], [])
+    /// Whether the dark theme of a light and dark pair is the one in
+    /// effect. Its owner keeps it in step with the terminals' appearance.
+    var isDark: Bool
 
-    init(file: URL = ConfigFile.url) {
+    init(file: URL = ConfigFile.url, isDark: Bool = false) {
         self.file = file
+        self.isDark = isDark
         document = ConfigDocument("")
         refreshFromDisk()
         findOverrides()
@@ -47,35 +51,36 @@ final class SettingsStore {
     }
 
     func value<Value>(_ setting: ConfigSetting<Value>) -> Value {
-        document[setting.key].flatMap(setting.parse) ?? inherited(setting)
+        document[setting.key].flatMap(setting.parse) ?? inherited(setting, isDark: isDark)
     }
 
     /// What applies when the file leaves an option out: the theme's value,
     /// since a theme file can set any option, or else Ghostty's default.
-    private func inherited<Value>(_ setting: ConfigSetting<Value>) -> Value {
-        themeDocuments.lazy.compactMap { $0[setting.key].flatMap(setting.parse) }.first ?? setting.defaultValue
+    private func inherited<Value>(_ setting: ConfigSetting<Value>, isDark: Bool) -> Value {
+        themeDocuments(isDark: isDark).lazy.compactMap { $0[setting.key].flatMap(setting.parse) }.first ?? setting.defaultValue
     }
 
-    /// The files of the light and dark themes, which Ghostty loads before
-    /// this file, so a line here wins over them.
-    private var themeDocuments: [ConfigDocument] {
+    /// The file of the light or the dark theme, which Ghostty loads before
+    /// this file, so a line here wins over it.
+    private func themeDocuments(isDark: Bool) -> [ConfigDocument] {
         let theme = document[Option.theme]
         if themeCache.theme != theme {
             let choice = ThemeChoice(theme)
-            let names = Array(Set([choice.light, choice.dark].compactMap { $0 })).sorted()
-            let documents = names.compactMap(Themes.file(named:)).compactMap { url in
-                (try? String(contentsOf: url, encoding: .utf8)).map(ConfigDocument.init)
+            func documents(_ name: String?) -> [ConfigDocument] {
+                [name].compactMap { $0 }.compactMap(Themes.file(named:)).compactMap { url in
+                    (try? String(contentsOf: url, encoding: .utf8)).map(ConfigDocument.init)
+                }
             }
-            themeCache = (theme, documents)
+            themeCache = (theme, documents(choice.light), documents(choice.dark))
         }
-        return themeCache.documents
+        return isDark ? themeCache.dark : themeCache.light
     }
 
-    /// Setting an option to what applies without it removes it from the file;
-    /// anything else is written, even Ghostty's default when a theme sets
-    /// another value.
+    /// Setting an option to what applies without it, in light and dark
+    /// alike, removes it from the file; anything else is written, even
+    /// Ghostty's default when a theme sets another value.
     func set<Value>(_ setting: ConfigSetting<Value>, _ value: Value) {
-        let removable = value == inherited(setting)
+        let removable = value == inherited(setting, isDark: false) && value == inherited(setting, isDark: true)
         update { $0[setting.key] = removable ? nil : setting.format(value) }
     }
 
@@ -112,6 +117,13 @@ final class SettingsStore {
         pendingSave = nil
         guard !pendingChanges.isEmpty else { return false }
         return save()
+    }
+
+    /// Writes unsaved changes first, so a reload reads them. Writing them
+    /// reloads through `onSave`; otherwise `reload` runs. Either way the
+    /// config is read once.
+    func saveBeforeReload(_ reload: () -> Void) {
+        if !saveNow() { reload() }
     }
 
     /// Any change to the document, saved like the others.
@@ -183,9 +195,18 @@ final class SettingsStore {
         let included = ConfigFile.includes(of: document, at: file)
         includes = included.map(\.document)
         overrides = included.flatMap { include in
-            Option.keys.filter { $0 != Option.fontFamily && !include.document.values(for: $0).isEmpty }.map { key in
-                "\(key) is set in \(include.url.path.abbreviatingHome), which overrides the value in this window"
+            let path = include.url.path.abbreviatingHome
+            let shown = Option.keys.filter { $0 != Option.fontFamily && !include.document.values(for: $0).isEmpty }.map { key in
+                "\(key) is set in \(path), which overrides the value in this window"
             }
+            // libghostty never sees these from the main file, and reports them from an included one.
+            let flowOptions = FlowKey.allCases.map(\.rawValue).filter { !include.document.values(for: $0).isEmpty }.map { key in
+                "\(key) is set in \(path), where it has no effect: Flow reads its own options from the main config file only"
+            }
+            let flowBindings = include.document.values(for: "keybind").compactMap { Keybind($0)?.command }.map { command in
+                "\(path) binds a key to \(command.action), which leaves the key doing nothing: Flow reads its own shortcuts from the main config file only"
+            }
+            return shown + flowOptions + flowBindings
         }
     }
 

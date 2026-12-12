@@ -47,6 +47,14 @@ extension AppDelegate: GhosttyRuntimeDelegate {
         window(containing: surface).map { showPalette(.workspaces, in: $0) }
     }
 
+    func runtimeWantsReloadConfig(_ runtime: GhosttyRuntime) {
+        reloadConfig()
+    }
+
+    func runtimeDidChangeColorScheme(_ runtime: GhosttyRuntime) {
+        loadedSettings?.isDark = runtime.isDark
+    }
+
     func runtimeWantsOpenConfig(_ runtime: GhosttyRuntime) {
         showSettings()
     }

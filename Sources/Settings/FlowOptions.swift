@@ -1,30 +1,38 @@
 import Foundation
 
+/// The keys of Flow's own options. Each option is made from one, so none
+/// can be left out of `FlowOption.keys` and reach libghostty.
+enum FlowKey: String, CaseIterable {
+    case secureKeyboardEntry = "secure-keyboard-entry"
+    case needsInputNotification = "agent-needs-input-notification"
+    case needsInputSound = "agent-needs-input-sound"
+    case finishedNotification = "agent-finished-notification"
+    case finishedSound = "agent-finished-sound"
+    case telemetry
+}
+
 /// Flow's own options in the config file, for what Ghostty has no option for.
 /// libghostty never sees them.
 enum FlowOption {
-    static let secureKeyboardEntry = ConfigSetting<Bool>("secure-keyboard-entry", default: false)
-    static let needsInputNotification = ConfigSetting<Bool>("agent-needs-input-notification", default: true)
-    static let needsInputSound = sound("agent-needs-input-sound", default: "Ping")
-    static let finishedNotification = ConfigSetting<Bool>("agent-finished-notification", default: true)
-    static let finishedSound = sound("agent-finished-sound", default: "Glass")
+    static let secureKeyboardEntry = ConfigSetting<Bool>(FlowKey.secureKeyboardEntry.rawValue, default: false)
+    static let needsInputNotification = ConfigSetting<Bool>(FlowKey.needsInputNotification.rawValue, default: true)
+    static let needsInputSound = sound(.needsInputSound, default: "Ping")
+    static let finishedNotification = ConfigSetting<Bool>(FlowKey.finishedNotification.rawValue, default: true)
+    static let finishedSound = sound(.finishedSound, default: "Glass")
     /// A misspelled value reads as off, since whoever wrote it was turning
     /// telemetry off.
     static let telemetry = ConfigSetting<Bool>(
-        key: "telemetry", defaultValue: true,
+        key: FlowKey.telemetry.rawValue, defaultValue: true,
         parse: { $0.isEmpty ? nil : ConfigBool.parse($0) ?? false },
         format: { String($0) })
 
-    static let keys: Set<String> = [
-        secureKeyboardEntry.key, needsInputNotification.key, needsInputSound.key, finishedNotification.key, finishedSound.key,
-        telemetry.key,
-    ]
+    static let keys = Set(FlowKey.allCases.map(\.rawValue))
 
     /// A sound's name, or `none` for silence, which reads as no name. An empty
     /// value goes back to the default, as it does for Ghostty's options.
-    private static func sound(_ key: String, default defaultValue: String) -> ConfigSetting<String> {
+    private static func sound(_ key: FlowKey, default defaultValue: String) -> ConfigSetting<String> {
         ConfigSetting(
-            key: key, defaultValue: defaultValue,
+            key: key.rawValue, defaultValue: defaultValue,
             parse: { $0.isEmpty ? nil : $0 == "none" ? "" : $0 },
             format: { $0.isEmpty ? "none" : $0 })
     }
@@ -99,7 +107,12 @@ struct FlowOptions {
     }
 
     init(file: URL) {
-        let document = ConfigDocument((try? String(contentsOf: file, encoding: .utf8)) ?? "")
+        self.init(file: file, text: ConfigFile.read(file))
+    }
+
+    /// `text` is the file's, read by the caller; nil when it could not be.
+    init(file: URL, text: String?) {
+        let document = ConfigDocument(text ?? "")
         self.init(document, includes: ConfigFile.includes(of: document, at: file).map(\.document))
     }
 

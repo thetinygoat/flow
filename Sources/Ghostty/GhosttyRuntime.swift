@@ -19,6 +19,8 @@ protocol GhosttyRuntimeDelegate: AnyObject {
     func runtime(_ runtime: GhosttyRuntime, wantsToggleZoomFrom surface: TerminalSurfaceView)
     func runtime(_ runtime: GhosttyRuntime, wantsSecureKeyboardEntry enabled: Bool)
     func runtimeWantsOpenConfig(_ runtime: GhosttyRuntime)
+    func runtimeWantsReloadConfig(_ runtime: GhosttyRuntime)
+    func runtimeDidChangeColorScheme(_ runtime: GhosttyRuntime)
     func runtime(_ runtime: GhosttyRuntime, wantsCommandPaletteFrom surface: TerminalSurfaceView)
     func runtime(_ runtime: GhosttyRuntime, wantsNotification title: String, body: String, from surface: TerminalSurfaceView)
     func runtime(_ runtime: GhosttyRuntime, didFinish command: CommandFinish, in surface: TerminalSurfaceView)
@@ -48,8 +50,9 @@ final class GhosttyRuntime {
 
     init(configFile: URL = ConfigFile.url) throws {
         self.configFile = configFile
-        config = try GhosttyConfig(file: configFile)
-        options = FlowOptions(file: configFile)
+        let text = ConfigFile.read(configFile)
+        config = try GhosttyConfig(file: configFile, text: text)
+        options = FlowOptions(file: configFile, text: text)
 
         let handle = Handle()
         self.handle = handle
@@ -129,8 +132,11 @@ final class GhosttyRuntime {
         }
     }
 
+    var isDark: Bool { colorScheme == GHOSTTY_COLOR_SCHEME_DARK }
+
     private func setColorScheme(_ scheme: ghostty_color_scheme_e) {
         colorScheme = scheme
+        delegate?.runtimeDidChangeColorScheme(self)
         ghostty_app_set_color_scheme(app, scheme)
         for surface in surfaces.allObjects {
             surface.setColorScheme(scheme)
@@ -157,10 +163,13 @@ final class GhosttyRuntime {
     /// libghostty passes the new config on to every terminal and then reports
     /// it back as a config change, which is when the windows take it up.
     /// Updating the terminals again here would give each one the config twice.
+    /// The file is read once, so libghostty's config and Flow's options
+    /// can't disagree.
     func reloadConfig() {
-        guard let newConfig = try? GhosttyConfig(file: configFile) else { return }
+        let text = ConfigFile.read(configFile)
+        guard let newConfig = try? GhosttyConfig(file: configFile, text: text) else { return }
         config = newConfig
-        options = FlowOptions(file: configFile)
+        options = FlowOptions(file: configFile, text: text)
         for surface in surfaces.allObjects {
             surface.configDidChange(newConfig)
         }
@@ -290,10 +299,8 @@ final class GhosttyRuntime {
             // Only these come from Ghostty itself; any program can print the others.
             case GHOSTTY_ACTION_OPEN_URL_KIND_TEXT, GHOSTTY_ACTION_OPEN_URL_KIND_HTML:
                 guard let url = LinkTarget.url(for: string, relativeTo: surface?.workingDirectory) else { return false }
-                if openURL.kind == GHOSTTY_ACTION_OPEN_URL_KIND_TEXT,
-                    let editor = NSWorkspace.shared.urlForApplication(toOpen: .plainText)
-                {
-                    NSWorkspace.shared.open([url], withApplicationAt: editor, configuration: NSWorkspace.OpenConfiguration())
+                if openURL.kind == GHOSTTY_ACTION_OPEN_URL_KIND_TEXT {
+                    NSWorkspace.shared.openAsPlainText(url)
                 } else {
                     NSWorkspace.shared.open(url)
                 }
@@ -304,8 +311,22 @@ final class GhosttyRuntime {
                 UntrustedLinkAlert.open(.matched(string, relativeTo: surface?.workingDirectory), in: surface?.window)
             }
 
+        // A soft reload, sent when the light or dark theme takes effect, wants
+        // the config already loaded back, which libghostty resolves for the
+        // new theme. It comes before the delegate is set at launch too. Each
+        // terminal sends its own, for itself alone.
         case GHOSTTY_ACTION_RELOAD_CONFIG:
-            reloadConfig()
+            if action.action.reload_config.soft {
+                withExtendedLifetime(config) { config in
+                    if let surface {
+                        surface.surface.map { ghostty_surface_update_config($0, config.cValue) }
+                    } else {
+                        ghostty_app_update_config(app, config.cValue)
+                    }
+                }
+            } else {
+                delegate?.runtimeWantsReloadConfig(self)
+            }
 
         case GHOSTTY_ACTION_OPEN_CONFIG:
             delegate?.runtimeWantsOpenConfig(self)
@@ -355,7 +376,7 @@ final class GhosttyRuntime {
         // A new app config arrives after each reload and when the light or
         // dark theme takes effect; Flow's own window colors follow it.
         case GHOSTTY_ACTION_CONFIG_CHANGE where surface == nil:
-            config = GhosttyConfig(copying: action.action.config_change.config)
+            config = GhosttyConfig(copying: action.action.config_change.config, readFrom: config.copy)
             onConfigChange?()
 
         case GHOSTTY_ACTION_CONFIG_CHANGE, GHOSTTY_ACTION_RENDERER_HEALTH, GHOSTTY_ACTION_COLOR_CHANGE, GHOSTTY_ACTION_PROGRESS_REPORT:

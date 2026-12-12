@@ -26,6 +26,49 @@ final class SettingsStoreTests: XCTestCase {
         XCTAssertEqual(try String(contentsOf: file, encoding: .utf8), "# mine\nkeybind = cmd+k=clear_screen\nfont-size = 15\ncursor-style = bar\n")
     }
 
+    func testAReloadReadsWhatSettingsHasYetToSave() throws {
+        let file = directory.appendingPathComponent("config")
+        try "font-size = 12\n".write(to: file, atomically: true, encoding: .utf8)
+        let store = SettingsStore(file: file)
+        var read: [String] = []
+        let reload = { read.append((try? String(contentsOf: file, encoding: .utf8)) ?? "") }
+        store.onSave = reload
+        store.set(Option.backgroundOpacity, 0.5)
+        store.saveBeforeReload(reload)
+        XCTAssertEqual(read, ["font-size = 12\nbackground-opacity = 0.5\n"], "one reload, after the change is written")
+        store.saveBeforeReload(reload)
+        XCTAssertEqual(read.count, 2, "with nothing to save, it reloads anyway")
+    }
+
+    func testAThemesOptionsComeFromTheOneInEffect() throws {
+        let light = directory.appendingPathComponent("light-theme"), dark = directory.appendingPathComponent("dark-theme")
+        try "cursor-style = underline\n".write(to: light, atomically: true, encoding: .utf8)
+        try "cursor-style = bar\n".write(to: dark, atomically: true, encoding: .utf8)
+        let file = directory.appendingPathComponent("config")
+        try "theme = light:\(light.path),dark:\(dark.path)\n".write(to: file, atomically: true, encoding: .utf8)
+        let store = SettingsStore(file: file, isDark: false)
+        XCTAssertEqual(store.value(Option.cursorStyle), "underline")
+        store.isDark = true
+        XCTAssertEqual(store.value(Option.cursorStyle), "bar")
+        store.set(Option.cursorStyle, "bar")
+        store.saveNow()
+        XCTAssertTrue(
+            try String(contentsOf: file, encoding: .utf8).contains("cursor-style = bar"), "kept, or light mode would show underline")
+    }
+
+    func testFlowsOwnSettingsInAnIncludedFileAreReported() throws {
+        try "agent-finished-sound = Basso\nkeybind = super+y=toggle_agent_palette\nkeybind = super+u=new_tab\n".write(
+            to: directory.appendingPathComponent("extra"), atomically: true, encoding: .utf8)
+        let file = directory.appendingPathComponent("config")
+        try "config-file = extra\n".write(to: file, atomically: true, encoding: .utf8)
+        let overrides = SettingsStore(file: file).overrides
+        XCTAssertEqual(overrides.count, 2, overrides.joined(separator: "\n"))
+        XCTAssertTrue(overrides[0].hasPrefix("agent-finished-sound is set in "))
+        XCTAssertTrue(overrides[0].hasSuffix("Flow reads its own options from the main config file only"))
+        XCTAssertTrue(overrides[1].contains("binds a key to toggle_agent_palette"))
+        XCTAssertTrue(overrides[1].contains("leaves the key doing nothing"))
+    }
+
     func testTheDefaultRemovesTheLine() throws {
         let file = directory.appendingPathComponent("config")
         try "font-size = 12\n".write(to: file, atomically: true, encoding: .utf8)

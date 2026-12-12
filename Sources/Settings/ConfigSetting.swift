@@ -138,40 +138,59 @@ extension ConfigSetting where Value == ConfigFlags {
     }
 }
 
+/// The keys of the options the Settings window shows, in the order it
+/// lists the ones an included file sets. Each option is made from one.
+enum OptionKey: String, CaseIterable {
+    case fontFamily = "font-family"
+    case theme
+    case fontSize = "font-size"
+    case fontThicken = "font-thicken"
+    case cursorStyle = "cursor-style"
+    case cursorBlink = "cursor-style-blink"
+    case backgroundOpacity = "background-opacity"
+    case unfocusedSplitOpacity = "unfocused-split-opacity"
+    case scrollbar
+    case command
+    case confirmClose = "confirm-close-surface"
+    case copyOnSelect = "copy-on-select"
+    case shellIntegrationFeatures = "shell-integration-features"
+    case mouseHideWhileTyping = "mouse-hide-while-typing"
+    case autoSecureInput = "macos-auto-secure-input"
+    case notifyOnCommandFinish = "notify-on-command-finish"
+    case notifyOnCommandFinishAction = "notify-on-command-finish-action"
+    case notifyOnCommandFinishAfter = "notify-on-command-finish-after"
+}
+
 /// The options the Settings window shows.
 enum Option {
-    static let fontFamily = "font-family"
-    static let theme = "theme"
-    static let fontSize = ConfigSetting<Double>("font-size", default: 13)
-    static let fontThicken = ConfigSetting<Bool>("font-thicken", default: false)
-    static let cursorStyle = ConfigSetting<String>("cursor-style", default: "block", choices: ["block", "bar", "underline", "block_hollow"])
-    static let cursorBlink = ConfigSetting<Bool>("cursor-style-blink", default: true)
-    static let backgroundOpacity = ConfigSetting<Double>("background-opacity", default: 1)
-    static let unfocusedSplitOpacity = ConfigSetting<Double>("unfocused-split-opacity", default: 0.7)
-    static let scrollbar = ConfigSetting<String>("scrollbar", default: "system", choices: ["system", "never"])
-    static let command = ConfigSetting<String>("command", default: "")
-    static let confirmClose = ConfigSetting<String>("confirm-close-surface", default: "true", choices: ["false", "true", "always"])
+    static let fontFamily = OptionKey.fontFamily.rawValue
+    static let theme = OptionKey.theme.rawValue
+    static let fontSize = ConfigSetting<Double>(OptionKey.fontSize.rawValue, default: 13)
+    static let fontThicken = ConfigSetting<Bool>(OptionKey.fontThicken.rawValue, default: false)
+    static let cursorStyle = ConfigSetting<String>(
+        OptionKey.cursorStyle.rawValue, default: "block", choices: ["block", "bar", "underline", "block_hollow"])
+    static let cursorBlink = ConfigSetting<Bool>(OptionKey.cursorBlink.rawValue, default: true)
+    static let backgroundOpacity = ConfigSetting<Double>(OptionKey.backgroundOpacity.rawValue, default: 1)
+    static let unfocusedSplitOpacity = ConfigSetting<Double>(OptionKey.unfocusedSplitOpacity.rawValue, default: 0.7)
+    static let scrollbar = ConfigSetting<String>(OptionKey.scrollbar.rawValue, default: "system", choices: ["system", "never"])
+    static let command = ConfigSetting<String>(OptionKey.command.rawValue, default: "")
+    static let confirmClose = ConfigSetting<String>(OptionKey.confirmClose.rawValue, default: "true", choices: ["false", "true", "always"])
     /// `true` copies to the system clipboard on macOS, like `clipboard` and `both`.
     static let copyOnSelect = ConfigSetting<String>(
-        "copy-on-select", default: "none", choices: ["false", "true", "none", "primary", "clipboard", "both"])
+        OptionKey.copyOnSelect.rawValue, default: "none", choices: ["false", "true", "none", "primary", "clipboard", "both"])
     /// The `cursor` switch has the shell set a blinking bar at its prompt,
     /// which overrides `cursor-style` and `cursor-style-blink` there.
     static let shellIntegrationFeatures = ConfigSetting<ConfigFlags>(
-        "shell-integration-features",
+        OptionKey.shellIntegrationFeatures.rawValue,
         default: ConfigFlags(
             names: ["cursor", "sudo", "title", "ssh-env", "ssh-terminfo", "path"], on: ["cursor", "title", "path"]))
-    static let mouseHideWhileTyping = ConfigSetting<Bool>("mouse-hide-while-typing", default: false)
-    static let autoSecureInput = ConfigSetting<Bool>("macos-auto-secure-input", default: true)
+    static let mouseHideWhileTyping = ConfigSetting<Bool>(OptionKey.mouseHideWhileTyping.rawValue, default: false)
+    static let autoSecureInput = ConfigSetting<Bool>(OptionKey.autoSecureInput.rawValue, default: true)
     static let notifyOnCommandFinish = ConfigSetting<CommandFinish.When>(
-        key: "notify-on-command-finish", defaultValue: .never, parse: CommandFinish.When.init(rawValue:), format: \.rawValue)
+        key: OptionKey.notifyOnCommandFinish.rawValue, defaultValue: .never, parse: CommandFinish.When.init(rawValue:), format: \.rawValue)
     static let notifyOnCommandFinishAction = ConfigSetting<CommandFinish.Actions>(
-        key: "notify-on-command-finish-action", defaultValue: .bell, parse: CommandFinish.Actions.init(config:), format: \.config)
-    static let notifyOnCommandFinishAfter = ConfigSetting<Duration>("notify-on-command-finish-after", default: .seconds(5))
+        key: OptionKey.notifyOnCommandFinishAction.rawValue, defaultValue: .bell, parse: CommandFinish.Actions.init(config:), format: \.config)
+    static let notifyOnCommandFinishAfter = ConfigSetting<Duration>(OptionKey.notifyOnCommandFinishAfter.rawValue, default: .seconds(5))
 
-    static let keys = [
-        fontFamily, theme, fontSize.key, fontThicken.key, cursorStyle.key, cursorBlink.key, backgroundOpacity.key,
-        unfocusedSplitOpacity.key, scrollbar.key, command.key, confirmClose.key, copyOnSelect.key,
-        shellIntegrationFeatures.key, mouseHideWhileTyping.key, autoSecureInput.key, notifyOnCommandFinish.key,
-        notifyOnCommandFinishAction.key, notifyOnCommandFinishAfter.key,
-    ]
+    static let keys = OptionKey.allCases.map(\.rawValue)
 }

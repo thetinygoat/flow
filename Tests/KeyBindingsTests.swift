@@ -40,12 +40,15 @@ final class KeyBindingsTests: XCTestCase {
         XCTAssertEqual(bindings.shortcut(for: "toggle_agent_palette"), key("super+i"))
     }
 
-    func testLibghosttyGetsFlowsKeysUnbound() {
-        XCTAssertEqual(Keybind.ghosttyValues(for: "cmd+t=toggle_agent_palette"), ["cmd+t=unbind", "super+key_t=unbind"])
-        XCTAssertEqual(Keybind.ghosttyValues(for: "super+1=rename_workspace"), ["super+1=unbind", "super+digit_1=unbind"])
-        XCTAssertEqual(Keybind.ghosttyValues(for: "super+digit_1=rename_workspace"), ["super+digit_1=unbind", "super+1=unbind"])
-        XCTAssertEqual(Keybind.ghosttyValues(for: "super+enter=rename_workspace"), ["super+enter=unbind"])
-        XCTAssertNil(Keybind.ghosttyValues(for: "super+u=toggle_command_palette"), "Ghostty's own action")
+    func testASequenceTakesItsFirstKeyFromFlow() {
+        XCTAssertNil(bindings("keybind = super+p>n=new_tab\n").shortcut(for: "toggle_workspace_palette"))
+        XCTAssertEqual(bindings("keybind = super+x>n=new_tab\n").shortcut(for: "toggle_workspace_palette"), key("super+p"))
+    }
+
+    func testAKeyHasEachOfItsGhosttySpellings() {
+        XCTAssertEqual(key("cmd+t").ghosttySpellings, ["super+t", "super+key_t"])
+        XCTAssertEqual(Set(key("super+digit_1").ghosttySpellings), ["super+1", "super+digit_1"])
+        XCTAssertEqual(key("super+enter").ghosttySpellings, ["super+enter"])
     }
 
     // MARK: Settings

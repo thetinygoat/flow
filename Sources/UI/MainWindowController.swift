@@ -11,13 +11,16 @@ final class MainWindowController: NSWindowController {
     var agentIndicator: @MainActor ([UUID]) -> AgentIndicator? = { _ in nil }
     var onNewWorkspace: (() -> Void)?
     private var titlebarButtons: [NSButton] = []
+    private var toggleLeading: NSLayoutConstraint?
+    private var windowedToggleLeading: CGFloat = 0
+    private var isFullScreen = false
 
     /// Without a saved frame the window opens offset from the frontmost one.
-    init(store: WorkspaceStore, frame: CGRect?) {
+    init(store: WorkspaceStore, frame: CGRect?, defaults: UserDefaults = .standard) {
         self.store = store
         self.sidebar = SidebarViewController(store: store)
 
-        self.content = WindowContentViewController(sidebar: sidebar, content: terminalArea)
+        self.content = WindowContentViewController(sidebar: sidebar, content: terminalArea, defaults: defaults)
 
         let window = NSWindow(
             contentRect: NSRect(x: 0, y: 0, width: 1100, height: 700),
@@ -52,20 +55,42 @@ final class MainWindowController: NSWindowController {
         // Over the sidebar rather than in it, so the toggle is still there
         // to bring the sidebar back once it is collapsed.
         let toggle = titlebarButton(symbol: "sidebar.left", description: "Toggle sidebar", action: #selector(toggleWorkspaceSidebar))
-        let toggleLeading = window.windowButtonsMaxX + 8
+        windowedToggleLeading = window.windowButtonsMaxX + 8
         content.view.addSubview(toggle)
+        let toggleLeading = toggle.leadingAnchor.constraint(equalTo: content.view.leadingAnchor)
+        self.toggleLeading = toggleLeading
         NSLayoutConstraint.activate([
-            toggle.leadingAnchor.constraint(equalTo: content.view.leadingAnchor, constant: toggleLeading),
+            toggleLeading,
             toggle.centerYAnchor.constraint(equalTo: content.view.topAnchor, constant: WindowChrome.rowHeight / 2),
         ])
-        // With the sidebar hidden, the window buttons and the toggle sit
-        // over the terminal area's top row, which starts after them.
-        let titlebarInset = toggleLeading + Self.titlebarButtonSize + 4
-        content.onSidebarHiddenChange = { [weak self] hidden in
-            self?.terminalArea.isBesideSidebar = !hidden
-            self?.terminalArea.titlebarInset = hidden ? titlebarInset : 0
+        content.onSidebarHiddenChange = { [weak self] _ in
+            self?.layOutTitlebar()
         }
-        content.onSidebarHiddenChange?(content.isSidebarHidden)
+        layOutTitlebar()
+        let center = NotificationCenter.default
+        center.addObserver(self, selector: #selector(willEnterFullScreen), name: NSWindow.willEnterFullScreenNotification, object: window)
+        center.addObserver(self, selector: #selector(willExitFullScreen), name: NSWindow.willExitFullScreenNotification, object: window)
+    }
+
+    /// Full screen hides the window buttons, so the toggle takes their place.
+    /// With the sidebar hidden, the buttons and the toggle sit over the
+    /// terminal area's top row, which starts after them.
+    private func layOutTitlebar() {
+        let leading = isFullScreen ? WindowChrome.windowButtonsLeading : windowedToggleLeading
+        toggleLeading?.constant = leading
+        let hidden = content.isSidebarHidden
+        terminalArea.isBesideSidebar = !hidden
+        terminalArea.titlebarInset = hidden ? leading + Self.titlebarButtonSize + 4 : 0
+    }
+
+    @objc private func willEnterFullScreen(_ notification: Notification) {
+        isFullScreen = true
+        layOutTitlebar()
+    }
+
+    @objc private func willExitFullScreen(_ notification: Notification) {
+        isFullScreen = false
+        layOutTitlebar()
     }
 
     /// A button that fits its symbol lets the symbol itself line up with

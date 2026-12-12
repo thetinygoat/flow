@@ -24,3 +24,45 @@ final class MainWindowControllerTests: XCTestCase {
         XCTAssertEqual(frame.minX, 24)
     }
 }
+
+@MainActor
+final class MainWindowTitlebarTests: XCTestCase {
+    private var defaults: UserDefaults!
+    private var suite: String!
+
+    override func setUp() async throws {
+        _ = NSApplication.shared
+        suite = "flow-titlebar-test-" + UUID().uuidString
+        defaults = UserDefaults(suiteName: suite)
+        defaults.set(true, forKey: "SidebarHidden")
+    }
+
+    override func tearDown() async throws {
+        defaults.removePersistentDomain(forName: suite)
+        defaults = nil
+    }
+
+    func testFullScreenStartsTheTopRowWhereTheWindowButtonsWere() throws {
+        let controller = MainWindowController(store: WorkspaceStore(), frame: nil, defaults: defaults)
+        let window = try XCTUnwrap(controller.window)
+        defer { window.close() }
+        let windowed = controller.terminalArea.titlebarInset
+        XCTAssertGreaterThan(windowed, window.windowButtonsMaxX)
+
+        NotificationCenter.default.post(name: NSWindow.willEnterFullScreenNotification, object: window)
+        XCTAssertEqual(controller.terminalArea.titlebarInset, WindowChrome.windowButtonsLeading + 28)
+
+        NotificationCenter.default.post(name: NSWindow.willExitFullScreenNotification, object: window)
+        XCTAssertEqual(controller.terminalArea.titlebarInset, windowed)
+    }
+
+    func testTheTopRowStartsAtTheEdgeBesideTheSidebarInFullScreen() throws {
+        defaults.set(false, forKey: "SidebarHidden")
+        let controller = MainWindowController(store: WorkspaceStore(), frame: nil, defaults: defaults)
+        let window = try XCTUnwrap(controller.window)
+        defer { window.close() }
+        NotificationCenter.default.post(name: NSWindow.willEnterFullScreenNotification, object: window)
+        XCTAssertEqual(controller.terminalArea.titlebarInset, 0)
+        XCTAssertTrue(controller.terminalArea.isBesideSidebar)
+    }
+}

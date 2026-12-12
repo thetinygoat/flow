@@ -53,7 +53,10 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
         window.makeKeyAndOrderFront(nil)
     }
 
+    /// A text field still being edited saves when it loses focus, which
+    /// closing the window alone does not do.
     func windowWillClose(_ notification: Notification) {
+        window?.makeFirstResponder(nil)
         store.saveNow()
     }
 }

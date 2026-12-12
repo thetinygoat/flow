@@ -37,9 +37,8 @@ final class KeyBindingsTests: XCTestCase {
     }
 
     func testIncludedFilesCannotBindFlowsCommands() {
-        let bindings = bindings("", includes: ["keybind = super+y=toggle_agent_palette\nkeybind = super+u=toggle_command_palette\n"])
+        let bindings = bindings("", includes: ["keybind = super+y=toggle_agent_palette\n"])
         XCTAssertEqual(bindings.shortcut(for: "toggle_agent_palette"), key("super+i"))
-        XCTAssertEqual(bindings.shortcut(for: "toggle_command_palette"), key("super+u"))
     }
 
     func testLibghosttyGetsFlowsKeysUnbound() {
@@ -64,15 +63,6 @@ final class KeyBindingsTests: XCTestCase {
         XCTAssertEqual(document.text, "font-size = 13\n")
     }
 
-    func testTheTabAndPanePaletteLosesGhosttysDefault() {
-        var document = ConfigDocument("")
-        document.setShortcut(key("alt+super+p"), for: command("toggle_command_palette"))
-        XCTAssertEqual(document.text, "keybind = shift+super+p=unbind\nkeybind = shift+super+key_p=unbind\nkeybind = alt+super+p=toggle_command_palette\n")
-        XCTAssertTrue(document.hasShortcutLines(for: command("toggle_command_palette")))
-        document.resetShortcut(for: command("toggle_command_palette"))
-        XCTAssertEqual(document.text, "")
-    }
-
     func testAKeyAnotherCommandHadMovesToThisOne() {
         var document = ConfigDocument("")
         document.setShortcut(key("super+p"), for: command("toggle_agent_palette"))
@@ -83,14 +73,13 @@ final class KeyBindingsTests: XCTestCase {
 
     // MARK: libghostty
 
-    /// The tab and pane palette is Ghostty's, so its default has to be
-    /// Ghostty's; the others' actions have to be unknown to Ghostty, or it
-    /// would run them before Flow could.
-    func testGhosttyAgreesOnWhichCommandsAreItsOwn() throws {
+    /// Flow's actions have to be unknown to Ghostty, or it would run them
+    /// before Flow could.
+    func testGhosttyKnowsNoneOfFlowsCommands() throws {
         XCTAssertEqual(Self.initialized, GHOSTTY_SUCCESS)
         let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        let flows = KeyboardShortcuts.changeable.filter(\.isFlows)
-        try (["keybind = super+shift+p=unbind\n"] + flows.map { "keybind = super+f1=\($0.action)\n" }).joined()
+        let flows = KeyboardShortcuts.changeable
+        try flows.map { "keybind = super+f1=\($0.action)\n" }.joined()
             .write(to: file, atomically: true, encoding: .utf8)
         defer { try? FileManager.default.removeItem(at: file) }
         let config = try XCTUnwrap(ghostty_config_new())
@@ -98,9 +87,6 @@ final class KeyBindingsTests: XCTestCase {
         ghostty_config_load_file(config, file.path)
         ghostty_config_finalize(config)
         XCTAssertEqual(Int(ghostty_config_diagnostics_count(config)), flows.count)
-        let trigger = ghostty_config_trigger(config, "toggle_command_palette", 22)
-        XCTAssertTrue(trigger.tag == GHOSTTY_TRIGGER_PHYSICAL && trigger.key.physical == GHOSTTY_KEY_UNIDENTIFIED,
-                      "⇧⌘P is Ghostty's only key for it")
     }
 
     /// Through the copy Flow hands libghostty, under either spelling.

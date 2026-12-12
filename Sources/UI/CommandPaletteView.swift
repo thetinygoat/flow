@@ -21,7 +21,7 @@ final class CommandPaletteView: NSView, NSTextFieldDelegate, NSTableViewDataSour
     var onChoose: ((CommandPalette.Item) -> Void)?
     var onCancel: (() -> Void)?
 
-    /// As tall as a sidebar row, with the same two lines of text.
+    /// As tall as a sidebar row.
     private static let rowHeight: CGFloat = 44
     private static let visibleRows = 9
     /// Lines the search field and the rows' titles up with what a pane's
@@ -121,7 +121,7 @@ final class CommandPaletteView: NSView, NSTextFieldDelegate, NSTableViewDataSour
         tableHeight.priority = .dragThatCannotResizeWindow
         // Above what any view inside asks for, so only a narrow window makes
         // the panel narrower.
-        let preferredWidth = panel.widthAnchor.constraint(equalToConstant: 720)
+        let preferredWidth = panel.widthAnchor.constraint(equalToConstant: 480)
         preferredWidth.priority = .defaultHigh + 1
         NSLayoutConstraint.activate([
             panel.centerXAnchor.constraint(equalTo: centerXAnchor),
@@ -129,7 +129,6 @@ final class CommandPaletteView: NSView, NSTextFieldDelegate, NSTableViewDataSour
             preferredWidth,
             panel.widthAnchor.constraint(lessThanOrEqualTo: widthAnchor, constant: -48),
             panel.bottomAnchor.constraint(lessThanOrEqualTo: bottomAnchor, constant: -24),
-            // As wide as a row's icon, so the field lines up with the titles below.
             searchIcon.leadingAnchor.constraint(equalTo: panel.leadingAnchor, constant: Self.contentInset),
             searchIcon.widthAnchor.constraint(equalToConstant: Self.iconWidth),
             searchIcon.centerYAnchor.constraint(equalTo: field.centerYAnchor),
@@ -494,14 +493,7 @@ private final class PaletteRowView: NSTableRowView {
 }
 
 private final class PaletteItemView: NSTableCellView {
-    private static let accessorySpacing: CGFloat = 8
-
-    private let icon: PaneLayoutIcon
     private let title = NSTextField(labelWithString: "")
-    private let detail = NSTextField(labelWithString: "")
-    private let workspace = NSTextField(labelWithString: "")
-    private let zoomIcon = NSImageView()
-    private let agentIcon = NSImageView()
     private let agentDot = AgentDotView()
 
     var agentIndicator: AgentIndicator? {
@@ -513,128 +505,30 @@ private final class PaletteItemView: NSTableCellView {
     }
 
     var colors: WindowColors? {
-        didSet {
-            guard let colors else { return }
-            title.textColor = colors.text
-            for label in [detail, workspace] {
-                label.textColor = colors.secondaryText
-            }
-            for image in [zoomIcon, agentIcon] {
-                image.contentTintColor = colors.secondaryText
-            }
-            icon.color = colors.secondaryText
-        }
+        didSet { title.textColor = colors?.text }
     }
 
     init(item: CommandPalette.Item) {
-        icon = PaneLayoutIcon(layout: item.layout)
         super.init(frame: .zero)
         title.stringValue = item.title
         title.font = .systemFont(ofSize: 13, weight: .medium)
         title.lineBreakMode = .byTruncatingTail
-        detail.stringValue = item.detail
-        detail.font = .monospacedSystemFont(ofSize: 11, weight: .regular)
-        detail.lineBreakMode = .byTruncatingMiddle
-        detail.isHidden = item.detail.isEmpty
-        workspace.stringValue = item.workspace
-        workspace.font = .systemFont(ofSize: 11)
-        workspace.lineBreakMode = .byTruncatingTail
-        workspace.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-
-        zoomIcon.isHidden = item.layout.zoom == nil
-        if let zoom = item.layout.zoom {
-            // The same arrows as zooming a pane and the title bar's Reset zoom.
-            let (symbol, label) = switch zoom {
-            case .zoomed: ("arrow.up.left.and.arrow.down.right", "Zoomed")
-            case .hidden: ("arrow.down.right.and.arrow.up.left", "Hidden by zoom")
-            }
-            zoomIcon.image = NSImage(systemSymbolName: symbol, accessibilityDescription: label)
-            zoomIcon.symbolConfiguration = .init(pointSize: 12, weight: .semibold)
-            zoomIcon.toolTip = label
-        }
-
-        let text = NSStackView(views: [title, detail])
-        text.orientation = .vertical
-        text.alignment = .leading
-        text.spacing = 1
-
-        // The workspace is on every row, so it takes the trailing edge and
-        // lines up down the list. What only some rows show goes to its left.
-        // An agent Flow has no icon for goes without one.
-        agentIcon.image = item.agent.flatMap { NSImage(named: "Agents/\($0)") }
-        agentIcon.isHidden = agentIcon.image == nil
-        agentIcon.imageScaling = .scaleProportionallyUpOrDown
-        agentIcon.toolTip = item.agent
-
-        let accessories = NSStackView(views: [zoomIcon, agentDot, agentIcon])
-        accessories.orientation = .horizontal
-        accessories.spacing = Self.accessorySpacing
-        for view in [icon, text, accessories, workspace] {
+        title.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        for view in [title, agentDot] {
             view.translatesAutoresizingMaskIntoConstraints = false
             addSubview(view)
         }
         NSLayoutConstraint.activate([
-            icon.leadingAnchor.constraint(equalTo: leadingAnchor, constant: CommandPaletteView.contentInset),
-            icon.centerYAnchor.constraint(equalTo: centerYAnchor),
-            icon.widthAnchor.constraint(equalToConstant: CommandPaletteView.iconWidth),
-            icon.heightAnchor.constraint(equalToConstant: 16),
-            text.leadingAnchor.constraint(equalTo: icon.trailingAnchor, constant: CommandPaletteView.iconSpacing),
-            text.centerYAnchor.constraint(equalTo: centerYAnchor),
-            text.trailingAnchor.constraint(lessThanOrEqualTo: accessories.leadingAnchor, constant: -16),
-            agentIcon.widthAnchor.constraint(equalToConstant: 14),
-            agentIcon.heightAnchor.constraint(equalToConstant: 14),
-            accessories.trailingAnchor.constraint(equalTo: workspace.leadingAnchor, constant: -Self.accessorySpacing),
-            // On the title's line, at the middle of its lowercase letters,
-            // which sit below the middle of the label.
-            accessories.centerYAnchor.constraint(equalTo: title.firstBaselineAnchor, constant: -title.font!.xHeight / 2),
-            workspace.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -CommandPaletteView.contentInset),
-            workspace.firstBaselineAnchor.constraint(equalTo: title.firstBaselineAnchor),
+            // Under the search field's text.
+            title.leadingAnchor.constraint(equalTo: leadingAnchor, constant: CommandPaletteView.contentInset + CommandPaletteView.iconWidth + CommandPaletteView.iconSpacing),
+            title.centerYAnchor.constraint(equalTo: centerYAnchor),
+            title.trailingAnchor.constraint(lessThanOrEqualTo: agentDot.leadingAnchor, constant: -16),
+            agentDot.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -CommandPaletteView.contentInset),
+            agentDot.centerYAnchor.constraint(equalTo: centerYAnchor),
         ])
     }
 
     required init?(coder: NSCoder) {
         fatalError("init(coder:) is not supported")
-    }
-}
-
-/// A tab's split drawn small, with the item's own pane filled in. A tab
-/// that isn't split has no pane to pick out, so it is only outlined.
-private final class PaneLayoutIcon: NSView {
-    private let layout: CommandPalette.PaneLayout
-
-    var color: NSColor? {
-        didSet { needsDisplay = true }
-    }
-
-    init(layout: CommandPalette.PaneLayout) {
-        self.layout = layout
-        super.init(frame: .zero)
-    }
-
-    required init?(coder: NSCoder) {
-        fatalError("init(coder:) is not supported")
-    }
-
-    override var isFlipped: Bool { true }
-
-    override func draw(_ dirtyRect: NSRect) {
-        guard let color else { return }
-        let area = bounds.insetBy(dx: 1, dy: 1)
-        for (index, frame) in layout.frames.enumerated() {
-            let rect = CGRect(
-                x: area.minX + frame.minX * area.width,
-                y: area.minY + frame.minY * area.height,
-                width: frame.width * area.width,
-                height: frame.height * area.height
-            ).insetBy(dx: 1, dy: 1)
-            let path = NSBezierPath(roundedRect: rect, xRadius: 2, yRadius: 2)
-            if index == layout.highlighted && layout.frames.count > 1 {
-                color.withAlphaComponent(0.5).setFill()
-                path.fill()
-            }
-            color.setStroke()
-            path.lineWidth = 1
-            path.stroke()
-        }
     }
 }

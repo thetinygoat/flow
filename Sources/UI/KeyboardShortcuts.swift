@@ -31,8 +31,6 @@ enum KeyboardShortcuts {
         Section(title: "Go to", shortcuts: [
             Shortcut(title: "Go to a workspace", keys: ["⌘", "P"], action: "toggle_workspace_palette"),
             Shortcut(title: "Go back to the previous workspace", keys: ["⌘", "P", "P"], action: "toggle_workspace_palette", repeats: true),
-            Shortcut(title: "Go to a tab or pane", keys: ["⇧", "⌘", "P"], action: "toggle_command_palette"),
-            Shortcut(title: "Go back to the previous tab or pane", keys: ["⇧", "⌘", "P", "P"], action: "toggle_command_palette", repeats: true),
             Shortcut(title: "Go to an agent", keys: ["⌘", "I"], action: "toggle_agent_palette"),
             Shortcut(title: "Go to the agent waiting longest", keys: ["⌘", "I", "I"], action: "toggle_agent_palette", repeats: true),
             Shortcut(title: "Step up the list, going there on letting go of ⌘", keys: ["⌘", "↑"]),
@@ -84,21 +82,18 @@ enum KeyboardShortcuts {
     /// The commands whose key Settings can change, with their default.
     struct Command: Identifiable, Equatable {
         var title: String
-        /// The `keybind` action: Ghostty's for the tab and pane palette,
-        /// Flow's own for the others.
+        /// The `keybind` action, which Flow runs from its menu. libghostty
+        /// has no such action.
         var action: String
         var defaultKey: KeyTrigger
-        /// Flow runs it from its menu. libghostty has no such action.
-        var isFlows: Bool
 
         var id: String { action }
     }
 
     static let changeable: [Command] = [
-        Command(title: "Go to a workspace", action: "toggle_workspace_palette", defaultKey: KeyTrigger("super+p")!, isFlows: true),
-        Command(title: "Go to a tab or pane", action: "toggle_command_palette", defaultKey: KeyTrigger("super+shift+p")!, isFlows: false),
-        Command(title: "Go to an agent", action: "toggle_agent_palette", defaultKey: KeyTrigger("super+i")!, isFlows: true),
-        Command(title: "Rename workspace", action: "rename_workspace", defaultKey: KeyTrigger("super+shift+r")!, isFlows: true),
+        Command(title: "Go to a workspace", action: "toggle_workspace_palette", defaultKey: KeyTrigger("super+p")!),
+        Command(title: "Go to an agent", action: "toggle_agent_palette", defaultKey: KeyTrigger("super+i")!),
+        Command(title: "Rename workspace", action: "rename_workspace", defaultKey: KeyTrigger("super+shift+r")!),
     ]
 
     static func command(for action: String) -> Command? {

@@ -162,7 +162,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private static let actionsKeepingThePalette: Set<Selector> = [
-        #selector(showWorkspaces), #selector(showPlaces), #selector(showAgents),
+        #selector(showWorkspaces), #selector(showAgents),
         #selector(NSText.copy(_:)), #selector(NSText.paste(_:)), #selector(NSText.selectAll(_:)),
     ]
 
@@ -376,10 +376,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         keyWindow.map { showPalette(.workspaces, in: $0) }
     }
 
-    @objc private func showPlaces() {
-        keyWindow.map { showPalette(.places, in: $0) }
-    }
-
     @objc private func showAgents() {
         keyWindow.map { showPalette(.agents, in: $0) }
     }
@@ -411,8 +407,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         switch mode {
         case .workspaces:
             return CommandPalette.recentFirst(CommandPalette.workspaces(in: window.store), recentlyFocused: window.store.recentlyFocused)
-        case .places:
-            return CommandPalette.recentFirst(paletteItems(in: window), recentlyFocused: window.store.recentlyFocused)
         case .agents:
             let items = ([window] + windows.filter { $0 !== window }).flatMap(paletteItems(in:))
             let statuses = MainActor.assumeIsolated {
@@ -596,7 +590,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         viewMenu.addItem(withTitle: "Toggle Sidebar", action: #selector(MainWindowController.toggleWorkspaceSidebar(_:)), keyEquivalent: "b")
         changeableItems += [
             (viewMenu.addItem(withTitle: "Go to Workspace", action: #selector(showWorkspaces), keyEquivalent: ""), "toggle_workspace_palette"),
-            (viewMenu.addItem(withTitle: "Go to Tab or Pane", action: #selector(showPlaces), keyEquivalent: ""), "toggle_command_palette"),
             (viewMenu.addItem(withTitle: "Go to Agent", action: #selector(showAgents), keyEquivalent: ""), "toggle_agent_palette"),
         ]
         let fullScreenItem = viewMenu.addItem(withTitle: "Enter Full Screen", action: #selector(NSWindow.toggleFullScreen(_:)), keyEquivalent: "f")
@@ -648,7 +641,7 @@ extension AppDelegate: NSMenuItemValidation {
         if menuItem.action == #selector(renameWorkspace) {
             return keyWindow?.store.selected != nil
         }
-        if [#selector(showWorkspaces), #selector(showPlaces), #selector(showAgents)].contains(menuItem.action) {
+        if [#selector(showWorkspaces), #selector(showAgents)].contains(menuItem.action) {
             return keyWindow != nil
         }
         return true
@@ -703,8 +696,10 @@ extension AppDelegate: GhosttyRuntimeDelegate {
         setSecureKeyboardEntry(enabled)
     }
 
+    /// Ghostty's own action, which opened the list of tabs and panes Flow
+    /// once had. Keys still bound to it open the nearest thing left.
     func runtime(_ runtime: GhosttyRuntime, wantsCommandPaletteFrom surface: TerminalSurfaceView) {
-        window(containing: surface).map { showPalette(.places, in: $0) }
+        window(containing: surface).map { showPalette(.workspaces, in: $0) }
     }
 
     func runtimeWantsOpenConfig(_ runtime: GhosttyRuntime) {

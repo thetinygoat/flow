@@ -8,7 +8,7 @@ protocol SidebarViewControllerDelegate: AnyObject {
 }
 
 /// The vertical list of workspaces on the left of the window. Each row shows
-/// the workspace name, the working directory of its selected tab, and a dot
+/// the workspace name, the title of its selected tab, and a dot
 /// for what the agents in its terminals are doing.
 final class SidebarViewController: NSViewController, NSTableViewDataSource, NSTableViewDelegate {
     weak var delegate: SidebarViewControllerDelegate?
@@ -177,6 +177,13 @@ final class SidebarViewController: NSViewController, NSTableViewDataSource, NSTa
         cell.agentIndicator = agentIndicator(workspace)
     }
 
+    func updateTitle(for workspace: Workspace) {
+        guard let row = row(of: workspace),
+              row < tableView.numberOfRows,
+              let cell = tableView.view(atColumn: 0, row: row, makeIfNecessary: false) as? WorkspaceCellView else { return }
+        cell.subtitleLabel.stringValue = workspace.selectedTab?.title ?? ""
+    }
+
     private func row(of workspace: Workspace) -> Int? {
         store.workspaces.firstIndex { $0 === workspace }
     }
@@ -311,7 +318,7 @@ final class SidebarViewController: NSViewController, NSTableViewDataSource, NSTa
         }()
         cell.colors = colors
         cell.titleLabel.stringValue = workspace.name
-        cell.subtitleLabel.stringValue = workspace.selectedTab?.focusedSurface.workingDirectory?.abbreviatingHome ?? ""
+        cell.subtitleLabel.stringValue = workspace.selectedTab?.title ?? ""
         cell.gitStatus = gitStatus(forRow: row)
         cell.isHovered = row == hoveredRow
         cell.agentIndicator = agentIndicator(workspace)
@@ -474,8 +481,8 @@ private final class WorkspaceCellView: NSTableCellView, NSTextFieldDelegate {
         titleLabel.font = .systemFont(ofSize: 13, weight: .semibold)
         titleLabel.lineBreakMode = .byTruncatingTail
         titleLabel.delegate = self
-        subtitleLabel.font = .monospacedSystemFont(ofSize: 11, weight: .regular)
-        subtitleLabel.lineBreakMode = .byTruncatingMiddle
+        subtitleLabel.font = .systemFont(ofSize: 11)
+        subtitleLabel.lineBreakMode = .byTruncatingTail
 
         gitLabel.font = .monospacedSystemFont(ofSize: 11, weight: .regular)
         gitLabel.lineBreakMode = .byTruncatingTail

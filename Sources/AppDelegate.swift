@@ -794,7 +794,7 @@ extension AppDelegate: TerminalWindowDelegate, TerminalSurfaceViewDelegate {
         scheduleSave()
     }
 
-    /// Titles are shown only in the tab strip and window title, and are not saved.
+    /// Titles are only shown, never saved.
     func surfaceTitleDidChange(_ surface: TerminalSurfaceView) {
         window(containing: surface)?.controller.titleDidChange(of: surface)
     }

@@ -15,14 +15,16 @@ struct SourceRule {
         SourceRule(
             name: "Workspace/ and Agent/Shared/ use Foundation only",
             folders: ["Sources/Workspace", "Sources/Agent/Shared"],
-            violations: lines(matching: #"^\s*(@preconcurrency\s+)?import\s+(AppKit|SwiftUI|GhosttyKit|Cocoa)\b"#)
+            violations: matches(
+                #"^\s*(@\w+\s+)*((public|package|internal|fileprivate|private)\s+)?import\s+((class|struct|enum|protocol|func|var|let|typealias)\s+)?(AppKit|SwiftUI|GhosttyKit|Cocoa)\b"#
+            )
         ),
         SourceRule(
             name: "MainActor.assumeIsolated",
             folders: ["Sources", "Tools"],
-            // 4.1 leaves it in GhosttyRuntime.swift only.
+            // Until AppDelegate is main-actor isolated (plan 4.1); then only libghostty's callbacks in GhosttyRuntime.swift.
             allowed: ["Sources/AppDelegate.swift": 6],
-            violations: lines(matching: #"MainActor\.assumeIsolated"#)
+            violations: matches(#"MainActor\.assumeIsolated"#)
         ),
         SourceRule(
             name: "Event monitors",
@@ -30,34 +32,34 @@ struct SourceRule {
             allowed: [
                 "Sources/AppDelegate.swift": 1,
                 "Sources/Ghostty/TerminalSurfaceView.swift": 1,
-                // 2.7 takes the palette to 1.
+                // One is the ⌘ release monitor; the other is a title-bar click monitor that never fires (plan 2.7).
                 "Sources/UI/CommandPaletteView.swift": 2,
                 "Sources/UI/SidebarViewController.swift": 1,
             ],
-            violations: lines(matching: #"add(Local|Global)MonitorForEvents"#)
+            violations: matches(#"add(Local|Global)MonitorForEvents"#)
         ),
         SourceRule(
             name: "Private AppKit",
             folders: ["Sources", "Tools"],
             allowed: ["Sources/UI/WindowChrome.swift": 5],
-            violations: lines(matching: #"NSSelectorFromString|setValue\(.*forKey:"#)
+            violations: matches(#"NSSelectorFromString|setValue\(.*forKey:"#)
         ),
         SourceRule(
             name: "Process-wide state",
             folders: ["Sources", "Tools"],
             allowed: [
                 "Sources/main.swift": 1,
-                // 2.3 removes these.
+                // The umask around bind (plan 2.3).
                 "Sources/Agent/AgentSocketListener.swift": 2,
             ],
-            violations: lines(matching: #"(?<![\w.])(umask|setenv|chdir)\("#)
+            violations: matches(#"(?:(?<![\w.])|(?<=\bDarwin\.)|(?<=\bGlibc\.))(umask|setenv|putenv|chdir)\("#)
         ),
         SourceRule(
             name: "Reads that raise",
             folders: ["Sources"],
-            // 2.4 removes these.
+            // Reading git's output (plan 2.4).
             allowed: ["Sources/Workspace/GitStatus.swift": 2],
-            violations: lines(matching: #"readDataToEndOfFile\(|readData\(ofLength:"#)
+            violations: matches(#"readDataToEndOfFile\(|readData\(ofLength:"#)
         ),
         SourceRule(
             name: "Waiting in deinit",
@@ -70,21 +72,21 @@ struct SourceRule {
             name: "Hand-fired change",
             folders: ["Sources"],
             exempt: ["Sources/Workspace/Workspace.swift"],
-            // 3.3 removes these.
+            // Until tabs and pane trees report their own changes (plan 3.3).
             allowed: ["Sources/UI/TerminalWindow.swift": 12],
-            violations: lines(matching: #"\.notifyChanged\(\)"#)
+            violations: matches(#"\.notifyChanged\(\)"#)
         ),
         SourceRule(
             name: "Forced symbols",
             folders: ["Sources", "Tools"],
-            // 7.2 removes these.
+            // Until symbol buttons and images come from one factory with a fallback (plan 7.2).
             allowed: [
                 "Sources/UI/MainWindowController.swift": 1,
                 "Sources/UI/PaneCardView.swift": 3,
                 "Sources/UI/SidebarViewController.swift": 1,
                 "Sources/UI/TabBarView.swift": 1,
             ],
-            violations: lines(matching: #"NSImage\(systemSymbolName:[^)]*\)!"#)
+            violations: matches(#"NSImage\(\s*systemSymbolName:(?:[^()]|\([^()]*\))*\)!"#)
         ),
         SourceRule(
             name: "Local paths in comments",
@@ -94,7 +96,7 @@ struct SourceRule {
         SourceRule(
             name: "Files over 600 lines",
             folders: ["Sources", "Tools"],
-            // 4.5 and 4.4 split the first two; the sidebar when next touched.
+            // Until they are split (plan 4.4, 4.5); the sidebar when next touched.
             allowed: [
                 "Sources/AppDelegate.swift": 1,
                 "Sources/Ghostty/TerminalSurfaceView.swift": 1,
@@ -102,12 +104,46 @@ struct SourceRule {
             ],
             violations: longerThan(600)
         ),
+        SourceRule(
+            name: "Tests that start the app",
+            folders: ["Tests"],
+            // The rules below name what they forbid.
+            exempt: ["Tests/SourceRulesTests.swift"],
+            // Sparkle's updater starts with AppDelegate, and the notification
+            // centre throws in a process without a bundle.
+            violations: matches(#"\b(AppDelegate|DesktopNotifications)\("#)
+        ),
     ]
 
-    static func lines(matching pattern: String) -> (String) -> [Int] {
+    /// One line number per match, so two on one line count twice. A match may
+    /// span lines; it is reported at the line it starts on.
+    /// What is wrong in `files`: lines over a file's allowance, and
+    /// allowances larger than what the file now needs.
+    func failures(in files: [(path: String, text: String)]) -> [String] {
+        var failures: [String] = []
+        var counts: [String: Int] = [:]
+        for file in files where !exempt.contains(file.path) {
+            let lines = violations(file.text)
+            guard !lines.isEmpty else { continue }
+            counts[file.path, default: 0] += lines.count
+            if lines.count > allowed[file.path, default: 0] {
+                failures += lines.map { "\(name): \(file.path):\($0) breaks the rule" }
+            }
+        }
+        for (path, allowance) in allowed.sorted(by: { $0.key < $1.key }) where counts[path, default: 0] < allowance {
+            failures.append("\(name): \(path) is allowed \(allowance) but has \(counts[path, default: 0]); lower its count in SourceRulesTests")
+        }
+        return failures
+    }
+
+    static func matches(_ pattern: String) -> (String) -> [Int] {
         let regex = try? NSRegularExpression(pattern: pattern, options: [.anchorsMatchLines])
         return { source in
-            numberedLines(source).filter { matches(regex, $0.text) }.map(\.number)
+            guard let regex else { return [0] }
+            let text = source as NSString
+            return regex.matches(in: source, range: NSRange(location: 0, length: text.length)).map { match in
+                text.substring(to: match.range.location).reduce(1) { $1 == "\n" ? $0 + 1 : $0 }
+            }
         }
     }
 
@@ -115,7 +151,7 @@ struct SourceRule {
         let regex = try? NSRegularExpression(pattern: pattern)
         return { source in
             numberedLines(source).compactMap { line in
-                guard let comment = comment(in: line.text), matches(regex, comment) else { return nil }
+                guard let comment = comment(in: line.text), contains(regex, comment) else { return nil }
                 return line.number
             }
         }
@@ -132,7 +168,7 @@ struct SourceRule {
         var found: [Int] = []
         var depth: Int?
         for line in numberedLines(source) {
-            if depth == nil, line.text.range(of: #"^\s*(override\s+)?deinit\s*\{"#, options: .regularExpression) != nil {
+            if depth == nil, line.text.range(of: #"^\s*((override|isolated|nonisolated)\s+)*deinit\s*\{"#, options: .regularExpression) != nil {
                 depth = 0
             }
             guard let current = depth else { continue }
@@ -153,7 +189,7 @@ struct SourceRule {
         return lines.enumerated().map { ($0.offset + 1, $0.element) }
     }
 
-    private static func matches(_ regex: NSRegularExpression?, _ text: String) -> Bool {
+    private static func contains(_ regex: NSRegularExpression?, _ text: String) -> Bool {
         guard let regex else { return true }
         return regex.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)) != nil
     }
@@ -188,21 +224,9 @@ final class SourceRulesTests: XCTestCase {
 
     func testSourcesFollowTheRules() throws {
         for rule in SourceRule.all {
-            var counts: [String: Int] = [:]
-            for folder in rule.folders {
-                for file in try sources(in: folder) where !rule.exempt.contains(file.path) {
-                    let lines = rule.violations(file.text)
-                    guard !lines.isEmpty else { continue }
-                    counts[file.path, default: 0] += lines.count
-                    if lines.count > rule.allowed[file.path, default: 0] {
-                        for line in lines {
-                            XCTFail("\(rule.name): \(file.path):\(line) breaks the rule")
-                        }
-                    }
-                }
-            }
-            for (path, allowed) in rule.allowed where counts[path, default: 0] < allowed {
-                XCTFail("\(rule.name): \(path) is allowed \(allowed) but has \(counts[path, default: 0]); lower its count in SourceRulesTests")
+            let files = try rule.folders.flatMap { try sources(in: $0) }
+            for failure in rule.failures(in: files) {
+                XCTFail(failure)
             }
         }
     }
@@ -227,6 +251,7 @@ final class SourceRulesTests: XCTestCase {
         assertCatches("Workspace/", "import Foundation\nimport AppKit\n", lines: [2])
         assertCatches("Workspace/", "@preconcurrency import SwiftUI\n", lines: [1])
         assertCatches("Workspace/", "import Foundation\n// import AppKit\n", lines: [])
+        assertCatches("Workspace/", "internal import AppKit\n@_exported import Cocoa\nimport class AppKit.NSColor\n", lines: [1, 2, 3])
     }
 
     func testIsolationCatchesAssumeIsolated() {
@@ -239,6 +264,7 @@ final class SourceRulesTests: XCTestCase {
             NSEvent.addGlobalMonitorForEvents(matching: .keyDown) { _ in }
             """
         assertCatches("Event monitors", source, lines: [1, 2])
+        assertCatches("Event monitors", "a = NSEvent.addLocalMonitorForEvents(x); b = NSEvent.addLocalMonitorForEvents(y)\n", lines: [1, 1])
     }
 
     func testPrivateAppKitIsCaught() {
@@ -246,7 +272,8 @@ final class SourceRulesTests: XCTestCase {
     }
 
     func testProcessWideStateIsCaught() {
-        assertCatches("Process-wide", "umask(0o077)\nsetenv(\"A\", \"b\", 1)\nchdir(\"/\")\nunsetenv(\"A\")\nfoo.chdir(x)\n", lines: [1, 2, 3])
+        assertCatches(
+            "Process-wide", "umask(0o077)\nsetenv(\"A\", \"b\", 1)\nchdir(\"/\")\nunsetenv(\"A\")\nfoo.chdir(x)\nDarwin.setenv(a, b, 1)\n", lines: [1, 2, 3, 6])
     }
 
     func testRaisingReadsAreCaught() {
@@ -264,8 +291,11 @@ final class SourceRulesTests: XCTestCase {
                 }
             }
             func later() { queue.sync { } }
+            isolated deinit {
+                queue.sync { }
+            }
             """
-        assertCatches("Waiting in deinit", source, lines: [6])
+        assertCatches("Waiting in deinit", source, lines: [6, 11])
     }
 
     func testHandFiredChangeIsCaught() {
@@ -278,6 +308,12 @@ final class SourceRulesTests: XCTestCase {
             let j = NSImage(systemSymbolName: "x", accessibilityDescription: nil)
             """
         assertCatches("Forced symbols", source, lines: [1])
+        let wrapped = """
+            let i = NSImage(
+                systemSymbolName: name(for: state),
+                accessibilityDescription: nil)!
+            """
+        assertCatches("Forced symbols", wrapped, lines: [1])
     }
 
     func testLocalPathsInCommentsAreCaught() {
@@ -288,6 +324,27 @@ final class SourceRulesTests: XCTestCase {
             let path = "../x"
             """
         assertCatches("Local paths", source, lines: [1, 2])
+    }
+
+    func testAllowancesAreExact() {
+        let rule = SourceRule(name: "x", folders: [], allowed: ["a.swift": 2], violations: SourceRule.matches("bad"))
+        XCTAssertEqual(rule.failures(in: [("a.swift", "bad\nbad\n")]), [])
+        XCTAssertEqual(
+            rule.failures(in: [("a.swift", "bad bad\nbad\n")]),
+            ["x: a.swift:1 breaks the rule", "x: a.swift:1 breaks the rule", "x: a.swift:2 breaks the rule"])
+        XCTAssertEqual(rule.failures(in: [("a.swift", "bad\n")]), ["x: a.swift is allowed 2 but has 1; lower its count in SourceRulesTests"])
+        XCTAssertEqual(
+            rule.failures(in: [("b.swift", "bad\n")]),
+            ["x: b.swift:1 breaks the rule", "x: a.swift is allowed 2 but has 0; lower its count in SourceRulesTests"])
+    }
+
+    func testExemptFilesAreSkipped() {
+        let rule = SourceRule(name: "x", folders: [], exempt: ["a.swift"], violations: SourceRule.matches("bad"))
+        XCTAssertEqual(rule.failures(in: [("a.swift", "bad\n")]), [])
+    }
+
+    func testTestsDoNotStartTheApp() {
+        assertCatches("Tests that start", "let d = AppDelegate()\nlet n = DesktopNotifications()\nlet x: AppDelegate? = nil\n", lines: [1, 2])
     }
 
     func testLongFilesAreCaught() {

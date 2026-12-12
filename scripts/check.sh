@@ -4,8 +4,12 @@ set -u
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
-export DEVELOPER_DIR="${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Developer}"
+# xcodebuild needs Xcode, not the command line tools xcode-select often points at.
+if [ -z "${DEVELOPER_DIR:-}" ] && xcode-select -p | grep -q CommandLineTools; then
+    export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
+fi
 LOG="$(mktemp -t flow-check)"
+trap 'rm -f "$LOG"' INT TERM
 
 step() {
     name="$1"

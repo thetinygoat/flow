@@ -88,7 +88,9 @@ enum FlwCommand: Equatable {
             workspaceID: try uuid(options["--workspace"], flag: "--workspace") ?? environment[AgentEnvironment.workspaceKey].flatMap(UUID.init),
             cwd: options["--cwd"] ?? currentDirectory,
             at: now,
-            detail: options["--detail"]
+            detail: options["--detail"],
+            // An event sent to another terminal is not from this one's agent.
+            pid: options["--surface"] == nil ? environment[AgentEnvironment.agentKey].flatMap(Int32.init) : nil
         )
     }
 

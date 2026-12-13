@@ -29,7 +29,8 @@ struct AgentEvent: Codable, Equatable {
     /// The tool for `working`, the reason for `needsInput`, the last message
     /// for `turnEnded`, the message for `attention`.
     var detail: String?
-    /// The agent's process, for `launched`.
+    /// The agent's process: the one `launched` announces, and the one whose
+    /// hook sent any other event. Nil for an event sent by hand.
     var pid: Int32?
 
     init(

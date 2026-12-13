@@ -90,6 +90,16 @@ final class FlwCommandTests: XCTestCase {
                 ), socket: "/tmp/flow.sock"))
     }
 
+    func testAnEventSentFromAnAgentNamesItsProcess() throws {
+        let inAgent = ["FLOW_SURFACE_ID": surface.uuidString, "FLOW_AGENT_PID": "42"]
+        guard case let .event(event, _) = try parse(["event", "working"], environment: inAgent) else { return XCTFail() }
+        XCTAssertEqual(event.pid, 42)
+        guard case let .event(elsewhere, _) = try parse(["event", "working", "--surface", UUID().uuidString], environment: inAgent) else {
+            return XCTFail()
+        }
+        XCTAssertNil(elsewhere.pid, "another terminal's agent is not this one")
+    }
+
     func testOutsideFlowLeavesTheSocketToFindAndNoTerminal() throws {
         XCTAssertEqual(try parse(["ping"], environment: [:]), .ping(socket: nil))
         XCTAssertEqual(try parse(["ping"], environment: ["FLOW_SOCKET": ""]), .ping(socket: nil))

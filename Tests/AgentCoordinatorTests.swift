@@ -34,8 +34,8 @@ final class AgentCoordinatorTests: XCTestCase {
             present: { [unowned self] in alerts.append(($0, $1)) })
     }
 
-    private func event(_ kind: AgentEvent.Kind) -> AgentEvent {
-        AgentEvent(agent: "claude", kind: kind, sessionID: "s", surfaceID: terminal, workspaceID: nil, cwd: "/", at: Date())
+    private func event(_ kind: AgentEvent.Kind, from pid: Int32? = nil, at: Date = Date()) -> AgentEvent {
+        AgentEvent(agent: "claude", kind: kind, sessionID: "s", surfaceID: terminal, workspaceID: nil, cwd: "/", at: at, pid: pid)
     }
 
     func testAnAgentWaitingOutOfViewAsksForANotification() throws {
@@ -132,6 +132,44 @@ final class AgentCoordinatorTests: XCTestCase {
         kill(outer.processIdentifier, SIGKILL)
         waitUntil { agents.runningAgent(in: terminal) == nil }
         XCTAssertNil(agents.runningAgent(in: terminal))
+    }
+
+    /// Claude Code can move a session to a background process as it exits.
+    /// The session goes on running its hooks with the terminal's environment.
+    func testAnAgentThatHasLeftItsTerminalNoLongerReportsToIt() throws {
+        let agents = coordinator()
+        let agent = Process()
+        agent.executableURL = URL(fileURLWithPath: "/bin/sleep")
+        agent.arguments = ["30"]
+        try agent.run()
+        defer { if agent.isRunning { agent.terminate() } }
+        let pid = agent.processIdentifier
+        agents.apply(launched(pid))
+        agents.apply(event(.turnStarted, from: pid))
+        XCTAssertEqual(agents.indicator(for: [terminal]), .working)
+        kill(pid, SIGKILL)
+        agent.waitUntilExit()
+        waitUntil { agents.runningAgent(in: terminal) == nil }
+        agents.apply(event(.sessionStarted, from: pid, at: Date() + 1))
+        agents.apply(event(.turnStarted, from: pid, at: Date() + 2))
+        XCTAssertNil(agents.runningAgent(in: terminal))
+        XCTAssertNil(agents.indicator(for: [terminal]))
+        agents.apply(event(.turnStarted, at: Date() + 3))
+        XCTAssertEqual(agents.indicator(for: [terminal]), .working, "an event sent by hand names no agent")
+    }
+
+    func testAnAgentWhoseLaunchWasMissedIsWatchedFromItsFirstEvent() throws {
+        let agents = coordinator()
+        let agent = Process()
+        agent.executableURL = URL(fileURLWithPath: "/bin/sleep")
+        agent.arguments = ["30"]
+        try agent.run()
+        defer { if agent.isRunning { agent.terminate() } }
+        agents.apply(event(.turnStarted, from: agent.processIdentifier))
+        XCTAssertEqual(agents.indicator(for: [terminal]), .working)
+        kill(agent.processIdentifier, SIGKILL)
+        waitUntil { agents.runningAgent(in: terminal) == nil }
+        XCTAssertNil(agents.indicator(for: [terminal]))
     }
 
     func testAHookSentBeforeTheAgentExitedIsDroppedThoughNoSessionHadStarted() throws {

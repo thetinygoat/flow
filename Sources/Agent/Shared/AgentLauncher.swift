@@ -9,14 +9,16 @@ struct AgentLauncher: Equatable {
     var arguments: [String]
     var environment: [String: String]
 
-    /// Nil when the agent's binary is nowhere on PATH but in the shim directory.
-    init?(_ adapter: AgentAdapter, arguments: [String], environment: [String: String], flw: String) {
+    /// `pid` is the process that becomes the agent. Nil when the agent's
+    /// binary is nowhere on PATH but in the shim directory.
+    init?(_ adapter: AgentAdapter, arguments: [String], environment: [String: String], flw: String, pid: Int32) {
         var environment = environment
         let shims = environment.removeValue(forKey: AgentEnvironment.shimDirectoryKey)
         guard let executable = Self.resolve(adapter.binary, path: environment["PATH"], excluding: shims) else { return nil }
         self.executable = executable
         var arguments = arguments
         if !AgentEnvironment.agentsDisabled(environment) {
+            environment[AgentEnvironment.agentKey] = String(pid)
             switch adapter.launch {
             case let .flags(rewrite):
                 arguments = rewrite(arguments, flw)
@@ -55,9 +57,10 @@ struct AgentLauncher: Equatable {
     /// What `flw launch` tells Flow just before it becomes the agent, which
     /// keeps its pid, so Flow notices when the agent exits without saying
     /// so. Nil outside a Flow terminal or with agents disabled.
-    func launchedEvent(agent: String, pid: Int32, cwd: String, at: Date) -> AgentEvent? {
+    func launchedEvent(agent: String, cwd: String, at: Date) -> AgentEvent? {
         guard !AgentEnvironment.agentsDisabled(environment),
-            let surface = environment[AgentEnvironment.surfaceKey].flatMap(UUID.init(uuidString:))
+            let surface = environment[AgentEnvironment.surfaceKey].flatMap(UUID.init(uuidString:)),
+            let pid = environment[AgentEnvironment.agentKey].flatMap(Int32.init)
         else { return nil }
         return AgentEvent(
             agent: agent, kind: .launched, surfaceID: surface, workspaceID: environment[AgentEnvironment.workspaceKey].flatMap(UUID.init(uuidString:)),

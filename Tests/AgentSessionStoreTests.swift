@@ -304,6 +304,39 @@ final class AgentSessionStoreTests: XCTestCase {
         XCTAssertEqual(route("Approval requested: x"), .post, "an ended session")
         XCTAssertEqual(route("Approval requested: x", from: UUID()), .post, "another terminal")
     }
+
+    /// Claude Code runs no hook for a turn the user interrupts.
+    func testAWorkingAgentThatTakesItsProgressDownHasStopped() {
+        let start = Date()
+        send(.turnStarted, at: start)
+        send(.working, detail: "Bash", at: start + 1)
+        changes = 0
+        updates = []
+        store.progressRemoved(in: surface, at: start + 2)
+        XCTAssertEqual(session?.state, .idle)
+        XCTAssertNil(store.status(of: surface), "nothing finished, so there is nothing to look at")
+        XCTAssertEqual(changes, 1)
+        XCTAssertTrue(updates.isEmpty, "and nothing to alert for")
+        XCTAssertEqual(store.runningAgent(in: surface), "test", "the session goes on")
+        send(.working, detail: "Bash", at: start + 1.5)
+        XCTAssertEqual(session?.state, .idle, "a hook from before it stopped does not start it again")
+        send(.turnStarted, at: start + 3)
+        XCTAssertEqual(session?.state, .working)
+    }
+
+    func testProgressTakenDownChangesOnlyAWorkingAgent() {
+        store.progressRemoved(in: surface, at: Date())
+        XCTAssertNil(session, "no agent in the terminal")
+        send(.turnStarted)
+        send(.needsInput, detail: "permission")
+        store.progressRemoved(in: surface, at: Date())
+        XCTAssertEqual(session?.state, .waiting)
+        send(.turnEnded, detail: "done")
+        changes = 0
+        store.progressRemoved(in: surface, at: Date())
+        XCTAssertEqual(store.status(of: surface)?.indicator, .done, "a finished turn stays finished")
+        XCTAssertEqual(changes, 0)
+    }
 }
 
 @MainActor

@@ -81,6 +81,10 @@ extension AppDelegate: GhosttyRuntimeDelegate {
         }
     }
 
+    func runtime(_ runtime: GhosttyRuntime, didRemoveProgressIn surface: TerminalSurfaceView) {
+        agents.progressRemoved(in: surface.id)
+    }
+
     func runtime(_ runtime: GhosttyRuntime, wantsClose surface: TerminalSurfaceView) {
         window(containing: surface)?.close(surface)
     }

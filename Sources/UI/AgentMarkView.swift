@@ -7,6 +7,13 @@ final class AgentMarkView: NSView {
     private static let badgeSize: CGFloat = 11
     private static let lineWidth: CGFloat = 2
     private static let spinKey = "spin"
+    /// The light goes round in steps. While anything on screen animates
+    /// smoothly, WindowServer composites every frame of the display, and
+    /// blurs what lies behind each frosted window again for each one. In one
+    /// frosted window on a 60 Hz display a smooth spin took it 21% of the
+    /// GPU, and these six frames a second 3%.
+    static let spinSteps = 12
+    static let spinPeriod: CFTimeInterval = 2
     /// A muted coral, calm enough to sit on many rows at once.
     private static let badgeColor = NSColor(srgbRed: 0.85, green: 0.50, blue: 0.45, alpha: 1)
 
@@ -142,7 +149,8 @@ final class AgentMarkView: NSView {
         updateSpin()
     }
 
-    var isSpinning: Bool { light.animation(forKey: Self.spinKey) != nil }
+    var spin: CAAnimation? { light.animation(forKey: Self.spinKey) }
+    var isSpinning: Bool { spin != nil }
 
     /// With reduced motion the ring shows with its light at rest. Hidden, it
     /// does not run at all.
@@ -154,12 +162,16 @@ final class AgentMarkView: NSView {
             light.removeAnimation(forKey: Self.spinKey)
             return
         }
-        guard light.animation(forKey: Self.spinKey) == nil else { return }
-        let spin = CABasicAnimation(keyPath: "transform.rotation.z")
-        spin.fromValue = 0
-        spin.toValue = -2 * CGFloat.pi
-        spin.duration = 1
+        guard spin == nil else { return }
+        let spin = CAKeyframeAnimation(keyPath: "transform.rotation.z")
+        spin.values = (0..<Self.spinSteps).map { -2 * CGFloat.pi * CGFloat($0) / CGFloat(Self.spinSteps) }
+        spin.calculationMode = .discrete
+        spin.duration = Self.spinPeriod
         spin.repeatCount = .infinity
+        // Every mark steps at the same moments, so many of them ask for no
+        // more frames than one.
+        let now = light.convertTime(CACurrentMediaTime(), from: nil)
+        spin.beginTime = (now / Self.spinPeriod).rounded(.down) * Self.spinPeriod
         light.add(spin, forKey: Self.spinKey)
     }
 }

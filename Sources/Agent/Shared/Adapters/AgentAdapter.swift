@@ -42,6 +42,8 @@ struct HookPayload {
     let agent: String
     let surfaceID: UUID?
     let workspaceID: UUID?
+    /// The agent whose hook this is.
+    let agentPID: Int32?
     let at: Date
 
     init?(json: Data, agent: String, environment: [String: String], now: Date) {
@@ -50,6 +52,7 @@ struct HookPayload {
         self.agent = agent
         surfaceID = environment[AgentEnvironment.surfaceKey].flatMap(UUID.init)
         workspaceID = environment[AgentEnvironment.workspaceKey].flatMap(UUID.init)
+        agentPID = environment[AgentEnvironment.agentKey].flatMap(Int32.init)
         at = now
     }
 
@@ -93,7 +96,9 @@ struct HookPayload {
     }
 
     func event(_ kind: AgentEvent.Kind, sessionID: String, cwd: String, detail: String? = nil) -> AgentEvent {
-        AgentEvent(agent: agent, kind: kind, sessionID: sessionID, surfaceID: surfaceID, workspaceID: workspaceID, cwd: cwd, at: at, detail: detail)
+        AgentEvent(
+            agent: agent, kind: kind, sessionID: sessionID, surfaceID: surfaceID, workspaceID: workspaceID, cwd: cwd, at: at, detail: detail,
+            pid: agentPID)
     }
 
     /// Claude Code's and Codex's hooks: the same event names and fields,

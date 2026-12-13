@@ -102,8 +102,19 @@ final class AgentCoordinator {
     }
 
     func apply(_ event: AgentEvent) {
-        guard event.kind == .launched else { return sessions.apply(event) }
-        watch(event)
+        guard event.kind != .launched else { return watch(event) }
+        // A session that has left its terminal still runs its hooks with the
+        // terminal's environment: Claude Code moves one to a background
+        // process when asked to at exit. Its agent's process has gone. One
+        // still running whose launch Flow missed is watched from here on.
+        if let pid = event.pid, launched[pid] == nil {
+            guard AgentEnvironment.isRunning(pid) else {
+                logger.notice("agent event \(event.kind.rawValue, privacy: .public) dropped: agent \(pid) has left its terminal")
+                return
+            }
+            watch(event)
+        }
+        sessions.apply(event)
     }
 
     func indicator(for terminals: some Sequence<UUID>) -> AgentIndicator? {
@@ -142,6 +153,11 @@ final class AgentCoordinator {
         case .post:
             post(title: title, body: body, subtitle: workspace?.name ?? "", from: terminal)
         }
+    }
+
+    /// An OSC 9;4 progress report taken down by the program that kept it up.
+    func progressRemoved(in terminal: UUID) {
+        sessions.progressRemoved(in: terminal, at: Date())
     }
 
     func post(title: String, body: String, subtitle: String, from terminal: UUID, evenIfInView: Bool = false) {

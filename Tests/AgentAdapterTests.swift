@@ -455,7 +455,7 @@ final class OpenCodeTests: XCTestCase {
         FileManager.default.createFile(
             atPath: bin.appendingPathComponent("opencode").path, contents: Data("#!/bin/sh\n".utf8), attributes: [.posixPermissions: 0o755])
 
-        let launcher = try XCTUnwrap(AgentLauncher(.openCode, arguments: ["run", "hi"], environment: ["PATH": bin.path], flw: flw))
+        let launcher = try XCTUnwrap(AgentLauncher(.openCode, arguments: ["run", "hi"], environment: ["PATH": bin.path], flw: flw, pid: 42))
 
         XCTAssertEqual(launcher.arguments, ["opencode", "run", "hi"])
         XCTAssertEqual(launcher.environment["OPENCODE_CONFIG_CONTENT"], #"{"plugin":["\#(plugin)"]}"#)
@@ -517,29 +517,44 @@ final class AgentLauncherTests: XCTestCase {
         let shims = root.appendingPathComponent("shims").path
         let environment = ["PATH": shims + ":" + path("bin"), "FLOW_SHIM_DIR": shims, "HOME": "/Users/me"]
 
-        let launcher = try XCTUnwrap(AgentLauncher(.claudeCode, arguments: ["-p", "hi"], environment: environment, flw: "/flw"))
+        let launcher = try XCTUnwrap(AgentLauncher(.claudeCode, arguments: ["-p", "hi"], environment: environment, flw: "/flw", pid: 42))
 
         XCTAssertEqual(launcher.executable, real)
         XCTAssertEqual(launcher.arguments.first, "claude")
         XCTAssertEqual(launcher.arguments[1], "--settings")
         XCTAssertEqual(Array(launcher.arguments.suffix(2)), ["-p", "hi"])
-        XCTAssertEqual(launcher.environment, ["PATH": environment["PATH"]!, "HOME": "/Users/me"])
+        XCTAssertEqual(launcher.environment, ["PATH": environment["PATH"]!, "HOME": "/Users/me", "FLOW_AGENT_PID": "42"])
     }
 
     func testTheLauncherAnnouncesTheAgentToItsTerminal() throws {
         _ = try makeExecutable("bin", "claude")
         let surface = UUID(), workspace = UUID(), at = Date(timeIntervalSince1970: 5)
         let inFlow = ["PATH": path("bin"), "FLOW_SURFACE_ID": surface.uuidString, "FLOW_WORKSPACE_ID": workspace.uuidString]
-        let launcher = try XCTUnwrap(AgentLauncher(.claudeCode, arguments: [], environment: inFlow, flw: "/flw"))
+        let launcher = try XCTUnwrap(AgentLauncher(.claudeCode, arguments: [], environment: inFlow, flw: "/flw", pid: 42))
         XCTAssertEqual(
-            launcher.launchedEvent(agent: "claude", pid: 42, cwd: "/p", at: at),
+            launcher.launchedEvent(agent: "claude", cwd: "/p", at: at),
             AgentEvent(agent: "claude", kind: .launched, surfaceID: surface, workspaceID: workspace, cwd: "/p", at: at, pid: 42))
-        let outside = try XCTUnwrap(AgentLauncher(.claudeCode, arguments: [], environment: ["PATH": path("bin")], flw: "/flw"))
-        XCTAssertNil(outside.launchedEvent(agent: "claude", pid: 42, cwd: "/p", at: at), "no terminal to tell")
+        let outside = try XCTUnwrap(AgentLauncher(.claudeCode, arguments: [], environment: ["PATH": path("bin")], flw: "/flw", pid: 42))
+        XCTAssertNil(outside.launchedEvent(agent: "claude", cwd: "/p", at: at), "no terminal to tell")
         var disabled = inFlow
         disabled["FLOW_AGENTS_DISABLED"] = "1"
-        let off = try XCTUnwrap(AgentLauncher(.claudeCode, arguments: [], environment: disabled, flw: "/flw"))
-        XCTAssertNil(off.launchedEvent(agent: "claude", pid: 42, cwd: "/p", at: at))
+        let off = try XCTUnwrap(AgentLauncher(.claudeCode, arguments: [], environment: disabled, flw: "/flw", pid: 42))
+        XCTAssertNil(off.launchedEvent(agent: "claude", cwd: "/p", at: at))
+        XCTAssertNil(off.environment["FLOW_AGENT_PID"], "an agent started as typed reports nothing")
+    }
+
+    /// A session Claude Code moves to a background process keeps the
+    /// terminal's environment, so its hooks must say whose they are.
+    func testAnAgentsHooksNameItsProcess() throws {
+        _ = try makeExecutable("bin", "claude")
+        let surface = UUID()
+        let launcher = try XCTUnwrap(
+            AgentLauncher(.claudeCode, arguments: [], environment: ["PATH": path("bin"), "FLOW_SURFACE_ID": surface.uuidString], flw: "/flw", pid: 42))
+        let hook = Data(#"{"hook_event_name":"Stop","session_id":"s"}"#.utf8)
+        let payload = try XCTUnwrap(HookPayload(json: hook, agent: "claude", environment: launcher.environment, now: Date()))
+        XCTAssertEqual(ClaudeCode.translate(payload)?.pid, 42)
+        let byHand = try XCTUnwrap(HookPayload(json: hook, agent: "claude", environment: ["FLOW_SURFACE_ID": surface.uuidString], now: Date()))
+        XCTAssertNil(ClaudeCode.translate(byHand)?.pid)
     }
 
     func testRemovingOneTerminalsShimsLeavesAnothers() throws {
@@ -560,7 +575,7 @@ final class AgentLauncherTests: XCTestCase {
         func arguments(_ disabled: String?) throws -> [String] {
             var environment = ["PATH": path("bin")]
             environment["FLOW_AGENTS_DISABLED"] = disabled
-            return try XCTUnwrap(AgentLauncher(.claudeCode, arguments: ["-p"], environment: environment, flw: "/flw")).arguments
+            return try XCTUnwrap(AgentLauncher(.claudeCode, arguments: ["-p"], environment: environment, flw: "/flw", pid: 42)).arguments
         }
         XCTAssertEqual(try arguments(""), try arguments(nil), "empty is the same as unset")
         XCTAssertEqual(try arguments("1"), ["claude", "-p"], "set leaves the arguments alone")
@@ -578,23 +593,25 @@ final class AgentLauncherTests: XCTestCase {
         let untouched = AgentAdapter(name: "agent", binary: "agent", launch: .none, translate: translate)
 
         XCTAssertEqual(
-            AgentLauncher(byEnvironment, arguments: ["x"], environment: ["PATH": path("bin")], flw: "/flw"),
-            AgentLauncher(untouched, arguments: ["x"], environment: ["PATH": path("bin"), "AGENT_HOOKS": "on /flw"], flw: "/flw"))
+            AgentLauncher(byEnvironment, arguments: ["x"], environment: ["PATH": path("bin")], flw: "/flw", pid: 42),
+            AgentLauncher(untouched, arguments: ["x"], environment: ["PATH": path("bin"), "AGENT_HOOKS": "on /flw"], flw: "/flw", pid: 42))
         XCTAssertEqual(
-            AgentLauncher(byEnvironment, arguments: [], environment: ["PATH": path("bin"), "AGENT_HOOKS": "off"], flw: "/flw")?.environment["AGENT_HOOKS"],
+            AgentLauncher(byEnvironment, arguments: [], environment: ["PATH": path("bin"), "AGENT_HOOKS": "off"], flw: "/flw", pid: 42)?.environment[
+                "AGENT_HOOKS"],
             "off /flw")
-        XCTAssertEqual(AgentLauncher(untouched, arguments: ["x"], environment: ["PATH": path("bin")], flw: "/flw")?.arguments, ["agent", "x"])
-        XCTAssertEqual(AgentLauncher(untouched, arguments: [], environment: ["PATH": path("bin")], flw: "/flw")?.executable, real)
+        XCTAssertEqual(AgentLauncher(untouched, arguments: ["x"], environment: ["PATH": path("bin")], flw: "/flw", pid: 42)?.arguments, ["agent", "x"])
+        XCTAssertEqual(AgentLauncher(untouched, arguments: [], environment: ["PATH": path("bin")], flw: "/flw", pid: 42)?.executable, real)
     }
 
     func testDisabledLaunchesAsTyped() throws {
         try makeExecutable("bin", "claude")
-        let launcher = AgentLauncher(.claudeCode, arguments: ["-p", "hi"], environment: ["PATH": path("bin"), "FLOW_AGENTS_DISABLED": "1"], flw: "/flw")
+        let launcher = AgentLauncher(
+            .claudeCode, arguments: ["-p", "hi"], environment: ["PATH": path("bin"), "FLOW_AGENTS_DISABLED": "1"], flw: "/flw", pid: 42)
         XCTAssertEqual(launcher?.arguments, ["claude", "-p", "hi"])
     }
 
     func testMissingBinaryIsNil() {
-        XCTAssertNil(AgentLauncher(.claudeCode, arguments: [], environment: ["PATH": path("bin")], flw: "/flw"))
+        XCTAssertNil(AgentLauncher(.claudeCode, arguments: [], environment: ["PATH": path("bin")], flw: "/flw", pid: 42))
     }
 
     // MARK: Shims

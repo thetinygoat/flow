@@ -95,13 +95,11 @@ do {
             FileHandle.standardError.write(Data("flw: no agent named \(name)\n".utf8))
             exit(127)
         }
-        guard let launcher = AgentLauncher(adapter, arguments: arguments, environment: environment, flw: flw) else {
+        guard let launcher = AgentLauncher(adapter, arguments: arguments, environment: environment, flw: flw, pid: getpid()) else {
             FileHandle.standardError.write(Data("\(adapter.binary): command not found\n".utf8))
             exit(127)
         }
-        if let event = launcher.launchedEvent(
-            agent: adapter.name, pid: getpid(), cwd: FileManager.default.currentDirectoryPath, at: now)
-        {
+        if let event = launcher.launchedEvent(agent: adapter.name, cwd: FileManager.default.currentDirectoryPath, at: now) {
             announce(event, to: environment[AgentEnvironment.socketKey])
         }
         launcher.exec()

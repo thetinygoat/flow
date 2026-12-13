@@ -19,6 +19,10 @@ enum AgentEnvironment {
     }
     /// Set by a shim, so `flw launch` can look for the real binary past it.
     static let shimDirectoryKey = "FLOW_SHIM_DIR"
+    /// Set by `flw launch` to the process of the agent it becomes. The
+    /// agent's hooks inherit it and send it with each event, so Flow can
+    /// tell an agent in the terminal from one that has left it.
+    static let agentKey = "FLOW_AGENT_PID"
 
     static let socketDirectory = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         .appendingPathComponent("flow", isDirectory: true)

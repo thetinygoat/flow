@@ -11,6 +11,9 @@ final class TerminalView: TerminalInputView {
   private(set) var statuses = ProgramStatuses() {
     didSet { window?.subtitle = statuses.subtitle }
   }
+  /// Notifications, progress and finished commands, as Ghostty reports them.
+  /// Called inside Ghostty's callback, so it must not stop the terminal.
+  var onEvent: ((TerminalEvent) -> Void)?
 
   static func from(_ data: UnsafeMutableRawPointer?) -> TerminalView? {
     data.map { Unmanaged<TerminalView>.fromOpaque($0).takeUnretainedValue() }
@@ -143,6 +146,10 @@ final class TerminalView: TerminalInputView {
         let status = ProgramStatus(report.pointee)
       else { return false }
       statuses.apply(status)
+    case GHOSTTY_ACTION_DESKTOP_NOTIFICATION, GHOSTTY_ACTION_PROGRESS_REPORT,
+      GHOSTTY_ACTION_COMMAND_FINISHED:
+      guard let event = TerminalEvent(action) else { return false }
+      onEvent?(event)
     case GHOSTTY_ACTION_SET_TITLE:
       let title = action.action.set_title.title.map { String(cString: $0) } ?? ""
       window?.title = title.isEmpty ? "Flow" : title

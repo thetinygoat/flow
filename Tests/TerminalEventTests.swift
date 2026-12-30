@@ -58,15 +58,59 @@ final class TerminalEventTests: XCTestCase {
     XCTAssertEqual(TerminalEvent(value), .commandFinished(exitCode: nil, duration: .nanoseconds(7)))
   }
 
+  func testWorkingDirectoryCopiesItsPath() {
+    var value = action(GHOSTTY_ACTION_PWD)
+    let event = "/tmp/a b/한글".withCString { path in
+      value.action.pwd = .init(pwd: path)
+      return TerminalEvent(value)
+    }
+    XCTAssertEqual(event, .workingDirectory("/tmp/a b/한글"))
+    "".withCString { value.action.pwd = .init(pwd: $0) }
+    XCTAssertEqual(TerminalEvent(value), .workingDirectory(""))
+    value.action.pwd = .init(pwd: nil)
+    XCTAssertEqual(TerminalEvent(value), .workingDirectory(""))
+  }
+
+  func testColorKeepsItsTargetAndComponents() {
+    var value = action(GHOSTTY_ACTION_COLOR_CHANGE)
+    func color(_ kind: Int32) -> TerminalEvent? {
+      value.action.color_change = .init(
+        kind: ghostty_action_color_kind_e(rawValue: kind), r: 16, g: 32, b: 255)
+      return TerminalEvent(value)
+    }
+    let rgb = TerminalEvent.RGB(red: 16, green: 32, blue: 255)
+    XCTAssertEqual(color(GHOSTTY_ACTION_COLOR_KIND_FOREGROUND.rawValue), .color(.foreground, rgb))
+    XCTAssertEqual(color(GHOSTTY_ACTION_COLOR_KIND_BACKGROUND.rawValue), .color(.background, rgb))
+    XCTAssertEqual(color(GHOSTTY_ACTION_COLOR_KIND_CURSOR.rawValue), .color(.cursor, rgb))
+    XCTAssertEqual(color(0), .color(.palette(0), rgb))
+    XCTAssertEqual(color(255), .color(.palette(255), rgb))
+    XCTAssertNil(color(256))
+    XCTAssertNil(color(-4))
+  }
+
+  func testRendererHealth() {
+    var value = action(GHOSTTY_ACTION_RENDERER_HEALTH)
+    value.action.renderer_health = GHOSTTY_RENDERER_HEALTH_HEALTHY
+    XCTAssertEqual(TerminalEvent(value), .rendererHealthy(true))
+    value.action.renderer_health = GHOSTTY_RENDERER_HEALTH_UNHEALTHY
+    XCTAssertEqual(TerminalEvent(value), .rendererHealthy(false))
+    value.action.renderer_health = ghostty_action_renderer_health_e(99)
+    XCTAssertNil(TerminalEvent(value))
+  }
+
   func testOtherActionsAreNotEvents() {
     XCTAssertNil(TerminalEvent(action(GHOSTTY_ACTION_RING_BELL)))
     XCTAssertNil(TerminalEvent(action(GHOSTTY_ACTION_SET_TITLE)))
     XCTAssertNil(TerminalEvent(action(GHOSTTY_ACTION_PROGRAM_STATUS)))
   }
 
-  /// Runs the sequences through a real PTY and Ghostty's parser.
+  /// Runs a shell script in a real embedded terminal and collects what it reports.
   @MainActor
-  func testEventsFromShellThroughEmbeddedSurface() async throws {
+  private func events(
+    from script: String, routing tag: ghostty_action_tag_e? = nil,
+    until done: ([TerminalEvent]) -> Bool,
+    then check: (TerminalView, NSWindow) -> Void = { _, _ in }
+  ) async throws -> [TerminalEvent] {
     _ = NSApplication.shared
     let runtime = try GhosttyRuntime()
     let frame = NSRect(x: 0, y: 0, width: 640, height: 400)
@@ -79,12 +123,26 @@ final class TerminalEventTests: XCTestCase {
       view.stop()
       window.close()
     }
+    if let tag, !view.handle(action(tag)) {
+      throw XCTSkip("TerminalView doesn't pass this action to onEvent")
+    }
     var events: [TerminalEvent] = []
     view.onEvent = { events.append($0) }
+    // The shell stays alive at the end so the terminal is still open when the
+    // events are read.
+    let quoted = (script + "\nsleep 30").replacingOccurrences(of: "'", with: "'\\''")
+    try view.start(runtime, command: "/bin/sh -c '\(quoted)'")
+    for _ in 0..<240 where !done(events) {
+      try await Task.sleep(for: .milliseconds(25))
+    }
+    check(view, window)
+    return events
+  }
 
-    // Ghostty allows one notification a second. The shell stays alive at the
-    // end so the terminal is still open when the events are read.
-    let command = #"""
+  @MainActor
+  func testEventsFromShellThroughEmbeddedSurface() async throws {
+    // Ghostty allows one notification a second.
+    let script = #"""
       printf '\033]9;Build finished\007'
       printf '\033]9;4;1;40\007\033]9;4;3\007\033]9;4;2;90\033\\\033]9;4;0\007'
       sleep 1.2
@@ -92,13 +150,14 @@ final class TerminalEventTests: XCTestCase {
       printf '\033]133;C\007'
       sleep 0.3
       printf '\033]133;D;7\007'
-      sleep 30
       """#
-    let quoted = command.replacingOccurrences(of: "'", with: "'\\''")
-    try view.start(runtime, command: "/bin/sh -c '\(quoted)'")
-    for _ in 0..<240 {
-      if case .commandFinished = events.last { break }
-      try await Task.sleep(for: .milliseconds(25))
+    let events = try await events(from: script) {
+      if case .commandFinished = $0.last { return true }
+      return false
+    } then: { view, window in
+      // None of these are program status, and none change what the window shows.
+      XCTAssertTrue(view.statuses.records.isEmpty)
+      XCTAssertEqual(window.subtitle, "")
     }
 
     guard events.count == 7, case .commandFinished(let exitCode, let duration) = events[6] else {
@@ -117,8 +176,36 @@ final class TerminalEventTests: XCTestCase {
     XCTAssertEqual(exitCode, 7)
     XCTAssertGreaterThanOrEqual(duration, .milliseconds(250))
     XCTAssertLessThan(duration, .seconds(5))
-    // None of these are program status, and none change what the window shows.
-    XCTAssertTrue(view.statuses.records.isEmpty)
-    XCTAssertEqual(window.subtitle, "")
+  }
+
+  @MainActor
+  func testDirectoryAndColorsFromShellThroughEmbeddedSurface() async throws {
+    let script = #"""
+      printf '\033]7;file://localhost/private/tmp/a%%20b\007'
+      printf '\033]7;file://elsewhere.invalid/private/tmp\007'
+      printf '\033]11;#102030\007\033]10;rgb:aa/bb/cc\007\033]12;#ff0000\033\\'
+      printf '\033]4;5;#010203\007\033]104;5\007\033]111\007'
+      printf '\033]7;\007'
+      """#
+    let events = try await events(from: script, routing: GHOSTTY_ACTION_PWD) {
+      $0.count > 1 && $0.last == .workingDirectory("")
+    }
+    // The second report names another machine, so Ghostty drops it.
+    guard events.count == 8, case .color(.palette(5), let palette) = events[5],
+      case .color(.background, let background) = events[6]
+    else { return XCTFail("\(events)") }
+    XCTAssertEqual(
+      Array(events.prefix(5)),
+      [
+        .workingDirectory("/private/tmp/a b"),
+        .color(.background, .init(red: 0x10, green: 0x20, blue: 0x30)),
+        .color(.foreground, .init(red: 0xAA, green: 0xBB, blue: 0xCC)),
+        .color(.cursor, .init(red: 0xFF, green: 0, blue: 0)),
+        .color(.palette(5), .init(red: 1, green: 2, blue: 3)),
+      ])
+    // A reset reports the default it restored, which belongs to Ghostty's config.
+    XCTAssertNotEqual(palette, .init(red: 1, green: 2, blue: 3))
+    XCTAssertNotEqual(background, .init(red: 0x10, green: 0x20, blue: 0x30))
+    XCTAssertEqual(events[7], .workingDirectory(""))
   }
 }

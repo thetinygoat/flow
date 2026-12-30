@@ -26,6 +26,8 @@ targetTemplates:
       - path: .build/ghostty/macos/Sources/Helpers/UntrustedURL.swift
       - path: .build/UntrustedURLAlert.swift
       - path: .build/URLHoverBanner.swift
+      - path: .build/SplitTree.swift
+      - path: .build/ghostty/macos/Sources/Helpers/Extensions/Array+Extension.swift
       - path: .build/ghostty/macos/Sources/Helpers/Extensions/NSPasteboard+Extension.swift
       - path: .build/ghostty/zig-out/share/terminfo
         type: folder
@@ -94,6 +96,7 @@ targets:
       - path: Tests
       - path: .build/NSPasteboardTests.swift
       - path: .build/ShellTests.swift
+      - path: .build/SplitTreeTests.swift
       - path: .build/UntrustedURLTests.swift
     settings:
       PRODUCT_BUNDLE_IDENTIFIER: dev.thetinygoat.flowTests

@@ -43,13 +43,15 @@ def prepare():
     return source
 
 
-def adapt_swift(source, name, old, new):
+def adapt_swift(source, name, *changes):
     # Only adapt disposable copies. Fail on upstream changes that need review.
     path = source / "macos" / name
     text = path.read_text()
-    if text.count(old) != 1:
-        raise SystemExit(f"Review the Swift integration for {name} at this Ghostty pin.")
-    (BUILD / path.name).write_text(text.replace(old, new))
+    for old, new in changes:
+        if text.count(old) != 1:
+            raise SystemExit(f"Review the Swift integration for {name} at this Ghostty pin.")
+        text = text.replace(old, new)
+    (BUILD / path.name).write_text(text)
 
 
 def main():
@@ -61,14 +63,30 @@ def main():
         "Tests/Ghostty/UntrustedURLTests.swift",
         "Tests/Ghostty/ShellTests.swift",
     ):
-        adapt_swift(source, test, "@testable import Ghostty\n", "")
+        adapt_swift(source, test, ("@testable import Ghostty\n", ""))
+    # Live panes aren't serializable. Keep Ghostty's coding support conditional
+    # so its own tests can still exercise the full tree with serializable views.
+    adapt_swift(
+        source, "Sources/Features/Splits/SplitTree.swift",
+        ("NSView & Codable & Identifiable", "NSView & Identifiable"),
+        ("indirect enum Node: Codable", "indirect enum Node"),
+        ("struct Split: Equatable, Codable", "struct Split: Equatable"),
+        ("extension SplitTree: Codable {", "extension SplitTree: Codable where ViewType: Codable {"),
+        ("extension SplitTree.Node {\n    enum CodingKeys",
+         "extension SplitTree.Node.Split: Codable where ViewType: Codable {}\n"
+         "extension SplitTree.Node: Codable where ViewType: Codable {\n    enum CodingKeys"),
+    )
+    adapt_swift(
+        source, "Tests/Splits/SplitTreeTests.swift",
+        ("@testable import Ghostty\n", ""), ("struct SplitTreeTests {", "@MainActor struct SplitTreeTests {"),
+    )
     # Flow computes the same display string off the main thread because file URLs resolve symlinks.
     adapt_swift(
-        source, "Sources/Helpers/URLHoverBanner.swift", "UntrustedURL(url).displayString", "url"
+        source, "Sources/Helpers/URLHoverBanner.swift", ("UntrustedURL(url).displayString", "url")
     )
     adapt_swift(
         source, "Sources/Helpers/UntrustedURLAlert.swift",
-        "Ghostty Blocked This Link", "Flow Blocked This Link",
+        ("Ghostty Blocked This Link", "Flow Blocked This Link"),
     )
     # Zig would otherwise label Ghostty with Flow's enclosing Git branch and commit.
     version = re.search(r'^    \.version = "([^"]+)"', (source / "build.zig.zon").read_text(), re.M)

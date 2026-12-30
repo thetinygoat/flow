@@ -4,8 +4,7 @@ import GhosttyKit
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
   private var runtime: GhosttyRuntime?
-  private var window: NSWindow?
-  private var terminal: TerminalView?
+  private var window: TerminalWindow?
 
   func applicationDidFinishLaunching(_ notification: Notification) {
     Task { await openTerminal() }
@@ -24,14 +23,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
       window.delegate = self
       window.isReleasedWhenClosed = false
       window.contentMinSize = NSSize(width: 240, height: 120)
-      let terminal = TerminalView(frame: frame)
-      self.terminal = terminal
-      // Ghostty owns the Metal layer. Previews must be siblings of its view.
-      terminal.autoresizingMask = [.width, .height]
-      window.contentView?.addSubview(terminal)
+      let panes = PaneCanvas(runtime: runtime)
+      window.install(panes)
       window.center()
-      try terminal.start(runtime)
-      window.makeFirstResponder(terminal)
+      try panes.open()
       window.makeKeyAndOrderFront(nil)
       NSApp.activate()
       NotificationCenter.default.addObserver(
@@ -64,19 +59,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
   func windowDidResignKey(_ notification: Notification) {
     ((notification.object as? NSWindow)?.firstResponder as? TerminalView)?.updateFocus()
   }
-  func windowDidChangeScreen(_ notification: Notification) { terminal?.updateDisplay() }
-  func windowDidChangeOcclusionState(_ notification: Notification) { terminal?.updateVisibility() }
+  func windowDidChangeScreen(_ notification: Notification) {
+    window?.panes?.tree.forEach { $0.terminal.updateDisplay() }
+  }
+  func windowDidChangeOcclusionState(_ notification: Notification) {
+    window?.panes?.tree.forEach { $0.terminal.updateVisibility() }
+  }
+  func windowWillEnterFullScreen(_ notification: Notification) {
+    window?.alignWindowButtons(fullScreen: true)
+  }
+  func windowDidExitFullScreen(_ notification: Notification) { window?.alignWindowButtons() }
+  func windowDidFailToEnterFullScreen(_ window: NSWindow) { self.window?.alignWindowButtons() }
 
   private func confirmClose() -> Bool {
-    guard let surface = terminal?.surface, ghostty_surface_needs_confirm_quit(surface) else {
-      return true
-    }
-    let alert = NSAlert()
-    alert.messageText = "Close this terminal?"
-    alert.informativeText = "Closing the terminal will stop its running processes."
-    alert.addButton(withTitle: "Cancel")
-    alert.addButton(withTitle: "Close Terminal")
-    return alert.runModal() == .alertSecondButtonReturn
+    PaneCanvas.confirmClose(window?.panes?.tree.map(\.terminal) ?? [])
   }
 
   func windowShouldClose(_ sender: NSWindow) -> Bool { confirmClose() }
@@ -90,8 +86,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
   private func stop() {
     NotificationCenter.default.removeObserver(self)
-    terminal?.stop()
-    terminal = nil
+    window?.panes?.stop()
+    window = nil
     runtime = nil
   }
 }

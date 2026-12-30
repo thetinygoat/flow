@@ -1,9 +1,7 @@
 import AppKit
 
-/// The frosted backing of a Flow window: the system's own window material,
-/// blurring what is behind the window, with the theme's background laid over
-/// it at a fixed strength. It shows wherever the views above it draw nothing,
-/// such as the title bar and the gaps around terminals.
+/// The frosted backing appears wherever window content leaves it exposed.
+/// Each terminal covers its entire pane, including the title.
 ///
 /// Add it as the backmost subview of the window's content. While it is in a
 /// window it sets that window's background colour and opacity, and puts them

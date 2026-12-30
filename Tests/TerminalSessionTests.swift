@@ -345,8 +345,6 @@ final class TerminalSessionTests: XCTestCase {
         (kVK_ANSI_N, "n", .command, "110;9u"),
         (kVK_ANSI_T, "t", .command, "116;9u"),
         (kVK_ANSI_1, "1", .command, "49;9u"),
-        (kVK_ANSI_D, "d", .command, "100;9u"),
-        (kVK_ANSI_D, "D", [.command, .shift], "100;10u"),
         (kVK_ANSI_P, "P", [.command, .shift], "112;10u"),
         (kVK_ANSI_I, "i", [.command, .option], "105;11u"),
         (kVK_ANSI_F, "f", .command, "102;9u"),

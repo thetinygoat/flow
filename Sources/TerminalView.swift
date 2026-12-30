@@ -40,16 +40,27 @@ final class TerminalView: TerminalInputView {
   /// The source can be hidden or detached. Never infer it from window focus.
   /// Called inside Ghostty's callback, so it must not stop the terminal.
   var onEvent: ((TerminalView, TerminalEvent) -> Void)?
+  var onTitleChange: (() -> Void)?
 
   static func from(_ data: UnsafeMutableRawPointer?) -> TerminalView? {
     data.map { Unmanaged<TerminalView>.fromOpaque($0).takeUnretainedValue() }
   }
 
-  func start(_ runtime: GhosttyRuntime, command: String? = nil) throws {
+  func start(
+    _ runtime: GhosttyRuntime, command: String? = nil, inheriting parent: ghostty_surface_t? = nil
+  ) throws {
     guard surface == nil, let window else { throw GhosttyRuntime.Failure.surface }
     self.runtime = runtime
     updateAppearance()
-    var config = ghostty_surface_config_new()
+    var config =
+      parent.map { ghostty_surface_inherited_config($0, GHOSTTY_SURFACE_CONTEXT_SPLIT) }
+      ?? ghostty_surface_config_new()
+    // The embedded runtime duplicates the inherited directory with its own allocator.
+    defer {
+      if let directory = config.working_directory {
+        ghostty_string_free(.init(ptr: directory, len: UInt(strlen(directory)), sentinel: true))
+      }
+    }
     config.platform_tag = GHOSTTY_PLATFORM_MACOS
     config.userdata = Unmanaged.passUnretained(self).toOpaque()
     config.platform = ghostty_platform_u(macos: ghostty_platform_macos_s(nsview: config.userdata))
@@ -209,6 +220,7 @@ final class TerminalView: TerminalInputView {
   }
 
   private func updateTitle() {
+    onTitleChange?()
     terminalWindow?.updateTitle(from: self)
   }
 
@@ -224,10 +236,14 @@ final class TerminalView: TerminalInputView {
   }
 
   // AppKit can free the surface during close. Let the current Ghostty callback unwind first.
-  func requestClose() {
+  func requestClose(wholeWindow: Bool = false) {
     guard let surface else { return }
     Task { @MainActor [weak self] in
       guard let self, self.surface == surface else { return }
+      if !wholeWindow, let panes = self.terminalWindow?.panes {
+        panes.close(self)
+        return
+      }
       guard let window = self.presentingWindow else {
         if ghostty_surface_process_exited(surface) { self.stop() }
         return
@@ -265,7 +281,10 @@ final class TerminalView: TerminalInputView {
       let title = action.action.set_title.title.map { String(cString: $0) } ?? ""
       terminalTitle = title.isEmpty ? Self.defaultTitle : title
     case GHOSTTY_ACTION_CLOSE_WINDOW, GHOSTTY_ACTION_CLOSE_TAB, GHOSTTY_ACTION_CLOSE_ALL_WINDOWS:
-      requestClose()
+      requestClose(wholeWindow: true)
+    case GHOSTTY_ACTION_NEW_SPLIT, GHOSTTY_ACTION_GOTO_SPLIT, GHOSTTY_ACTION_RESIZE_SPLIT,
+      GHOSTTY_ACTION_TOGGLE_SPLIT_ZOOM, GHOSTTY_ACTION_EQUALIZE_SPLITS:
+      return terminalWindow?.panes?.handle(action, from: self) ?? false
     case GHOSTTY_ACTION_TOGGLE_FULLSCREEN:
       window?.toggleFullScreen(nil)
     case GHOSTTY_ACTION_RING_BELL:

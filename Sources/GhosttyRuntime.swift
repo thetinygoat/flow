@@ -31,6 +31,17 @@ final class GhosttyRuntime {
   private let config: ghostty_config_t
   let app: ghostty_app_t
 
+  var background: NSColor {
+    var rgb = ghostty_config_color_s()
+    let key = "background"
+    guard ghostty_config_get(config, &rgb, key, UInt(key.utf8.count)) else {
+      return .textBackgroundColor
+    }
+    return NSColor(
+      srgbRed: CGFloat(rgb.r) / 255, green: CGFloat(rgb.g) / 255,
+      blue: CGFloat(rgb.b) / 255, alpha: 1)
+  }
+
   @concurrent
   private static func loadConfig() async throws -> sending ghostty_config_t {
     guard

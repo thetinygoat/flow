@@ -1,0 +1,194 @@
+--- a/src/termio/stream_handler.zig
++++ b/src/termio/stream_handler.zig
+@@ -344,6 +344,7 @@
+             .window_title => try self.windowTitle(value.title),
+             .report_pwd => try self.reportPwd(value.url),
+             .show_desktop_notification => try self.showDesktopNotification(value.title, value.body),
++            .program_status => try self.programStatus(value),
+             .progress_report => self.progressReport(value),
+             .start_hyperlink => try self.startHyperlink(value.uri, value.id),
+             .clipboard_contents => try self.clipboardContents(value.kind, value.data),
+@@ -385,7 +386,6 @@
+             .title_pop,
+             .kitty_dnd,
+             .osc_unknown,
+-            .program_status,
+             => {},
+         }
+     }
+@@ -931,6 +931,7 @@
+         self: *StreamHandler,
+     ) !void {
+         self.terminal.fullReset();
++        try self.programStatus(.{ .report = .{ .state = .clear } });
+         try self.setMouseShape(.text);
+ 
+         // Full reset clears Kitty clipboard session grants.
+@@ -1943,6 +1944,21 @@
+         // the read() syscall.
+     }
+ 
++    fn programStatus(self: *StreamHandler, cmd: terminal.osc.Command.ProgramStatus) !void {
++        switch (cmd) {
++            .query => |terminator| switch (terminator) {
++                inline else => |t| self.messageWriter(.{
++                    .write_stable = "\x1b]7501;" ++ terminal.osc.program_status.query_reply ++ comptime t.string(),
++                }),
++            },
++            // The parser's buffer is reused before the main thread reads the report.
++            .report => |report| self.surfaceMessageWriter(.{ .program_status = .{
++                .state = report.state,
++                .data = try apprt.surface.Message.WriteReq.init(self.alloc, report.data),
++            } }),
++        }
++    }
++
+     /// Display a GUI progress report.
+     fn progressReport(self: *StreamHandler, report: terminal.osc.Command.ProgressReport) void {
+         self.surfaceMessageWriter(.{ .progress_report = report });
+--- a/src/apprt/surface.zig
++++ b/src/apprt/surface.zig
+@@ -139,6 +139,10 @@
+ 
+     /// Report the progress of an action using a GUI element
+     progress_report: terminal.osc.Command.ProgressReport,
++    program_status: struct {
++        state: terminal.osc.Command.ProgramStatus.State,
++        data: WriteReq,
++    },
+ 
+     /// A command has started in the shell, start a timer.
+     start_command,
+--- a/src/App.zig
++++ b/src/App.zig
+@@ -523,6 +523,8 @@
+     // We want to ensure our window is still active. Window messages
+     // are quite rare and we normally don't have many windows so we do
+     // a simple linear search here.
++    // A surface can close with reports still in the mailbox.
++    defer if (msg == .program_status) msg.program_status.data.deinit();
+     if (self.hasSurface(surface)) {
+         try surface.handleMessage(msg);
+     }
+--- a/src/Surface.zig
++++ b/src/Surface.zig
+@@ -1176,6 +1176,29 @@
+             };
+         },
+ 
++        .program_status => |v| {
++            const report: terminal.osc.Command.ProgramStatus.Report = .{
++                .state = v.state,
++                .data = v.data.slice(),
++            };
++            const status = terminal.osc.program_status;
++            var title_buf: [status.max_title_bytes]u8 = undefined;
++            var title: std.Io.Writer = .fixed(&title_buf);
++            try report.writeText(.title, &title);
++            var message_buf: [status.max_msg_bytes]u8 = undefined;
++            var message: std.Io.Writer = .fixed(&message_buf);
++            try report.writeText(.msg, &message);
++            const payload: apprt.action.ProgramStatus.Report = .{
++                .state = @tagName(report.state),
++                .kind = if (report.readOption(.kind)) |kind| @tagName(kind) else null,
++                .progress = if (report.readOption(.progress)) |value| @intCast(value) else -1,
++                .id = .init(report.readOption(.id) orelse ""),
++                .app = .init(report.readOption(.app) orelse ""),
++                .title = .init(title.buffered()),
++                .message = .init(message.buffered()),
++            };
++            _ = try self.rt_app.performAction(.{ .surface = self }, .program_status, .{ .report = &payload });
++        },
+         .progress_report => |v| {
+             _ = self.rt_app.performAction(
+                 .{ .surface = self },
+--- a/src/apprt/action.zig
++++ b/src/apprt/action.zig
+@@ -363,6 +363,7 @@
+     /// and apprts may ignore it, for example if the surface is in a
+     /// split or the window is fullscreen.
+     resize_window: ResizeWindow,
++    program_status: ProgramStatus,
+ 
+     /// Sync with: ghostty_action_tag_e
+     pub const Key = enum(c_int) {
+@@ -436,6 +437,7 @@
+         copy_title_to_clipboard,
+         move_tab_to_new_window,
+         resize_window,
++        program_status,
+ 
+         test "ghostty.h Action.Key" {
+             try lib.checkGhosttyHEnum(Key, "GHOSTTY_ACTION_");
+@@ -936,6 +938,29 @@
+     }
+ };
+ 
++pub const ProgramStatus = extern struct {
++    report: *const Report,
++
++    pub const Report = extern struct {
++        state: [*:0]const u8,
++        kind: ?[*:0]const u8,
++        progress: i16,
++        id: Text,
++        app: Text,
++        title: Text,
++        message: Text,
++    };
++
++    const Text = extern struct {
++        ptr: [*]const u8,
++        len: usize,
++
++        pub fn init(bytes: []const u8) Text {
++            return .{ .ptr = bytes.ptr, .len = bytes.len };
++        }
++    };
++};
++
+ /// Open a URL or file path.
+ pub const OpenUrl = struct {
+     /// Where the URL came from and what it likely points to.
+--- a/include/ghostty.h
++++ b/include/ghostty.h
+@@ -944,6 +944,23 @@
+   uint64_t len;
+ } ghostty_action_scrollbar_s;
+ 
++// OSC 7501. All pointers are borrowed until the action callback returns.
++typedef struct {
++  const uint8_t *ptr;
++  size_t len;
++} ghostty_status_text_s;
++
++typedef struct {
++  const char *state;
++  const char *kind; // NULL unless supplied for a blocked report
++  int16_t progress; // -1 when absent
++  ghostty_status_text_s id, app, title, message;
++} ghostty_program_status_s;
++
++typedef struct {
++  const ghostty_program_status_s *report;
++} ghostty_action_program_status_s;
++
+ // apprt.Action.Key
+ typedef enum {
+   GHOSTTY_ACTION_QUIT,
+@@ -1016,6 +1033,7 @@
+   GHOSTTY_ACTION_COPY_TITLE_TO_CLIPBOARD,
+   GHOSTTY_ACTION_MOVE_TAB_TO_NEW_WINDOW,
+   GHOSTTY_ACTION_RESIZE_WINDOW,
++  GHOSTTY_ACTION_PROGRAM_STATUS,
+ } ghostty_action_tag_e;
+ 
+ typedef union {
+@@ -1060,6 +1078,7 @@
+   ghostty_action_search_selected_s search_selected;
+   ghostty_action_readonly_e readonly;
+   ghostty_action_open_config_e open_config;
++  ghostty_action_program_status_s program_status;
+ } ghostty_action_u;
+ 
+ typedef struct {

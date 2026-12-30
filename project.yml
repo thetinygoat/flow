@@ -1,0 +1,59 @@
+name: flow
+options:
+  deploymentTarget:
+    macOS: "26.0"
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    GENERATE_INFOPLIST_FILE: YES
+    CODE_SIGN_IDENTITY: "-"
+    CODE_SIGN_STYLE: Manual
+    ONLY_ACTIVE_ARCH: YES
+    OTHER_LDFLAGS: "$(inherited) -lc++"
+targetTemplates:
+  terminal:
+    platform: macOS
+    dependencies:
+      - framework: .build/ghostty/macos/GhosttyKit.xcframework
+        embed: false
+      - sdk: Carbon.framework
+    sources:
+      - path: Sources
+        excludes: [main.swift]
+      - path: .build/ghostty/zig-out/share/terminfo
+        type: folder
+        buildPhase: resources
+      - path: .build/ghostty/zig-out/share/ghostty
+        type: folder
+        buildPhase: resources
+      - path: Licenses
+        type: folder
+        buildPhase: resources
+      - path: Vendor/ghostty/LICENSE
+        type: file
+        buildPhase: resources
+targets:
+  flow:
+    templates: [terminal]
+    type: application
+    sources:
+      - path: Sources/main.swift
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: dev.thetinygoat.flow
+        PRODUCT_MODULE_NAME: Flow
+        PRODUCT_NAME: Flow
+        INFOPLIST_KEY_NSPrincipalClass: NSApplication
+      configs:
+        Debug:
+          PRODUCT_BUNDLE_IDENTIFIER: dev.thetinygoat.flow.debug
+          PRODUCT_NAME: Flow Debug
+    scheme:
+      testTargets: [flowTests]
+  flowTests:
+    templates: [terminal]
+    type: bundle.unit-test
+    sources:
+      - path: Tests
+    settings:
+      PRODUCT_BUNDLE_IDENTIFIER: dev.thetinygoat.flowTests

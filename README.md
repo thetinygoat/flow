@@ -7,6 +7,8 @@
 <p align="center">A calmer, more productive terminal.</p>
 
 <p align="center">
+  <a href="https://getflowterm.app">Website</a>
+  ·
   <a href="https://github.com/thetinygoat/flow/releases/latest">Download</a>
   ·
   <a href="https://getflowterm.app/docs/getting-started/">Docs</a>
@@ -14,7 +16,7 @@
   <a href="https://getflowterm.app/changelog/">Changelog</a>
 </p>
 
-A fast, native terminal built on Ghostty, for everyday work. Run a fleet of agents or just a shell. Flow stays deliberately minimal and simple, with no accounts.
+Flow is a free, open-source macOS terminal built on Ghostty, for AI coding agents. Run a fleet of agents or just a shell. Flow stays deliberately minimal and simple, with no accounts.
 
 ![Flow with Claude Code and OpenCode side by side in split panes, the switcher open to go to any tab or pane, and workspaces with their paths and git branches in the sidebar](assets/screenshot.png)
 
@@ -28,7 +30,7 @@ A fast, native terminal built on Ghostty, for everyday work. Run a fleet of agen
 
 ## Install
 
-Flow needs macOS 26 or later.
+The latest release needs macOS 14 or later.
 
 With [Homebrew](https://brew.sh):
 
@@ -100,9 +102,37 @@ Flow sends anonymous usage telemetry the first time each day, week and month (UT
 
 To turn it off, open **Settings › Miscellaneous** and turn off **Send anonymous usage telemetry**, or add `telemetry = false` to the config file and choose **Flow › Reload Configuration** (<kbd>⇧</kbd><kbd>⌘</kbd><kbd>,</kbd>). A change to the file applies after a reload or relaunch.
 
+## FAQ
+
+**Is Flow free?**
+Yes. Flow is free and open source under the [MIT License](LICENSE).
+
+**How is Flow different from Ghostty?**
+Flow is a Swift and AppKit app powered by libghostty, Ghostty's terminal library. It adds a sidebar of workspaces, one per project, with tabs and split panes, and shows what Claude Code, Codex and OpenCode are doing. Flow reads a config file in Ghostty's format. The first time it opens, it copies your Ghostty config. Some Ghostty settings do not work in Flow yet.
+
+**Do I need Ghostty installed?**
+No. Flow includes libghostty. If you use Ghostty, Flow copies your config the first time it opens.
+
+**Which coding agents does Flow support?**
+Claude Code, Codex and OpenCode. Flow shows what each agent is doing in its workspace, and tells you when one finishes or needs you.
+
+**Does Flow change my agent settings?**
+No. Flow adds its hooks to each launch. It never writes to `~/.claude`, `~/.codex` or `~/.config/opencode`.
+
+**Which macOS versions does Flow support?**
+The latest release needs macOS 14 or later. Building Flow from this branch needs macOS 26 or later.
+
+**Does Flow need an account?**
+No. Flow never sends what you type or run. It sends anonymous usage telemetry, which [you can turn off](#telemetry).
+
+## Related tools
+
+- [Gossip](https://thetinygoat.dev/gossip/): a message board that lets Claude Code, Codex and OpenCode talk to each other across sessions and machines.
+- [Octal](https://thetinygoat.dev/octal/): a Mac menu bar app that keeps a Mac awake with the lid closed, so agents and builds keep running.
+
 ## Build from source
 
-You need Xcode 27, Zig 0.17 and xcodegen (`brew install zig xcodegen`).
+Building from this branch needs macOS 26 or later. You need Xcode 27, Zig 0.17 and xcodegen (`brew install zig xcodegen`).
 
 ```sh
 git clone --recursive https://github.com/thetinygoat/flow.git && cd flow

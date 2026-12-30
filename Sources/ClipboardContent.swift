@@ -1,6 +1,5 @@
 import AppKit
 import GhosttyKit
-import UniformTypeIdentifiers
 
 /// One representation of the clipboard, such as its text or an image.
 struct ClipboardContent {
@@ -59,60 +58,11 @@ struct ClipboardContent {
   }
 }
 
-extension NSPasteboard.PasteboardType {
-  init?(mimeType: String) {
-    if mimeType == "text/plain" {
-      self = .string
-      return
-    }
-    guard let utType = UTType(mimeType: mimeType) else {
-      self.init(mimeType)
-      return
-    }
-    self.init(utType.identifier)
-  }
-}
-
 extension NSPasteboard {
-  /// The pasteboard used for Ghostty's selection clipboard (middle-click paste style).
-  static let ghosttySelection = NSPasteboard(name: .init("dev.thetinygoat.flow.selection"))
+  // Keep middle-click selection private to Flow even when Ghostty is running alongside it.
+  private static let flowSelection = NSPasteboard(name: .init("dev.thetinygoat.flow.selection"))
 
-  static func ghostty(_ clipboard: ghostty_clipboard_e) -> NSPasteboard? {
-    switch clipboard {
-    case GHOSTTY_CLIPBOARD_STANDARD: return .general
-    case GHOSTTY_CLIPBOARD_SELECTION: return ghosttySelection
-    default: return nil
-    }
-  }
-
-  func ghosttyData(forMime mime: String) -> Data? {
-    switch mime {
-    case "text/plain":
-      return string(forType: .string).map { Data($0.utf8) }
-    case "text/uri-list":
-      let urls =
-        readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL]
-        ?? []
-      return urls.isEmpty ? nil : Data(urls.map { $0.absoluteString + "\r\n" }.joined().utf8)
-    default:
-      return NSPasteboard.PasteboardType(mimeType: mime).flatMap { data(forType: $0) }
-    }
-  }
-
-  /// Worked out from the declared types alone, because listing the
-  /// clipboard must not make the apps that own it produce their contents.
-  func ghosttyAvailableMimes() -> [String] {
-    let types = types ?? []
-    let hasFiles = types.contains(.fileURL)
-    let mimes = types.compactMap { type -> String? in
-      guard let mime = UTType(type.rawValue)?.preferredMIMEType else { return nil }
-      return mime == "text/plain;charset=utf-8" ? "text/plain" : mime
-    }
-
-    var leading: [String] = []
-    if types.contains(.string) || mimes.contains("text/plain") { leading.append("text/plain") }
-    if hasFiles { leading.append("text/uri-list") }
-    var seen = Set<String>()
-    return (leading + mimes).filter { seen.insert($0).inserted }
+  static func flow(_ clipboard: ghostty_clipboard_e) -> NSPasteboard? {
+    clipboard == GHOSTTY_CLIPBOARD_SELECTION ? flowSelection : ghostty(clipboard)
   }
 }

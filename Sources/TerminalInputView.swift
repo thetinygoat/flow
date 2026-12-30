@@ -7,6 +7,7 @@ import GhosttyKit
 ///
 /// A subclass owns the surface's lifetime, focus and layout, and sets `surface`.
 class TerminalInputView: NSView {
+  static let pasteTypes: [NSPasteboard.PasteboardType] = [.string, .fileURL]
   var surface: ghostty_surface_t?
 
   /// Text the input method is composing. Ghostty draws it as preedit.
@@ -16,13 +17,24 @@ class TerminalInputView: NSView {
   /// When `performKeyEquivalent` last let a Command or Control key through to AppKit.
   var deferredKeyEquivalent: TimeInterval?
   var pendingSurrogate: UInt16?
+  private var commandReleaseMonitor: Any?
   var mouseTracking: NSTrackingArea?
   var cursor = NSCursor.iBeam
 
   override var acceptsFirstResponder: Bool { true }
 
+  var presentingWindow: NSWindow? {
+    // AppKit calls viewDidUnhide while removing a child from a hidden parent.
+    // The child still has its old window at that point.
+    guard let window, !isHidden, superview?.isHiddenOrHasHiddenAncestor == false else { return nil }
+    return window
+  }
+
   /// Whether keys go to this terminal.
-  var isFocused: Bool { window?.isKeyWindow == true && window?.firstResponder === self }
+  var isFocused: Bool {
+    guard let window = presentingWindow else { return false }
+    return window.isKeyWindow && window.firstResponder === self
+  }
 
   /// Runs a Ghostty keybinding action, such as `copy_to_clipboard`.
   @discardableResult
@@ -81,6 +93,30 @@ class TerminalInputView: NSView {
     sendKey(
       action, event: event, translation: translation, text: translation.ghosttyText,
       composing: composing)
+  }
+
+  override func viewWillMove(toWindow newWindow: NSWindow?) {
+    if let commandReleaseMonitor {
+      NSEvent.removeMonitor(commandReleaseMonitor)
+      self.commandReleaseMonitor = nil
+    }
+    unregisterDraggedTypes()
+    super.viewWillMove(toWindow: newWindow)
+    guard newWindow != nil else { return }
+    registerForDraggedTypes(Self.pasteTypes)
+    // AppKit drops Command-modified key releases before they reach the responder chain.
+    // Like Ghostty, intercept only those releases, and only in the focused terminal.
+    commandReleaseMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyUp) {
+      [weak self] event in
+      guard event.modifierFlags.contains(.command), let self, self.isFocused else { return event }
+      self.keyUp(with: event)
+      return nil
+    }
+  }
+
+  isolated deinit {
+    unregisterDraggedTypes()
+    if let commandReleaseMonitor { NSEvent.removeMonitor(commandReleaseMonitor) }
   }
 
   override func keyUp(with event: NSEvent) {
@@ -202,7 +238,8 @@ extension TerminalInputView: NSMenuItemValidation {
   func validateMenuItem(_ item: NSMenuItem) -> Bool {
     switch item.action {
     case #selector(copy(_:)): return surface.map { ghostty_surface_has_selection($0) } ?? false
-    case #selector(paste(_:)): return NSPasteboard.general.availableType(from: [.string]) != nil
+    case #selector(paste(_:)):
+      return NSPasteboard.general.availableType(from: Self.pasteTypes) != nil
     default: return true
     }
   }

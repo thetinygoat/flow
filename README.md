@@ -8,7 +8,11 @@ printf '\033]7501;state=blocked:app=build:kind=permission\007'
 printf '\033]7501;state=clear\007'
 ```
 
-A report replaces the record with the same ID. Clearing an ID removes its descendants too. A clear without an ID removes all records. Flow keeps up to 256 records per terminal and shows the latest blocked record first. Programs that never send OSC 7501 leave the subtitle alone.
+A report replaces the record with the same ID. Clearing an ID removes its descendants too. A clear without an ID removes all records in that terminal. Flow keeps up to 256 records per terminal and shows the latest blocked record first. Programs that never send OSC 7501 leave the subtitle alone.
+
+Hold ⌘ over a link or path to preview its destination. ⌘-click to open it in the default app or Finder. For relative paths such as `./README.md`, the shell needs to report its working directory. Flow uses Ghostty’s rules to block executable files and ask before opening custom URL schemes.
+
+Drag files or folders from Finder onto the terminal to paste their full paths. Flow escapes shell characters and preserves the order of multiple items. Drops use the same paste protection as ⌘V.
 
 ## Build and test
 
@@ -24,8 +28,13 @@ If Xcode reports a missing Metal toolchain, install it with `xcodebuild -downloa
 
 ## What runs the terminal
 
-GhosttyKit owns the shell, PTY, terminal state, font engine, Metal renderer, and input encoding. Flow hosts the surface in AppKit and sets `TERM_PROGRAM=Flow` for its child. It bundles Ghostty’s terminfo, shell integration, and themes and starts with Ghostty’s defaults. It does not load a personal Ghostty config or install agent hooks.
+GhosttyKit owns the shell, PTY, terminal state, font engine, Metal renderer, and input encoding. Flow hosts the surface in AppKit and lets Ghostty set the shell environment, including `TERM_PROGRAM=ghostty` and its own version. Flow bundles Ghostty’s terminfo, shell integration, and themes and uses Ghostty’s defaults except for [shortcuts for unavailable actions](Resources/Shortcuts.ghostty). Programs that enable the Kitty keyboard protocol can receive those keys. Flow does not load a personal Ghostty config or install agent hooks.
 
-The build exports the pinned Ghostty commit into `.build` and applies [the OSC 7501 patch](patches/ghostty-osc7501.patch) to that export. The patch forwards Ghostty’s existing parsed reports through the surface mailbox to an embedded action. Ghostty answers queries on the PTY. Flow copies the callback data before the callback returns.
+The window shows the selected terminal’s title and OSC 7501 status. Each terminal tracks its own progress and latest unread notification. Focusing it clears its unread notification. Flow does not yet deliver notifications to macOS Notification Center.
 
-A change to the pin or patch selects a fresh export. To force a clean rebuild, remove `.build` and the generated `flow.xcodeproj`, then run `scripts/check.sh` again. The submodule stays untouched.
+The build exports the pinned Ghostty commit into `.build` and applies two patches to that export.
+
+- [OSC 7501](patches/ghostty-osc7501.patch) forwards Ghostty’s parsed reports through the surface mailbox. Ghostty answers queries on the PTY. Flow copies the callback data before the callback returns.
+- [Notification limits](patches/ghostty-surface-notifications.patch) keeps Ghostty’s one-second rate limit and five-second repeat suppression per terminal. Simultaneous notifications from separate terminals can reach Flow independently.
+
+A change to the pin or either patch selects a fresh export. To force a clean rebuild, remove `.build` and the generated `flow.xcodeproj`, then run `scripts/check.sh` again. The submodule stays untouched.

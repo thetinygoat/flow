@@ -83,10 +83,14 @@ extension TerminalInputView {
 
   override func mouseDown(with event: NSEvent) {
     if window?.firstResponder !== self { window?.makeFirstResponder(self) }
+    // AppKit may skip mouseMoved before a click. Ghostty uses its cached position
+    // for button events and ignores duplicate positions.
+    sendPosition(event)
     sendButton(GHOSTTY_MOUSE_PRESS, GHOSTTY_MOUSE_LEFT, event)
   }
 
   override func mouseUp(with event: NSEvent) {
+    sendPosition(event)
     sendButton(GHOSTTY_MOUSE_RELEASE, GHOSTTY_MOUSE_LEFT, event)
     if let surface { ghostty_surface_mouse_pressure(surface, 0, 0) }
   }
@@ -119,6 +123,28 @@ extension TerminalInputView {
     menu.addItem(withTitle: "Paste", action: #selector(paste(_:)), keyEquivalent: "")
     menu.addItem(withTitle: "Select All", action: #selector(selectAll(_:)), keyEquivalent: "")
     return menu
+  }
+
+  // MARK: Drag and drop
+
+  override func draggingEntered(_ sender: any NSDraggingInfo) -> NSDragOperation {
+    guard surface != nil, sender.draggingPasteboard.availableType(from: Self.pasteTypes) != nil
+    else { return [] }
+    return .copy
+  }
+
+  override func performDragOperation(_ sender: any NSDraggingInfo) -> Bool {
+    guard let surface, let text = sender.draggingPasteboard.getOpinionatedStringContents(),
+      !text.isEmpty
+    else { return false }
+
+    // The drag pasteboard expires when the drop finishes. As in Ghostty, let AppKit
+    // finish the drag before paste protection can present a confirmation sheet.
+    Task { @MainActor [weak self] in
+      guard self?.surface == surface else { return }
+      text.withCString { ghostty_surface_paste_text(surface, $0, UInt(text.utf8.count)) }
+    }
+    return true
   }
 
   // MARK: Scrolling and pressure

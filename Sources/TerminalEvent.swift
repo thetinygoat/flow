@@ -6,9 +6,9 @@ import GhosttyKit
 /// only copies what it is given.
 enum TerminalEvent: Equatable {
   /// A program asked for a notification, with OSC 9 or OSC 777. OSC 9 has no
-  /// title. Ghostty drops a repeat within five seconds and any notification
-  /// within a second of the last.
-  case notification(title: String, body: String)
+  /// title. Each surface suppresses repeats for five seconds and limits
+  /// notifications to one per second.
+  case notification(Notification)
   /// A program reported its progress or took it down, with OSC 9;4.
   case progress(Progress)
   /// A shell command ended. Shells mark a command's output and its end with
@@ -24,6 +24,11 @@ enum TerminalEvent: Equatable {
   case color(ColorTarget, RGB)
   /// The renderer started or stopped failing to draw frames.
   case rendererHealthy(Bool)
+
+  struct Notification: Equatable {
+    let title: String
+    let body: String
+  }
 
   struct Progress: Equatable {
     enum State { case remove, set, error, indeterminate, paused }
@@ -51,8 +56,9 @@ extension TerminalEvent {
     case GHOSTTY_ACTION_DESKTOP_NOTIFICATION:
       let value = action.action.desktop_notification
       self = .notification(
-        title: value.title.map { String(cString: $0) } ?? "",
-        body: value.body.map { String(cString: $0) } ?? "")
+        .init(
+          title: value.title.map { String(cString: $0) } ?? "",
+          body: value.body.map { String(cString: $0) } ?? ""))
     case GHOSTTY_ACTION_PROGRESS_REPORT:
       let value = action.action.progress_report
       guard let state = Progress.State(value.state) else { return nil }

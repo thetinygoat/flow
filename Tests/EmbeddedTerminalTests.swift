@@ -6,9 +6,9 @@ final class EmbeddedTerminalTests: XCTestCase {
   @MainActor
   func testOSC7501FromShellThroughEmbeddedSurface() async throws {
     _ = NSApplication.shared
-    let runtime = try GhosttyRuntime()
+    let runtime = try await GhosttyRuntime()
     let frame = NSRect(x: 0, y: 0, width: 640, height: 400)
-    let window = NSWindow(
+    let window = TerminalWindow(
       contentRect: frame, styleMask: [.titled], backing: .buffered, defer: false)
     let view = TerminalView(frame: frame)
     window.isReleasedWhenClosed = false
@@ -21,7 +21,6 @@ final class EmbeddedTerminalTests: XCTestCase {
     // Read the actual PTY replies, including their terminators, before reporting success.
     let message = String(repeating: "✓", count: 128)
     let command = #"""
-      echo "shell=$TERM_PROGRAM"
       stty raw -echo min 0 time 15
       verify() {
           expected=$(printf '\033]7501;?:states=idle,working,done,blocked,error:kinds=permission,question,auth%b' "$1")
@@ -29,8 +28,9 @@ final class EmbeddedTerminalTests: XCTestCase {
           actual=$(dd bs=1 count="${#expected}" 2>/dev/null)
           test "$actual" = "$expected"
       }
-      if [ "$TERM_PROGRAM" = Flow ] && verify '\007' && verify '\033\\'; then
+      if verify '\007' && verify '\033\\'; then
           printf '\033]7501;state=idle:id=stale\007\033c'
+          printf '\033]2;%s %s\007' "$TERM_PROGRAM" "$TERM_PROGRAM_VERSION"
           printf '\033]7501;state=idle:id=old/child\007\033]7501;state=clear:id=old\007'
           printf '\033]7501;state=working:id=build:app=make:msg=\#(Data(message.utf8).base64EncodedString())\007'
           printf '\033]7501;state=clear:id=bad//id\007'
@@ -63,6 +63,8 @@ final class EmbeddedTerminalTests: XCTestCase {
         XCTFail(text.text.map { String(cString: $0) } ?? "No output")
       }
     }
+    let version = String(cString: try XCTUnwrap(ghostty_info().version))
+    XCTAssertEqual(window.title, "ghostty \(version)")
     XCTAssertEqual(
       view.statuses.records,
       [

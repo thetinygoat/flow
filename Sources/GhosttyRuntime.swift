@@ -5,6 +5,20 @@ import GhosttyKit
 final class GhosttyRuntime {
   enum Failure: Error { case initialization, configuration, application, surface }
 
+  struct BellFeatures: OptionSet {
+    let rawValue: CUnsignedInt
+    static let system = Self(rawValue: 1 << 0)
+    static let attention = Self(rawValue: 1 << 2)
+    static let title = Self(rawValue: 1 << 3)
+  }
+
+  var bellFeatures: BellFeatures {
+    var value: CUnsignedInt = 0
+    let key = "bell-features"
+    guard ghostty_config_get(config, &value, key, UInt(key.utf8.count)) else { return [] }
+    return BellFeatures(rawValue: value)
+  }
+
   private static let initialized =
     ghostty_init(UInt(CommandLine.argc), CommandLine.unsafeArgv) == GHOSTTY_SUCCESS
 
@@ -17,11 +31,25 @@ final class GhosttyRuntime {
   private let config: ghostty_config_t
   let app: ghostty_app_t
 
-  init() throws {
-    guard Self.initialized else { throw Failure.initialization }
-    guard let config = ghostty_config_new() else { throw Failure.configuration }
-    self.config = config
+  @concurrent
+  private static func loadConfig() async throws -> sending ghostty_config_t {
+    guard
+      let path = Bundle(for: GhosttyRuntime.self).path(forResource: "Shortcuts", ofType: "ghostty"),
+      let config = ghostty_config_new()
+    else { throw Failure.configuration }
+    ghostty_config_load_file(config, path)
     ghostty_config_finalize(config)
+    guard ghostty_config_diagnostics_count(config) == 0 else {
+      ghostty_config_free(config)
+      throw Failure.configuration
+    }
+    return config
+  }
+
+  init() async throws {
+    guard Self.initialized else { throw Failure.initialization }
+    let config = try await Self.loadConfig()
+    self.config = config
     var callbacks = ghostty_runtime_config_s(
       userdata: Unmanaged.passUnretained(wakeup).toOpaque(),
       supports_selection_clipboard: true,

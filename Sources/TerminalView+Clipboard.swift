@@ -9,7 +9,7 @@ extension TerminalView {
     mimeCount: Int,
     list: Bool
   ) -> ghostty_clipboard_read_result_e {
-    guard let surface, let pasteboard = NSPasteboard.ghostty(location) else {
+    guard let surface, let pasteboard = NSPasteboard.flow(location) else {
       return GHOSTTY_CLIPBOARD_READ_UNSUPPORTED
     }
     var seen = Set<String>()
@@ -45,7 +45,7 @@ extension TerminalView {
       default: .read
       }
     pendingClipboardRequests.insert(state)
-    ClipboardConfirmation.ask(kind, contents: ClipboardContent.summary(contents), in: window) {
+    ClipboardConfirmation.ask(kind, contents: ClipboardContent.summary(contents), in: self) {
       [weak self] allowed in
       guard let self, let surface = self.surface else { return }
       if self.pendingClipboardRequests.remove(state) == nil { return }
@@ -62,7 +62,7 @@ extension TerminalView {
     _ location: ghostty_clipboard_e, content: UnsafePointer<ghostty_clipboard_content_s>?,
     count: Int, confirm: Bool
   ) {
-    guard let pasteboard = NSPasteboard.ghostty(location) else { return }
+    guard let pasteboard = NSPasteboard.flow(location) else { return }
     let contents = ClipboardContent.copy(content, count: count)
     let items = contents.compactMap { item in
       NSPasteboard.PasteboardType(mimeType: item.mime).map { ($0, item.data) }
@@ -76,7 +76,7 @@ extension TerminalView {
       }
     }
     guard confirm else { return write() }
-    ClipboardConfirmation.ask(.write, contents: ClipboardContent.summary(contents), in: window) {
+    ClipboardConfirmation.ask(.write, contents: ClipboardContent.summary(contents), in: self) {
       [weak self] allowed in
       if allowed, self?.surface != nil { write() }
     }
@@ -88,10 +88,11 @@ private enum ClipboardConfirmation {
   enum Request { case paste, read, write }
 
   static func ask(
-    _ request: Request, contents: String, in window: NSWindow?, completion: @escaping (Bool) -> Void
+    _ request: Request, contents: String, in terminal: TerminalView,
+    completion: @escaping (Bool) -> Void
   ) {
     // Ghostty must finish dispatching the request before it can receive a denial.
-    guard let window, window.attachedSheet == nil else {
+    guard let window = terminal.presentingWindow, window.attachedSheet == nil else {
       DispatchQueue.main.async { completion(false) }
       return
     }
@@ -105,6 +106,7 @@ private enum ClipboardConfirmation {
     alert.informativeText = String(contents.prefix(500)) + (contents.count > 500 ? "…" : "")
     alert.addButton(withTitle: "Cancel")
     alert.addButton(withTitle: request == .paste ? "Paste" : "Allow")
+    terminal.clipboardSheet = alert.window
     alert.beginSheetModal(for: window) { completion($0 == .alertSecondButtonReturn) }
   }
 }

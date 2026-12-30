@@ -5,24 +5,30 @@ import GhosttyKit
 final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
   private var runtime: GhosttyRuntime?
   private var window: NSWindow?
-  private var terminal: TerminalView? { window?.contentView as? TerminalView }
+  private var terminal: TerminalView?
 
   func applicationDidFinishLaunching(_ notification: Notification) {
+    Task { await openTerminal() }
+  }
+
+  private func openTerminal() async {
     do {
-      let runtime = try GhosttyRuntime()
+      let runtime = try await GhosttyRuntime()
       self.runtime = runtime
       NSApp.mainMenu = KeyboardShortcuts.menu()
       let frame = NSRect(x: 0, y: 0, width: 960, height: 600)
-      let window = NSWindow(
+      let window = TerminalWindow(
         contentRect: frame, styleMask: [.titled, .closable, .miniaturizable, .resizable],
         backing: .buffered, defer: false)
       self.window = window
       window.delegate = self
       window.isReleasedWhenClosed = false
-      window.title = "Flow"
       window.contentMinSize = NSSize(width: 240, height: 120)
       let terminal = TerminalView(frame: frame)
-      window.contentView = terminal
+      self.terminal = terminal
+      // Ghostty owns the Metal layer. Previews must be siblings of its view.
+      terminal.autoresizingMask = [.width, .height]
+      window.contentView?.addSubview(terminal)
       window.center()
       try terminal.start(runtime)
       window.makeFirstResponder(terminal)
@@ -52,8 +58,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     if let runtime { ghostty_app_set_focus(runtime.app, false) }
   }
 
-  func windowDidBecomeKey(_ notification: Notification) { terminal?.updateFocus() }
-  func windowDidResignKey(_ notification: Notification) { terminal?.updateFocus() }
+  func windowDidBecomeKey(_ notification: Notification) {
+    ((notification.object as? NSWindow)?.firstResponder as? TerminalView)?.updateFocus()
+  }
+  func windowDidResignKey(_ notification: Notification) {
+    ((notification.object as? NSWindow)?.firstResponder as? TerminalView)?.updateFocus()
+  }
   func windowDidChangeScreen(_ notification: Notification) { terminal?.updateDisplay() }
   func windowDidChangeOcclusionState(_ notification: Notification) { terminal?.updateVisibility() }
 
@@ -81,6 +91,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
   private func stop() {
     NotificationCenter.default.removeObserver(self)
     terminal?.stop()
+    terminal = nil
     runtime = nil
   }
 }

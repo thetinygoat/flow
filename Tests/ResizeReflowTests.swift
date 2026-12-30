@@ -118,17 +118,6 @@ final class ResizeReflowTests: XCTestCase {
       + "expected \(expected.indices.contains(at) ? expected[at] : "nothing")"
   }
 
-  private func eventually(
-    _ description: @autoclosure () -> String, file: StaticString = #filePath, line: UInt = #line,
-    _ predicate: () -> Bool
-  ) async throws {
-    for _ in 0..<150 {
-      if predicate() { return }
-      try await Task.sleep(for: .milliseconds(20))
-    }
-    XCTAssertTrue(predicate(), "Timed out waiting for \(description())", file: file, line: line)
-  }
-
   private func check(
     _ screen: Screen, _ step: String, expecting changed: [String]? = nil,
     file: StaticString = #filePath, line: UInt = #line
@@ -139,7 +128,7 @@ final class ResizeReflowTests: XCTestCase {
       Self.wrapped($0, columns: columns)
     }
     XCTAssertLessThanOrEqual(bottom.count, screen.rows, step, file: file, line: line)
-    try await eventually("\(step): the grid at \(columns) columns", file: file, line: line) {
+    try await waitFor("\(step): the grid at \(columns) columns", file: file, line: line) {
       screen.lines == lines && Array(screen.activeRows.suffix(bottom.count)) == bottom
     }
     XCTAssertNil(
@@ -167,7 +156,7 @@ final class ResizeReflowTests: XCTestCase {
     _ = NSApplication.shared
     let runtime = try await GhosttyRuntime()
     let frame = NSRect(x: 0, y: 0, width: 600, height: 420)
-    let window = NSWindow(
+    let window = TerminalWindow(
       contentRect: frame, styleMask: [.titled], backing: .buffered, defer: false)
     let view = TerminalView(frame: frame)
     window.isReleasedWhenClosed = false
@@ -176,7 +165,6 @@ final class ResizeReflowTests: XCTestCase {
       view.stop()
       window.close()
     }
-    // One printf per line, then wait. A second Return asks the shell for its size.
     let script =
       Self.lines.dropLast().map { "printf '%s\\n' '\($0)'" }.joined(separator: "\n")
       + "\nprintf END\nread -r typed\nstty size\nread -r done"
@@ -191,7 +179,7 @@ final class ResizeReflowTests: XCTestCase {
     func resize(columns: Int) async throws {
       window.setContentSize(
         NSSize(width: CGFloat(columns) * cell + 4 + cell / 2, height: frame.height))
-      try await eventually("\(columns) columns, not \(screen.columns)") {
+      try await waitFor("\(columns) columns") {
         screen.columns == columns
       }
     }

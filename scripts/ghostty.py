@@ -9,7 +9,10 @@ from tempfile import TemporaryDirectory
 
 ROOT = Path(__file__).resolve().parents[1]
 VENDOR = ROOT / "Vendor/ghostty"
-PATCH = ROOT / "patches/ghostty-osc7501.patch"
+PATCHES = (
+    ROOT / "patches/ghostty-osc7501.patch",
+    ROOT / "patches/ghostty-surface-notifications.patch",
+)
 BUILD = ROOT / ".build"
 
 
@@ -21,7 +24,7 @@ def prepare():
     pin = git("rev-parse", "HEAD:Vendor/ghostty")
     if not (VENDOR / "build.zig").exists() or git("-C", VENDOR, "rev-parse", "HEAD") != pin:
         raise SystemExit("Run git submodule update --init Vendor/ghostty to match the Flow pin.")
-    digest = sha256(PATCH.read_bytes()).hexdigest()[:16]
+    digest = sha256(b"\0".join(patch.read_bytes() for patch in PATCHES)).hexdigest()[:16]
     source = BUILD / f"ghostty-{pin[:12]}-{digest}"
     if not source.exists():
         with TemporaryDirectory(dir=BUILD) as folder:
@@ -32,16 +35,41 @@ def prepare():
             subprocess.run(["tar", "-xf", archive], cwd=tree, check=True)
             # Prevent git apply from resolving paths relative to Flow's repository.
             env = dict(os.environ, GIT_CEILING_DIRECTORIES=folder)
-            subprocess.run(["git", "apply", "--no-index", PATCH], cwd=tree, env=env, check=True)
+            for patch in PATCHES:
+                subprocess.run(["git", "apply", "--no-index", patch], cwd=tree, env=env, check=True)
             if "GHOSTTY_ACTION_PROGRAM_STATUS" not in (tree / "include/ghostty.h").read_text():
                 raise SystemExit("Ghostty patch was not applied")
             tree.rename(source)
     return source
 
 
+def adapt_swift(source, name, old, new):
+    # Only adapt disposable copies. Fail on upstream changes that need review.
+    path = source / "macos" / name
+    text = path.read_text()
+    if text.count(old) != 1:
+        raise SystemExit(f"Review the Swift integration for {name} at this Ghostty pin.")
+    (BUILD / path.name).write_text(text.replace(old, new))
+
+
 def main():
     BUILD.mkdir(exist_ok=True)
     source = prepare()
+    # The helpers and tests share a target in Flow, so there is no app module to import.
+    for test in (
+        "Tests/NSPasteboardTests.swift",
+        "Tests/Ghostty/UntrustedURLTests.swift",
+        "Tests/Ghostty/ShellTests.swift",
+    ):
+        adapt_swift(source, test, "@testable import Ghostty\n", "")
+    # Flow computes the same display string off the main thread because file URLs resolve symlinks.
+    adapt_swift(
+        source, "Sources/Helpers/URLHoverBanner.swift", "UntrustedURL(url).displayString", "url"
+    )
+    adapt_swift(
+        source, "Sources/Helpers/UntrustedURLAlert.swift",
+        "Ghostty Blocked This Link", "Flow Blocked This Link",
+    )
     # Zig would otherwise label Ghostty with Flow's enclosing Git branch and commit.
     version = re.search(r'^    \.version = "([^"]+)"', (source / "build.zig.zon").read_text(), re.M)
     if not version:

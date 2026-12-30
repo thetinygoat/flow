@@ -66,22 +66,11 @@ final class VimMouseTests: XCTestCase {
     }
   }
 
-  private func waitFor(
-    _ description: String, file: StaticString = #filePath, line: UInt = #line,
-    _ predicate: () -> Bool
-  ) async throws {
-    for _ in 0..<150 {
-      if predicate() { return }
-      try await Task.sleep(for: .milliseconds(20))
-    }
-    XCTAssertTrue(predicate(), "Timed out waiting for \(description)", file: file, line: line)
-  }
-
   private func withVim(_ check: (Terminal) async throws -> Void) async throws {
     _ = NSApplication.shared
-    let runtime = try GhosttyRuntime()
+    let runtime = try await GhosttyRuntime()
     let frame = NSRect(x: 0, y: 0, width: 600, height: 320)
-    let window = NSWindow(
+    let window = TerminalWindow(
       contentRect: frame, styleMask: [.titled], backing: .buffered, defer: false)
     let view = TerminalView(frame: frame)
     window.isReleasedWhenClosed = false

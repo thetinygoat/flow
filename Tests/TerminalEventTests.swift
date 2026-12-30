@@ -17,10 +17,10 @@ final class TerminalEventTests: XCTestCase {
         return TerminalEvent(value)
       }
     }
-    XCTAssertEqual(event, .notification(title: "Build", body: "3 tests failed ✗"))
+    XCTAssertEqual(event, .notification(.init(title: "Build", body: "3 tests failed ✗")))
 
     value.action.desktop_notification = .init(title: nil, body: nil)
-    XCTAssertEqual(TerminalEvent(value), .notification(title: "", body: ""))
+    XCTAssertEqual(TerminalEvent(value), .notification(.init(title: "", body: "")))
   }
 
   func testProgressKeepsStateAndOptionalPercent() {
@@ -107,14 +107,14 @@ final class TerminalEventTests: XCTestCase {
   /// Runs a shell script in a real embedded terminal and collects what it reports.
   @MainActor
   private func events(
-    from script: String, routing tag: ghostty_action_tag_e? = nil,
+    from script: String,
     until done: ([TerminalEvent]) -> Bool,
     then check: (TerminalView, NSWindow) -> Void = { _, _ in }
   ) async throws -> [TerminalEvent] {
     _ = NSApplication.shared
-    let runtime = try GhosttyRuntime()
+    let runtime = try await GhosttyRuntime()
     let frame = NSRect(x: 0, y: 0, width: 640, height: 400)
-    let window = NSWindow(
+    let window = TerminalWindow(
       contentRect: frame, styleMask: [.titled], backing: .buffered, defer: false)
     let view = TerminalView(frame: frame)
     window.isReleasedWhenClosed = false
@@ -123,11 +123,8 @@ final class TerminalEventTests: XCTestCase {
       view.stop()
       window.close()
     }
-    if let tag, !view.handle(action(tag)) {
-      throw XCTSkip("TerminalView doesn't pass this action to onEvent")
-    }
     var events: [TerminalEvent] = []
-    view.onEvent = { events.append($0) }
+    view.onEvent = { _, event in events.append(event) }
     // The shell stays alive at the end so the terminal is still open when the
     // events are read.
     let quoted = (script + "\nsleep 30").replacingOccurrences(of: "'", with: "'\\''")
@@ -166,12 +163,12 @@ final class TerminalEventTests: XCTestCase {
     XCTAssertEqual(
       Array(events.prefix(6)),
       [
-        .notification(title: "", body: "Build finished"),
+        .notification(.init(title: "", body: "Build finished")),
         .progress(.init(state: .set, percent: 40)),
         .progress(.init(state: .indeterminate, percent: nil)),
         .progress(.init(state: .error, percent: 90)),
         .progress(.init(state: .remove, percent: nil)),
-        .notification(title: "Tests", body: "3 failed"),
+        .notification(.init(title: "Tests", body: "3 failed")),
       ])
     XCTAssertEqual(exitCode, 7)
     XCTAssertGreaterThanOrEqual(duration, .milliseconds(250))
@@ -187,7 +184,7 @@ final class TerminalEventTests: XCTestCase {
       printf '\033]4;5;#010203\007\033]104;5\007\033]111\007'
       printf '\033]7;\007'
       """#
-    let events = try await events(from: script, routing: GHOSTTY_ACTION_PWD) {
+    let events = try await events(from: script) {
       $0.count > 1 && $0.last == .workingDirectory("")
     }
     // The second report names another machine, so Ghostty drops it.

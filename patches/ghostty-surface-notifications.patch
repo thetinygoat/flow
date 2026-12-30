@@ -1,0 +1,59 @@
+--- a/src/App.zig
++++ b/src/App.zig
+@@ -56,12 +56,6 @@
+ 
+ /// The app-scoped render device, shared by the renderers of all surfaces.
+ device: ?*renderer.Device,
+-
+-// Used to rate limit desktop notifications. Some platforms (notably macOS) will
+-// run out of resources if desktop notifications are sent too fast and the OS
+-// will kill Ghostty.
+-last_notification_time: ?std.Io.Timestamp = null,
+-last_notification_digest: u64 = 0,
+ 
+ /// The conditional state of the configuration. See the equivalent field
+ /// in the Surface struct for more information. In this case, this applies
+--- a/src/Surface.zig
++++ b/src/Surface.zig
+@@ -186,6 +186,10 @@
+ 
+ /// Used to rate limit BEL handling.
+ last_bell_time: ?std.Io.Timestamp = null,
++
++/// A notification from one terminal must not suppress another terminal's events.
++last_notification_time: ?std.Io.Timestamp = null,
++last_notification_digest: u64 = 0,
+ 
+ /// The effect of an input event. This can be used by callers to take
+ /// the appropriate action after an input event. For example, key
+@@ -6618,7 +6622,7 @@
+ 
+     // Set a limit of one desktop notification per second so that the OS
+     // doesn't kill us when we run out of resources.
+-    if (self.app.last_notification_time) |last| {
++    if (self.last_notification_time) |last| {
+         if (last.durationTo(now).toSeconds() < 1) {
+             log.warn("rate limiting desktop notifications", .{});
+             return;
+@@ -6634,8 +6638,8 @@
+ 
+     // Set a limit of one notification per five seconds for desktop
+     // notifications with identical content.
+-    if (self.app.last_notification_time) |last| {
+-        if (self.app.last_notification_digest == new_digest) {
++    if (self.last_notification_time) |last| {
++        if (self.last_notification_digest == new_digest) {
+             if (last.durationTo(now).toSeconds() < 5) {
+                 log.warn("suppressing identical desktop notification", .{});
+                 return;
+@@ -6643,8 +6647,8 @@
+         }
+     }
+ 
+-    self.app.last_notification_time = now;
+-    self.app.last_notification_digest = new_digest;
++    self.last_notification_time = now;
++    self.last_notification_digest = new_digest;
+     _ = try self.rt_app.performAction(
+         .{ .surface = self },
+         .desktop_notification,

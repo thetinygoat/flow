@@ -12,29 +12,17 @@ import XCTest
 /// never from the window they share.
 @MainActor
 final class PaneFocusTests: XCTestCase {
-  // The test runner is a background process. This gives the window key status
-  // without taking the user's key window.
-  private final class TestWindow: NSWindow {
-    var key = false
-    override var isKeyWindow: Bool { key }
-  }
-
   private struct Panes {
-    let window: TestWindow
+    let window: TerminalTestWindow
     let left: TerminalView
     let right: TerminalView
 
     /// What AppKit does when the window gains or loses key status.
     @MainActor
     func windowBecameKey(_ key: Bool) {
-      window.key = key
-      updateFocus()
-    }
-
-    @MainActor
-    func updateFocus() {
-      left.updateFocus()
-      right.updateFocus()
+      window.focused = key
+      let name = key ? NSWindow.didBecomeKeyNotification : NSWindow.didResignKeyNotification
+      NotificationCenter.default.post(name: name, object: window)
     }
 
     @MainActor
@@ -65,9 +53,12 @@ final class PaneFocusTests: XCTestCase {
     _ = NSApplication.shared
     let runtime = try await GhosttyRuntime()
     let frame = NSRect(x: 0, y: 0, width: 800, height: 320)
-    let window = TestWindow(
+    let window = TerminalTestWindow(
       contentRect: frame, styleMask: [.titled], backing: .buffered, defer: false)
     window.isReleasedWhenClosed = false
+    let delegate = AppDelegate()
+    window.delegate = delegate
+    defer { withExtendedLifetime(delegate) { window.delegate = nil } }
     let content = try XCTUnwrap(window.contentView)
     let panes = Panes(
       window: window,
@@ -91,19 +82,180 @@ final class PaneFocusTests: XCTestCase {
     try await check(panes)
   }
 
-  private func waitFor(
-    _ description: String, file: StaticString = #filePath, line: UInt = #line,
-    _ predicate: () -> Bool
-  ) async throws {
-    for _ in 0..<150 {
-      if predicate() { return }
-      try await Task.sleep(for: .milliseconds(20))
+  private let metadata = #"""
+    stty -echo
+    printf '\033]7501;state=idle:id=job:app=ready\007'
+    while read -r name; do
+      case "$name" in
+        clear) printf '\033]7501;state=clear\007' ;;
+        reset) printf '\033]9;4;0\007\033]7501;state=clear\007' ;;
+        message)
+          printf '\033]9;Review requested\007\033]9;4;4;75\007'
+          ;;
+        notify)
+          printf '\033]777;notify;Tests;Finished\007\033]777;notify;Tests;Finished\007'
+          printf '\033]9;4;1;42\007'
+          ;;
+        *)
+          printf '\033]2;%s shell\007\033]7501;state=working:id=job:app=%s\007' "$name" "$name"
+          ;;
+      esac
+    done
+    """#
+
+  func testWindowShowsOnlyTheSelectedTerminalsTitleAndStatus() async throws {
+    try await withPanes(left: metadata, right: metadata) { panes in
+      let window = panes.window
+      XCTAssertTrue(window.makeFirstResponder(panes.left))
+      panes.windowBecameKey(true)
+      panes.left.sendCommitted("left\r")
+      try await waitFor("left status") { panes.left.statuses.records.first?.app == "left" }
+      panes.right.sendCommitted("right\r")
+      try await waitFor("right status") { panes.right.statuses.records.first?.app == "right" }
+      XCTAssertEqual(window.title, "left shell")
+      XCTAssertEqual(window.subtitle, "left · Working")
+
+      try panes.click(panes.right)
+      XCTAssertEqual(window.title, "right shell")
+      XCTAssertEqual(window.subtitle, "right · Working")
+      panes.windowBecameKey(false)
+      panes.left.sendCommitted("clear\r")
+      try await waitFor("background clear") { panes.left.statuses.records.isEmpty }
+      XCTAssertEqual(window.title, "right shell")
+      XCTAssertEqual(window.subtitle, "right · Working")
+      panes.windowBecameKey(true)
+      XCTAssertTrue(window.makeFirstResponder(panes.left))
+      XCTAssertEqual(window.title, "left shell")
+      XCTAssertEqual(window.subtitle, "")
+      panes.right.stop()
+      XCTAssertEqual(window.title, "left shell")
+      XCTAssertEqual(window.subtitle, "")
     }
-    XCTAssertTrue(predicate(), "Timed out waiting for \(description)", file: file, line: line)
   }
 
-  /// Long enough for a report to cross the PTY and come back.
-  private func settle() async throws { try await Task.sleep(for: .milliseconds(300)) }
+  func testBackgroundTitleCannotTakeSelectionWhenFocusLeavesTheTerminal() async throws {
+    try await withPanes(left: metadata, right: metadata) { panes in
+      let window = panes.window
+      panes.windowBecameKey(true)
+      XCTAssertTrue(window.makeFirstResponder(panes.right))
+      panes.right.sendCommitted("right\r")
+      try await waitFor("right title") { window.title == "right shell" }
+      XCTAssertTrue(window.makeFirstResponder(nil))
+      panes.left.sendCommitted("background\r")
+      try await waitFor("background status") {
+        panes.left.statuses.records.first?.app == "background"
+      }
+      XCTAssertEqual(window.title, "right shell")
+      XCTAssertEqual(window.subtitle, "right · Working")
+      panes.right.isHidden = true
+      XCTAssertEqual(window.title, "background shell")
+      XCTAssertEqual(window.subtitle, "background · Working")
+      panes.right.isHidden = false
+      XCTAssertEqual(window.title, "background shell")
+      XCTAssertTrue(window.makeFirstResponder(panes.right))
+      XCTAssertEqual(window.title, "right shell")
+      XCTAssertEqual(window.subtitle, "right · Working")
+    }
+  }
+
+  func testIdenticalNotificationsAreRateLimitedIndependently() async throws {
+    try await withPanes(left: metadata, right: metadata) { panes in
+      var received: [ObjectIdentifier: [TerminalEvent]] = [:]
+      for pane in [panes.left, panes.right] {
+        pane.onEvent = { source, event in
+          received[ObjectIdentifier(source), default: []].append(event)
+        }
+      }
+      let left = ObjectIdentifier(panes.left)
+      let right = ObjectIdentifier(panes.right)
+      XCTAssertTrue(panes.window.makeFirstResponder(panes.left))
+      panes.windowBecameKey(true)
+      panes.left.sendCommitted("notify\r")
+      panes.right.sendCommitted("notify\r")
+      let progress = TerminalEvent.progress(.init(state: .set, percent: 42))
+      try await waitFor("both notification batches") {
+        received[left]?.last == progress && received[right]?.last == progress
+      }
+      let notice = TerminalEvent.Notification(title: "Tests", body: "Finished")
+      let expected: [TerminalEvent] = [.notification(notice), progress]
+      XCTAssertEqual(received[left], expected)
+      XCTAssertEqual(received[right], expected)
+      XCTAssertNil(panes.left.unreadNotification)
+      XCTAssertEqual(panes.right.unreadNotification, notice)
+      XCTAssertEqual(panes.window.subtitle, "ready · Idle")
+
+      panes.left.sendCommitted("reset\r")
+      try await waitFor("clearing just the left pane") { panes.left.statuses.records.isEmpty }
+      XCTAssertNil(panes.left.progress)
+      XCTAssertEqual(panes.right.progress, .init(state: .set, percent: 42))
+      XCTAssertEqual(panes.right.unreadNotification, notice)
+      try panes.click(panes.right)
+      XCTAssertNil(panes.right.unreadNotification)
+      XCTAssertEqual(panes.window.subtitle, "ready · Idle")
+    }
+  }
+
+  func testReturningToTheWindowReadsOnlyTheSelectedTerminalsNotification() async throws {
+    try await withPanes(left: metadata, right: metadata) { panes in
+      XCTAssertTrue(panes.window.makeFirstResponder(panes.left))
+      panes.windowBecameKey(true)
+      panes.windowBecameKey(false)
+      panes.left.sendCommitted("message\r")
+      panes.right.sendCommitted("notify\r")
+      try await waitFor("different progress on each surface") {
+        panes.left.progress?.percent == 75 && panes.right.progress?.percent == 42
+      }
+      XCTAssertEqual(panes.left.unreadNotification, .init(title: "", body: "Review requested"))
+      let other = TerminalEvent.Notification(title: "Tests", body: "Finished")
+      XCTAssertEqual(panes.right.unreadNotification, other)
+      panes.windowBecameKey(true)
+      XCTAssertNil(panes.left.unreadNotification)
+      XCTAssertEqual(panes.right.unreadNotification, other)
+      XCTAssertEqual(panes.left.progress, .init(state: .paused, percent: 75))
+      XCTAssertEqual(panes.right.progress, .init(state: .set, percent: 42))
+      XCTAssertEqual(panes.window.subtitle, "ready · Idle")
+    }
+  }
+
+  func testMovingTheSelectedTerminalLeavesEachWindowWithItsOwnState() async throws {
+    try await withPanes(left: metadata, right: metadata) { panes in
+      panes.left.sendCommitted("left\r")
+      panes.right.sendCommitted("right\r")
+      try await waitFor("separate statuses") {
+        panes.left.statuses.records.first?.app == "left"
+          && panes.right.statuses.records.first?.app == "right"
+      }
+      XCTAssertTrue(panes.window.makeFirstResponder(panes.right))
+      XCTAssertEqual(panes.window.title, "right shell")
+      panes.right.removeFromSuperview()
+      XCTAssertEqual(panes.window.title, "left shell")
+      XCTAssertEqual(panes.window.subtitle, "left · Working")
+
+      panes.right.sendCommitted("notify\r")
+      try await waitFor("detached notification") { panes.right.unreadNotification != nil }
+      XCTAssertNil(panes.left.unreadNotification)
+      XCTAssertNil(panes.left.progress)
+      let destination = TerminalTestWindow(
+        contentRect: panes.right.frame, styleMask: [.titled], backing: .buffered, defer: false)
+      destination.isReleasedWhenClosed = false
+      defer { destination.close() }
+      destination.contentView?.addSubview(panes.right)
+      XCTAssertEqual(destination.title, "right shell")
+      XCTAssertEqual(destination.subtitle, "right · Working")
+      XCTAssertEqual(panes.right.unreadNotification?.body, "Finished")
+      panes.left.sendCommitted("again\r")
+      try await waitFor("original window update") { panes.window.title == "again shell" }
+      XCTAssertEqual(destination.title, "right shell")
+      XCTAssertEqual(destination.subtitle, "right · Working")
+      panes.right.stop()
+      XCTAssertNil(panes.right.unreadNotification)
+      XCTAssertNil(panes.right.progress)
+      XCTAssertTrue(panes.right.statuses.records.isEmpty)
+      XCTAssertEqual(destination.title, "Flow")
+      XCTAssertEqual(destination.subtitle, "")
+      XCTAssertEqual(panes.window.subtitle, "again · Working")
+    }
+  }
 
   private let reporter = #"""
     stty raw -echo
@@ -140,14 +292,7 @@ final class PaneFocusTests: XCTestCase {
       XCTAssertTrue(panes.window.makeFirstResponder(panes.right))
       left.append(focusOut)
       right.append(focusIn)
-      try await settle()
-      XCTExpectFailure("Focus is only re-derived when the window's key status changes") {
-        XCTAssertEqual(received(panes.left), left)
-        XCTAssertEqual(received(panes.right), right)
-      }
-      // Once each pane is asked, Ghostty reports to each shell separately.
-      panes.updateFocus()
-      try await waitFor("reports after an explicit update") {
+      try await waitFor("reports after switching responders") {
         received(panes.left) == left && received(panes.right) == right
       }
 
@@ -156,13 +301,7 @@ final class PaneFocusTests: XCTestCase {
       XCTAssertTrue(panes.window.firstResponder === panes.left)
       left.append(focusIn)
       right.append(focusOut)
-      try await settle()
-      XCTExpectFailure("A click moves the first responder but not Ghostty's focus") {
-        XCTAssertEqual(received(panes.left), left)
-        XCTAssertEqual(received(panes.right), right)
-      }
-      panes.updateFocus()
-      try await waitFor("reports after the click and an explicit update") {
+      try await waitFor("reports after the click") {
         received(panes.left) == left && received(panes.right) == right
       }
 
@@ -195,21 +334,11 @@ final class PaneFocusTests: XCTestCase {
 
       // Focus moves to the pane with no password prompt.
       XCTAssertTrue(panes.window.makeFirstResponder(panes.right))
-      try await settle()
-      XCTExpectFailure("Secure input stays on while keys go to the other pane") {
-        XCTAssertFalse(IsSecureEventInputEnabled())
-      }
-      panes.updateFocus()
       XCTAssertFalse(IsSecureEventInputEnabled())
 
       // Clicking back into the prompt turns it on again.
       try panes.click(panes.left)
       XCTAssertTrue(panes.window.firstResponder === panes.left)
-      try await settle()
-      XCTExpectFailure("A click moves the first responder but not Ghostty's focus") {
-        XCTAssertTrue(IsSecureEventInputEnabled())
-      }
-      panes.updateFocus()
       try await waitFor("secure input back at the prompt") { IsSecureEventInputEnabled() }
 
       panes.windowBecameKey(false)

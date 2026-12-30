@@ -171,7 +171,7 @@ final class TerminalSessionTests: XCTestCase {
   }
 
   // The child only reads bytes. A title change acknowledges exactly what reached the PTY.
-  private let reader = #"""
+  let reader = #"""
     stty raw -echo
     receive() {
       bytes=$(dd bs=1 count="$1" 2>/dev/null | od -An -tx1 | tr -d ' \n')
@@ -179,7 +179,7 @@ final class TerminalSessionTests: XCTestCase {
     }
     """#
 
-  private func paste(_ text: String, into surface: ghostty_surface_t) {
+  func paste(_ text: String, into surface: ghostty_surface_t) {
     text.withCString { ghostty_surface_paste_text(surface, $0, UInt(text.utf8.count)) }
   }
 
